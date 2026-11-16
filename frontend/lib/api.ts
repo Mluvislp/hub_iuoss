@@ -439,6 +439,21 @@ export const api = {
     },
   },
 
+  // Khai báo địa chỉ: cùng khuôn dữ liệu với ngoại trú, khác luật tạm trú.
+  addressDeclaration: {
+    form(): Promise<OffCampusForm> {
+      return request('/address-declaration/');
+    },
+    submit(data: OffCampusSubmit): Promise<OffCampusResult> {
+      return request('/address-declaration/', { method: 'POST', body: JSON.stringify(data) });
+    },
+    requestReopen(reason: string): Promise<{ ok: boolean; created: boolean; requested_at: string }> {
+      return request('/address-declaration/request-reopen/', {
+        method: 'POST', body: JSON.stringify({ reason }),
+      });
+    },
+  },
+
   healthCheck: {
     state(): Promise<import('./types').HealthCheckState> {
       return request('/health-check/');
@@ -448,8 +463,12 @@ export const api = {
     },
     register(data: {
       declaration?: OffCampusSubmit; consent: boolean; data_consent: boolean; exam_slot?: string;
-      /** Chuyển từ khai "đã khám" (chờ xác nhận / từ chối) sang đăng ký khám tại trường. */
+      /** Chuyển từ khai "đã khám" / "đối tượng khác" (chờ xác nhận / từ chối) sang đăng ký khám tại trường. */
       switch_from_examined?: boolean;
+      /** Bắt buộc đi kèm `switch_from_examined`: SV xác nhận hủy kết quả khám đã khai. */
+      cancel_previous_result?: boolean;
+      /** Đăng ký đợt khám mới thay đăng ký đợt khám trước chưa được ghi nhận đã khám. */
+      reregister?: boolean;
     }):
       Promise<import('./types').HealthCheckState> {
       return request('/health-check/register/', { method: 'POST', body: JSON.stringify(data) });
@@ -533,6 +552,24 @@ export const api = {
     },
     submit(body: FormData): Promise<{ id: number; status: string }> {
       return requestMultipart('/health-insurance/external/', body);
+    },
+  },
+  diploma: {
+    state(): Promise<import('./types').DiplomaState> {
+      return request('/diploma/');
+    },
+    submit(body: FormData): Promise<import('./types').DiplomaState> {
+      if (!body.has('request_key')) body.set('request_key', crypto.randomUUID());
+      return requestMultipart('/diploma/', body);
+    },
+    /** Ảnh CCCD / PDF cần token → tải qua fetch rồi mở bằng blob URL. */
+    async file(path: string): Promise<Blob> {
+      if (!/^\/api\/(?:diploma\/files\/(?:cccd_front|diploma_pdf)\/(?:\?v=\d+)?|student-images\/\d+\/file\/)$/.test(path)) {
+        throw new Error('Đường dẫn file không hợp lệ.');
+      }
+      const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error('Không tải được file.');
+      return res.blob();
     },
   },
   hospitalChange: {

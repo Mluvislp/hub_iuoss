@@ -30,6 +30,9 @@ const STATUS_BADGE: Record<string, string> = {
   registered: badge.info,
   attended: badge.success,
   absent: badge.neutral,
+  not_examined: badge.danger,
+  outside_exam: badge.success,
+  enterprise: badge.warning,
 };
 
 function fmtDateTime(iso: string) {
@@ -171,11 +174,16 @@ export default function HealthCheckPage() {
   const [slotError, setSlotError] = useState('');
   const [error, setError] = useState('');
   const [resubmitting, setResubmitting] = useState(false);
-  // Đã khai "đã khám" (chưa được xác nhận) → chuyển sang đăng ký khám tại trường.
-  const [switching, setSwitching] = useState(false);
+  // Làm lại phản hồi để đăng ký khám tại trường:
+  //   switch     — đã khai "đã khám"/"đối tượng khác" (chưa được xác nhận) → HỦY kết quả đó rồi đăng ký;
+  //   reregister — đăng ký đợt khám trước chưa được ghi nhận đã khám → đăng ký đợt khám mới.
+  //   result     — đăng ký đợt khám trước chưa khám → tự HỦY đăng ký đó rồi khai kết quả khám nơi khác.
+  const [redo, setRedo] = useState<'switch' | 'reregister' | 'result' | null>(null);
+  const [cancelRegistration, setCancelRegistration] = useState(false);
+  const [cancelResult, setCancelResult] = useState(false);
   const [saving, setSaving] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
-  const draft = useDeclarationDraft(state?.offcampus ?? null);
+  const draft = useDeclarationDraft(state?.offcampus ?? null, 'address');
 
   useEffect(() => {
     api.healthCheck.state()
@@ -189,9 +197,11 @@ export default function HealthCheckPage() {
   // Điều kiện mở phần 2 tính TRỰC TIẾP từ ô đang nhập ở phần 1: SV chọn TP.HCM
   // để mở phần 2 rồi quay lên đổi địa chỉ khác → phần 2 khóa lại ngay và bỏ tích
   // đồng ý. Server vẫn tính lại từ địa chỉ đã ghi lúc nộp, không tin giá trị này.
-  const eligible = declarationLocked
+  const inHcm = declarationLocked
     ? !!state?.residence.eligible
-    : draft.permanent.provinceCode === hcm || draft.inHcmc === true;
+    : draft.permanent.provinceCode === hcm || (!draft.noTemp && draft.inHcmc === true);
+  // Đợt khám mở cho SV mọi nơi cư trú: không khóa phần 2 theo địa chỉ, chỉ ghi nhận.
+  const eligible = state?.register_requires_hcm === false || inHcm;
   useEffect(() => { if (!eligible) setConsent(false); }, [eligible]);
 
   if (loadError) return <div className="max-w-[860px]"><ErrorBox text={loadError} /></div>;
@@ -240,17 +250,26 @@ export default function HealthCheckPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Chỉ coi là đang chuyển khi server vẫn cho phép (đợt mở, khai báo cũ chưa được xác nhận).
-  const isSwitching = switching && !!response && state.can_switch_to_register;
-  const startSwitch = () => {
-    setSwitching(true); setChoice('register'); setJustSubmitted(false);
+  // Chỉ coi là đang làm lại khi server vẫn cho phép (đang nhận đăng ký, phản hồi cũ còn đủ điều kiện).
+  const isSwitching = redo === 'switch' && !!response && state.can_switch_to_register;
+  const isReregistering = redo === 'reregister' && !!response && state.can_reregister;
+  const isToResult = redo === 'result' && !!response && state.can_replace_with_result;
+  const isRedo = isSwitching || isReregistering || isToResult;
+  const startRedo = (mode: 'switch' | 'reregister' | 'result') => {
+    setRedo(mode); setChoice(mode === 'result' ? null : 'register'); setJustSubmitted(false);
+    setCancelResult(false); setCancelRegistration(false);
     setConsent(false); setDataConsent(false); setExamSlot(''); setSlotError(''); setError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const cancelSwitch = () => {
-    setSwitching(false); setChoice(null); setError('');
+    setRedo(null); setChoice(null); setError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const previousChoiceLabel = response?.choice === 'other' ? 'đã khám ở địa phương' : 'đã khám';
+  const phaseText = state.exam_slots?.phase_label ? ` ${state.exam_slots.phase_label.toLowerCase()}` : ' đợt mới';
+  // Ngày khám (dd/mm/yyyy) của đăng ký đang có — dùng cho câu nhắc khi đăng ký lại đợt khám mới.
+  const oldSlot = response?.exam_slot;
+  const oldSlotDate = oldSlot ? oldSlot.date.split('-').reverse().join('/') : '';
 
   // ── Nộp lại sau khi bị từ chối: đi lại toàn bộ các bước, nạp sẵn lần khai trước ──
   if (response && resubmitting && state.can_resubmit) {
@@ -270,7 +289,7 @@ export default function HealthCheckPage() {
   }
 
   // ── Đã có phản hồi: xem lại (+ nộp lại nếu bị từ chối, + chuyển sang đăng ký) ──
-  if (response && !isSwitching) {
+  if (response && !isRedo) {
     return (
       <div className="max-w-[860px] space-y-4">
         <Breadcrumb />
@@ -278,11 +297,27 @@ export default function HealthCheckPage() {
           <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-success-soft border border-success-line text-success-text text-sm">
             <Check size={16} className="flex-shrink-0 mt-0.5" />
             {response.choice === 'register'
-              ? (response.superseded ? 'Đã chuyển sang đăng ký khám sức khỏe tại trường.' : 'Đã ghi nhận đăng ký khám sức khỏe.')
+              ? (response.superseded ? 'Đã chuyển sang đăng ký khám sức khỏe tại trường.'
+                  : response.history.length ? 'Đã ghi nhận đăng ký khám sức khỏe đợt mới.' : 'Đã ghi nhận đăng ký khám sức khỏe.')
               : 'Đã ghi nhận kết quả khám và minh chứng.'}
           </div>
         )}
         {state.exam_ticket && <ExamTicket ticket={state.exam_ticket} />}
+        {state.attended_previous_phase && (
+          <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg border border-success-line bg-success-soft text-sm text-success-text">
+            <Check size={16} className="flex-shrink-0 mt-0.5" />
+            <span>Sinh viên đã khám sức khỏe tại trường{oldSlotDate ? ` ngày ${oldSlotDate}` : ''}.</span>
+          </div>
+        )}
+        {state.previous_phase_registration && (
+          <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg border border-line bg-slate-50 text-sm text-ink">
+            <AlertCircle size={16} className="flex-shrink-0 mt-0.5 text-slate-500" />
+            <span>
+              Lịch khám{oldSlotDate ? ` ngày ${oldSlotDate}` : ''} đã qua, phiếu khám cũ không còn sử dụng.
+              {state.can_reregister ? ` Đăng ký khám${phaseText} ở cuối trang.` : ''}
+            </span>
+          </div>
+        )}
         <div className={ui.card}>
           {header}
           <div className="px-6 py-5 space-y-5">
@@ -291,10 +326,10 @@ export default function HealthCheckPage() {
                 <div className="text-xs font-medium text-muted">Phản hồi đã gửi</div>
                 <div className="text-sm font-semibold text-ink mt-0.5">
                   {response.choice === 'register'
-                    ? 'Chưa khám — đăng ký khám tập trung tại trường'
+                    ? 'Đăng ký khám sức khỏe miễn phí — khám tập trung tại trường'
                     : response.choice === 'other'
-                      ? 'Dành cho đối tượng khác — sinh viên ngoại tỉnh chưa đăng ký tạm trú tại TP.HCM'
-                      : 'Đã khám theo chương trình của Thành phố'}
+                      ? 'Đã khám ở địa phương'
+                      : 'Đã khám theo chương trình khám sức khỏe toàn dân của TPHCM'}
                 </div>
               </div>
               <span className={cn(badge.base, STATUS_BADGE[response.status] ?? badge.neutral)}>
@@ -343,6 +378,16 @@ export default function HealthCheckPage() {
                   </span>
                 </div>
               )}
+              {response.history.filter((h) => h.choice === 'register').map((h, i) => (
+                <div key={i} className={ui.dtRow}>
+                  <span className={ui.dtLabel}>Đăng ký trước đó</span>
+                  <span className={ui.dtValue}>
+                    {h.exam_slot_label || 'Đăng ký khám tại trường'} — {h.status_label.toLowerCase()}
+                    {h.label ? ` · ${h.label.toLowerCase()}` : ''}
+                    {h.at ? ` lúc ${fmtDateTime(h.at)}` : ''}
+                  </span>
+                </div>
+              ))}
               {response.data_consent_at && (
                 <div className={ui.dtRow}>
                   <span className={ui.dtLabel}>Cam kết, đồng ý cung cấp thông tin</span>
@@ -385,14 +430,36 @@ export default function HealthCheckPage() {
 
             <CancelRequest state={state} onChange={(next) => { setState(next); setJustSubmitted(false); }} />
 
+            {state.can_reregister && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line2">
+                <p className="text-[0.82rem] text-muted max-w-[520px]">
+                  Sinh viên chưa đến khám theo lịch đã đăng ký có thể đăng ký khám{phaseText}.
+                </p>
+                <button type="button" className={ui.btnPrimary} onClick={() => startRedo('reregister')}>
+                  <CalendarClock size={15} /> Đăng ký khám{phaseText}
+                </button>
+              </div>
+            )}
+
+            {state.can_replace_with_result && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line2">
+                <p className="text-[0.82rem] text-muted max-w-[520px]">
+                  Đã khám sức khỏe ở nơi khác? Sinh viên hủy đăng ký khám tại trường rồi khai kết quả khám.
+                </p>
+                <button type="button" className={ui.btnGhost} onClick={() => startRedo('result')}>
+                  <Repeat size={15} /> Hủy đăng ký, khai kết quả khám
+                </button>
+              </div>
+            )}
+
             {state.can_switch_to_register && (
               <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line2">
                 <p className="text-[0.82rem] text-muted max-w-[520px]">
-                  Chưa khám theo chương trình của Thành phố? Sinh viên có thể chuyển sang đăng ký khám
-                  sức khỏe tập trung tại trường.
+                  Chưa khám theo chương trình của Thành phố? Sinh viên có thể hủy kết quả khám đã khai và
+                  đăng ký khám sức khỏe tập trung tại trường.
                 </p>
-                <button type="button" className={ui.btnGhost} onClick={startSwitch}>
-                  <Repeat size={15} /> Chuyển sang đăng ký khám tại trường
+                <button type="button" className={ui.btnGhost} onClick={() => startRedo('switch')}>
+                  <Repeat size={15} /> Hủy kết quả đã khai, đăng ký khám tại trường
                 </button>
               </div>
             )}
@@ -426,6 +493,7 @@ export default function HealthCheckPage() {
     }
     if (!consent) { setError('Vui lòng tích xác nhận đồng ý tham gia khám sức khỏe tập trung.'); return; }
     if (!dataConsent) { setError('Vui lòng tích xác nhận cam kết và đồng ý cung cấp thông tin.'); return; }
+    if (isSwitching && !cancelResult) { setError('Vui lòng tích xác nhận hủy kết quả khám đã khai.'); return; }
     setSaving(true);
     try {
       setState(await api.healthCheck.register({
@@ -434,8 +502,10 @@ export default function HealthCheckPage() {
         data_consent: true,
         exam_slot: state?.exam_slots ? examSlot : undefined,
         switch_from_examined: isSwitching || undefined,
+        cancel_previous_result: isSwitching ? cancelResult : undefined,
+        reregister: isReregistering || undefined,
       }));
-      setSwitching(false);
+      setRedo(null);
       setJustSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -463,52 +533,118 @@ export default function HealthCheckPage() {
             <div role="alert" className="flex items-start gap-3 rounded-lg border border-line bg-white px-4 py-3.5">
               <Repeat size={18} className="text-warning-text flex-shrink-0 mt-0.5" />
               <div className="text-sm text-ink">
-                <div className="font-semibold">Chuyển sang đăng ký khám sức khỏe tại trường</div>
+                <div className="font-semibold">Hủy kết quả khám đã khai, đăng ký khám sức khỏe tại trường</div>
                 <p className="mt-1">
-                  Khai báo đã khám gửi lúc {fmtDateTime(response!.submitted_at)} sẽ <b>không còn được dùng</b>.
-                  Thông tin đã khai vẫn được Nhà trường lưu lại. Sau khi chuyển, sinh viên không quay lại
-                  khai báo đã khám được nữa.
+                  Khai báo {previousChoiceLabel} gửi lúc {fmtDateTime(response!.submitted_at)} sẽ <b>bị hủy, không còn
+                  được dùng</b>. Thông tin đã khai vẫn được Nhà trường lưu lại. Sau khi đăng ký, sinh viên không quay
+                  lại khai báo kết quả khám được nữa.
+                </p>
+                <label className={cn(
+                  'flex items-start gap-2.5 mt-2.5 rounded-lg border px-3 py-2 cursor-pointer transition-colors',
+                  cancelResult ? 'border-[#d97706] bg-[#fffbeb]' : 'border-line hover:bg-slate-50',
+                )}>
+                  <input type="checkbox" checked={cancelResult} onChange={(e) => setCancelResult(e.target.checked)}
+                         className="mt-0.5 w-4 h-4 accent-[#d97706]" />
+                  <span className="font-medium">Xác nhận hủy kết quả khám đã khai</span>
+                </label>
+                <button type="button" className={cn(ui.btnGhost, 'mt-2')} onClick={cancelSwitch}>
+                  Giữ kết quả khám đã khai
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : isToResult ? (
+          <div className="px-6 py-5 space-y-4">
+            <div role="alert" className="flex items-start gap-3 rounded-lg border border-line border-l-[3px] border-l-[#d97706] bg-white px-4 py-3.5">
+              <Repeat size={18} className="text-[#d97706] flex-shrink-0 mt-0.5" />
+              <div className="text-sm text-ink">
+                <div className="font-semibold">Hủy đăng ký khám, khai kết quả khám nơi khác</div>
+                <p className="mt-1">
+                  Đăng ký khám tại trường{oldSlotDate ? ` ngày ${oldSlotDate}` : ''} sẽ bị hủy. Sau đó sinh viên khai
+                  kết quả khám và nộp ảnh minh chứng bên dưới.
+                </p>
+                <label className={cn(
+                  'flex items-start gap-2.5 mt-2.5 rounded-lg border px-3 py-2 cursor-pointer transition-colors',
+                  cancelRegistration ? 'border-[#d97706] bg-[#fffbeb]' : 'border-line hover:bg-slate-50',
+                )}>
+                  <input type="checkbox" checked={cancelRegistration}
+                         onChange={(e) => { setCancelRegistration(e.target.checked); if (!e.target.checked) setChoice(null); }}
+                         className="mt-0.5 w-4 h-4 accent-[#d97706]" />
+                  <span className="font-medium">Xác nhận hủy đăng ký khám tại trường</span>
+                </label>
+                <button type="button" className={cn(ui.btnGhost, 'mt-2')} onClick={cancelSwitch}>
+                  Giữ đăng ký khám
+                </button>
+              </div>
+            </div>
+            {cancelRegistration && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <OptionTile option={round.options.examined} active={choice === 'examined'} title="Đã khám theo chương trình khám sức khỏe toàn dân của TPHCM"
+                            desc="Khai kết quả khám theo phiếu và nộp ảnh minh chứng"
+                            onClick={() => { setChoice('examined'); setError(''); }} />
+                <OptionTile option={round.options.other} active={choice === 'other'} title="Đã khám ở địa phương"
+                            desc="Sinh viên ngoại tỉnh chưa đăng ký tạm trú tại TP. Hồ Chí Minh — khai kết quả khám và nộp ảnh minh chứng"
+                            onClick={() => { setChoice('other'); setError(''); }} />
+              </div>
+            )}
+          </div>
+        ) : isReregistering ? (
+          <div className="px-6 py-5">
+            <div role="alert" className="flex items-start gap-3 rounded-lg border border-line border-l-[3px] border-l-primary bg-white px-4 py-3.5">
+              <CalendarClock size={18} className="text-primary flex-shrink-0 mt-0.5" />
+              <div className="text-sm text-ink">
+                <div className="font-semibold">Đăng ký khám{phaseText}</div>
+                <p className="mt-1">
+                  {oldSlotDate ? `Sinh viên chưa đến khám theo lịch ngày ${oldSlotDate}. ` : ''}
+                  Vui lòng chọn ngày và ca khám{phaseText} bên dưới.
                 </p>
                 <button type="button" className={cn(ui.btnGhost, 'mt-2')} onClick={cancelSwitch}>
-                  Giữ khai báo đã khám
+                  Quay lại
                 </button>
               </div>
             </div>
           </div>
         ) : (
-          <div className="px-6 py-5">
-            <p className="text-section font-semibold text-ink mb-3">
-              Sinh viên đã khám sức khỏe định kỳ theo kế hoạch của Ủy ban Nhân dân Thành phố
-              Hồ Chí Minh hay chưa?<span className="text-red-500"> *</span>
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <OptionTile option={round.options.examined} active={choice === 'examined'} title="Đã tham khám sức khoẻ"
-                          desc="Khai kết quả khám theo phiếu và nộp ảnh minh chứng"
-                          onClick={() => { setChoice('examined'); setError(''); }} />
-              <OptionTile option={round.options.register} active={choice === 'register'} title="Chưa tham gia khám sức khoẻ"
-                          desc="Đăng ký khám sức khỏe tập trung tại trường"
-                          onClick={() => { setChoice('register'); setError(''); }} />
-              <OptionTile option={round.options.other} active={choice === 'other'} title="Dành cho đối tượng khác"
-                          desc="Sinh viên ngoại tỉnh chưa đăng ký tạm trú tại TP. Hồ Chí Minh — khai kết quả khám và nộp ảnh minh chứng"
-                          onClick={() => { setChoice('other'); setError(''); }} />
+          <div className="px-6 py-5 space-y-5">
+            <OptionTile option={round.options.register} active={choice === 'register'} title="Đăng ký khám sức khỏe miễn phí"
+                        desc="Đăng ký khám sức khỏe tập trung tại trường"
+                        onClick={() => { setChoice('register'); setError(''); }} />
+            <div>
+              <p className="text-section font-semibold text-ink mb-3">
+                Khai báo thông tin khám sức khỏe đối với các sinh viên đã thực hiện khám bên ngoài
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <OptionTile option={round.options.examined} active={choice === 'examined'} title="Đã khám theo chương trình khám sức khỏe toàn dân của TPHCM"
+                            desc="Khai kết quả khám theo phiếu và nộp ảnh minh chứng"
+                            onClick={() => { setChoice('examined'); setError(''); }} />
+                <OptionTile option={round.options.other} active={choice === 'other'} title="Đã khám ở địa phương"
+                            desc="Sinh viên ngoại tỉnh chưa đăng ký tạm trú tại TP. Hồ Chí Minh — khai kết quả khám và nộp ảnh minh chứng"
+                            onClick={() => { setChoice('other'); setError(''); }} />
+              </div>
             </div>
           </div>
         )}
       </div>
 
+      {/* ── Hủy đăng ký đợt khám trước để khai kết quả khám nơi khác ── */}
+      {isToResult && cancelRegistration && (choice === 'examined' || choice === 'other') && (
+        <ExaminedWizard key={`replace-${choice}`} choice={choice} replaceRegistration state={state} provinces={provinces}
+                        onDone={(next) => { setRedo(null); done(next); }} onStateChange={setState} />
+      )}
+
       {/* ── Nhánh "Đã khám rồi" ── */}
-      {choice === 'examined' && !isSwitching && state.can_submit_examined && (
+      {choice === 'examined' && !isRedo && state.can_submit_examined && (
         <ExaminedWizard key="examined" state={state} provinces={provinces} onDone={done} onStateChange={setState} />
       )}
 
       {/* ── Luồng "Dành cho đối tượng khác": cùng form 5 bước, thời hạn/công tắc riêng ── */}
-      {choice === 'other' && !isSwitching && state.can_submit_other && (
+      {choice === 'other' && !isRedo && state.can_submit_other && (
         <ExaminedWizard key="other" choice="other" state={state} provinces={provinces}
                         onDone={done} onStateChange={setState} />
       )}
 
       {/* ── Nhánh "Chưa khám": phần 1 khai báo + phần 2 đăng ký ── */}
-      {choice === 'register' && (state.can_submit_register || isSwitching) && (
+      {choice === 'register' && (state.can_submit_register || isRedo) && (
         <form onSubmit={submitRegister} className="space-y-4">
           <FormBusy busy={saving} label="Đang gửi đăng ký…" className="space-y-4">
             {error && <ErrorBox text={error} />}
@@ -566,7 +702,7 @@ export default function HealthCheckPage() {
                         <p className="mt-1">
                           Địa chỉ đã khai không thuộc Thành phố Hồ Chí Minh. Cần cập nhật địa chỉ thì gửi
                           yêu cầu chỉnh sửa tại{' '}
-                          <Link href="/dashboard/khai-bao-ngoai-tru" className="font-semibold underline">Khai báo ngoại trú</Link>.
+                          <Link href="/dashboard/khai-bao-dia-chi" className="font-semibold underline">Khai báo địa chỉ</Link>.
                         </p>
                       ) : (
                         <p className="mt-1">Địa chỉ đang khai ở phần 1 không thuộc Thành phố Hồ Chí Minh.</p>
@@ -576,15 +712,18 @@ export default function HealthCheckPage() {
                 </div>
               ) : (
                 <div className="px-6 py-5 space-y-4">
-                  <div className="flex items-center gap-2 text-meta text-success-text">
-                    <MapPin size={14} />
-                    {(declarationLocked ? state.residence.permanent_hcm : draft.permanent.provinceCode === hcm)
-                      && (declarationLocked ? state.residence.temporary_hcm : draft.inHcmc === true)
-                      ? 'Thường trú và tạm trú tại Thành phố Hồ Chí Minh'
-                      : (declarationLocked ? state.residence.permanent_hcm : draft.permanent.provinceCode === hcm)
-                        ? 'Thường trú tại Thành phố Hồ Chí Minh'
-                        : 'Tạm trú tại Thành phố Hồ Chí Minh'}
-                  </div>
+                  {/* SV ngoài TP.HCM (đợt khám nhận mọi nơi cư trú): không hiện dòng địa chỉ. */}
+                  {inHcm && (
+                    <div className="flex items-center gap-2 text-meta text-success-text">
+                      <MapPin size={14} />
+                      {(declarationLocked ? state.residence.permanent_hcm : draft.permanent.provinceCode === hcm)
+                        && (declarationLocked ? state.residence.temporary_hcm : !draft.noTemp && draft.inHcmc === true)
+                        ? 'Thường trú và tạm trú tại Thành phố Hồ Chí Minh'
+                        : (declarationLocked ? state.residence.permanent_hcm : draft.permanent.provinceCode === hcm)
+                          ? 'Thường trú tại Thành phố Hồ Chí Minh'
+                          : 'Tạm trú tại Thành phố Hồ Chí Minh'}
+                    </div>
+                  )}
                   <PackageInfo state={state} />
                   {state.exam_slots && (
                     <SlotPicker options={state.exam_slots} value={examSlot} error={slotError}
@@ -606,12 +745,12 @@ export default function HealthCheckPage() {
               )}
 
               <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-line2">
-                {isSwitching
+                {isRedo
                   ? <button type="button" className={ui.btnGhost} onClick={cancelSwitch}>Hủy</button>
                   : <Link href="/dashboard" className={ui.btnGhost}>Hủy</Link>}
-                <button type="submit" disabled={saving || !eligible || !consent || !dataConsent || (!!state.exam_slots && !examSlot)} className={ui.btnPrimary}>
+                <button type="submit" disabled={saving || !eligible || !consent || !dataConsent || (!!state.exam_slots && !examSlot) || (isSwitching && !cancelResult)} className={ui.btnPrimary}>
                   {saving ? <><Loader2 size={15} className="animate-spin" /> Đang gửi…</>
-                          : <><ClipboardCheck size={15} /> {isSwitching ? 'Chuyển sang đăng ký khám' : 'Gửi đăng ký khám'}</>}
+                          : <><ClipboardCheck size={15} /> {isSwitching ? 'Hủy kết quả cũ và đăng ký khám' : 'Gửi đăng ký khám'}</>}
                 </button>
               </div>
             </div>

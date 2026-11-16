@@ -1,6 +1,6 @@
 from django.db import models
 from django.utils import timezone
-from .external_insurance_models import ExternalInsuranceDeclaration  # noqa: F401
+from .external_insurance_models import ExternalInsuranceConfig, ExternalInsuranceDeclaration  # noqa: F401
 from .health_check_models import HealthCheckResponse, HealthCheckRound  # noqa: F401
 from .tuition_exemption_models import (  # noqa: F401
     TuitionExemptionApplication, TuitionExemptionApplicationCategory,
@@ -432,3 +432,5 @@ class HealthInsuranceConfig(models.Model):
 from .insurance_history_models import InsuranceEvent, InsuranceAssessment, InsuranceEvidence  # noqa: E402,F401
 from .student_image_models import StudentImage  # noqa: E402,F401
 from .hospital_change_models import HospitalChangeConfig, HospitalChangeRequest  # noqa: E402,F401
+from .diploma_models import DiplomaEvent, DiplomaRound, DiplomaSubmission  # noqa: E402,F401
+from .graduation_models import Bank, GraduationRound, GraduationRoundStudent  # noqa: E402,F401

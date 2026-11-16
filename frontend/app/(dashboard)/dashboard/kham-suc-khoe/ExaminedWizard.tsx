@@ -2,8 +2,9 @@
 
 /* Nhánh "Đã khám rồi": khai lại kết quả khám theo mẫu KSK, chia 5 bước.
      1. Thông tin cá nhân — form khai báo ngoại trú (đã khai thì chỉ xem). Bấm
-        "Lưu và tiếp tục" là GỬI khai báo ngay qua /api/offcampus/, không đợi
-        tới bước cuối — khai xong form ngoại trú khóa lại như khai ở trang riêng.
+        "Lưu và tiếp tục" là GỬI khai báo ngay qua /api/address-declaration/ (Khai báo địa
+        chỉ — /api/offcampus/ đã tạm đóng từ 06/11/2026, gọi vào là 404), không đợi tới
+        bước cuối — khai xong form khóa lại như khai ở trang riêng (chung khóa "đã khai").
      2–4. Lần khám · Khám lâm sàng · Cận lâm sàng — dựng từ result_schema
      5. Kết luận + ảnh minh chứng
    Chống nản: điền sẵn mọi giá trị mặc định được, xét nghiệm chi tiết gập lại và
@@ -31,6 +32,8 @@ interface Props {
   resubmit?: boolean;
   /** `other` = luồng "Dành cho đối tượng khác": cùng form, server kiểm SV ngoại tỉnh. */
   choice?: 'examined' | 'other';
+  /** Hủy đăng ký khám tại trường của đợt khám trước (chưa khám) rồi nộp kết quả này thay vào. */
+  replaceRegistration?: boolean;
   onDone: (next: HealthCheckState) => void;
   /** Cập nhật state trang mà không coi là đã nộp — dùng sau khi lưu khai báo ở bước 1. */
   onStateChange: (next: HealthCheckState) => void;
@@ -49,7 +52,7 @@ function readDraft(key: string): Draft | null {
 }
 
 export default function ExaminedWizard({
-  state, provinces, resubmit, choice = 'examined', onDone, onStateChange, onCancel,
+  state, provinces, resubmit, choice = 'examined', replaceRegistration, onDone, onStateChange, onCancel,
 }: Props) {
   const schema = state.result_schema;
   const locked = state.offcampus.locked;
@@ -61,7 +64,7 @@ export default function ExaminedWizard({
     ...schema.map((s) => ({ key: s.key, title: s.title })),
   ], [schema]);
 
-  const declaration = useDeclarationDraft(state.offcampus);
+  const declaration = useDeclarationDraft(state.offcampus, 'address');   // gửi qua /api/address-declaration/
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0);
   const [values, setValues] = useState<ResultValues>(() => {
@@ -130,7 +133,7 @@ export default function ExaminedWizard({
     if (!validateStep(0)) return;
     setSaving(true); setBusyLabel('Đang lưu thông tin khai báo…'); setError('');
     try {
-      await api.offcampus.submit(declaration.payload({ requireCccd: true }));
+      await api.addressDeclaration.submit(declaration.payload({ requireCccd: true }));
       onStateChange(await api.healthCheck.state());
       goTo(1);
     } catch (e) {
@@ -165,6 +168,7 @@ export default function ExaminedWizard({
       fd.append('result', JSON.stringify(values));
       fd.append('data_consent', 'true');
       fd.append('choice', choice);
+      if (replaceRegistration) fd.append('replace_registration', 'true');
       if (!locked) fd.append('declaration', JSON.stringify(declaration.payload()));
       const next = await api.healthCheck.submitEvidence(fd);
       try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
@@ -239,7 +243,7 @@ export default function ExaminedWizard({
             ) : (
               <div className="rounded-lg border border-line bg-surface-subtle px-4 py-2.5 text-meta text-ink">
                 Bấm <b>Lưu và tiếp tục</b> là thông tin được ghi nhận ngay thành khai báo ngoại trú.
-                Cần sửa sau đó thì gửi yêu cầu chỉnh sửa tại mục Khai báo ngoại trú.
+                Cần sửa sau đó thì gửi yêu cầu chỉnh sửa tại mục Khai báo địa chỉ.
               </div>
             )}
             {locked && state.cccd_missing && <CccdForm onSaved={(next) => { onStateChange(next); setError(''); }} />}

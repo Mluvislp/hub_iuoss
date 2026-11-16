@@ -449,6 +449,7 @@ export interface FeatureFlags {
   tuition_waiver: boolean;
   support_tickets: boolean;
   personal_info: boolean;
+  diploma: boolean;
   direct_submissions: boolean;
 }
 
@@ -461,6 +462,8 @@ export interface FeatureFlags {
 export interface FeaturesResponse extends FeatureFlags {
   /** Backend đã cấu hình app registration Microsoft chưa (suy ra, không bật tay). */
   microsoft_login: boolean;
+  /** Khai báo ngoại trú — tạm đóng, thay bằng Khai báo địa chỉ. Không lên menu. */
+  offcampus: boolean;
 }
 
 export interface DashboardData {
@@ -586,7 +589,10 @@ export interface HealthCheckResidence {
 
 export type HealthCheckStatus =
   | 'pending' | 'approved' | 'rejected'        // choice = examined
-  | 'registered' | 'attended' | 'absent';      // choice = register
+  | 'registered' | 'attended' | 'absent'       // choice = register
+  | 'not_examined'                             // register: bệnh viện ghi nhận chưa khám
+  | 'outside_exam' | 'enterprise'             // register: theo DS lỗi bệnh viện (khám ngoài / diện DN)
+  | 'cancelled';                               // đã hủy (Hub coi như chưa trả lời, không trả về)
 
 export interface HealthCheckResponse {
   id: number;
@@ -609,8 +615,20 @@ export interface HealthCheckResponse {
   exam_slot_label: string;
   /** Đã chuyển từ khai "đã khám" sang đăng ký: khai báo cũ được lưu lại, không dùng nữa. */
   superseded: { at: string | null; label: string; previous_status_label: string } | null;
-  /** Yêu cầu hủy đăng ký khám tại trường: chờ duyệt / bị từ chối. Duyệt ⇒ phản hồi bị xoá. */
+  /** Yêu cầu hủy đăng ký khám tại trường: chờ duyệt / bị từ chối. Duyệt ⇒ đăng ký bị hủy (lưu lịch sử). */
   cancel_request: HealthCheckCancelRequest | null;
+  /** Các đăng ký trước đó trong năm học (đợt khám trước chưa khám, đã hủy…), cũ trước. */
+  history: HealthCheckHistoryItem[];
+}
+
+export interface HealthCheckHistoryItem {
+  kind: 'reregister' | 'cancel' | 'reset' | 'supplement' | string;
+  label: string;
+  at: string | null;
+  choice: string;
+  status_label: string;
+  exam_slot_label: string;
+  exam_code: string;
 }
 
 export interface HealthCheckCancelRequest {
@@ -639,6 +657,8 @@ export interface HealthCheckSlotOption extends HealthCheckSlot {
 
 export interface HealthCheckSlotOptions {
   capacity: number | null;
+  /** "Đợt 2"… — rỗng khi năm học chỉ có một đợt khám. */
+  phase_label: string;
   days: { date: string; label: string; shifts: HealthCheckSlotOption[] }[];
 }
 
@@ -718,6 +738,14 @@ export interface HealthCheckState {
   can_submit_register: boolean;
   /** Đã khai "đã khám" (chờ xác nhận / từ chối), đợt còn mở → được chuyển sang đăng ký khám. */
   can_switch_to_register: boolean;
+  /** Đăng ký đợt khám trước chưa được ghi nhận đã khám, đang nhận đăng ký → đăng ký đợt khám mới. */
+  can_reregister: boolean;
+  /** Đăng ký thuộc đợt khám trước, chưa khám — phiếu khám cũ không còn dùng (đã ẩn). */
+  previous_phase_registration: boolean;
+  /** Đăng ký đợt khám trước chưa khám, lựa chọn khai kết quả đang mở → tự hủy đăng ký để khai kết quả khám nơi khác. */
+  can_replace_with_result: boolean;
+  /** Đã khám ở đợt khám trước — phiếu khám cũ đã ẩn. */
+  attended_previous_phase: boolean;
   /** Đăng ký khám tại trường (kể cả đã khám), chưa có yêu cầu hủy đang chờ duyệt. */
   can_request_cancel: boolean;
   max_evidence_files: number;
@@ -730,6 +758,8 @@ export interface HealthCheckState {
   data_consent_text: { examined: string; register: string; other: string };
   /** Đối tượng khám tập trung tại trường (nhánh "Chưa khám"). */
   exam_eligibility: { intro: string; items: string[] };
+  /** false: đợt khám nhận SV mọi nơi cư trú — phần 2 không khóa theo địa chỉ TP.HCM. */
+  register_requires_hcm: boolean;
   offcampus: OffCampusForm;
   residence: HealthCheckResidence;
   /** Ngày + ca khám tại trường; null khi đợt không chia ca (hoặc không còn nhận đăng ký). */
@@ -1043,6 +1073,71 @@ export interface PersonalInfoData {
   groups: PersonalInfoGroup[];
   bank_suggestions: string[];
   sent?: number;
+}
+
+// ── Nộp bằng tốt nghiệp THPT — backend `core/diploma.py` ──────────────────────
+
+export interface DiplomaLine { bullet: boolean; text: string }
+
+export interface DiplomaRound {
+  id: number;
+  title: string;
+  /** Các khóa (năm nhập học) được nộp trong đợt. */
+  intake_years: number[];
+  opens_at: string;
+  closes_at: string;
+  state: 'open' | 'upcoming' | 'closed';
+  description_lines: DiplomaLine[];
+  /** Thời gian, địa điểm nộp bản gốc. */
+  original_note_lines: DiplomaLine[];
+}
+
+/** pending → approved → notified → received; pending ⇄ returned. `imported` = nhập từ hệ thống. */
+export type DiplomaStatus = 'pending' | 'returned' | 'approved' | 'notified' | 'received' | 'imported';
+
+/** Chỉ thông tin văn bằng — thông tin cá nhân không lưu trong hồ sơ, đọc ở `profile`. */
+export interface DiplomaSubmission {
+  id: number;
+  source: 'hub' | 'import';
+  status: DiplomaStatus;
+  status_label: string;
+  row_version: number;
+  diploma_number: string;
+  issued_by: string;
+  issued_on: string;
+  exam_session: string;
+  cccd_front_url: string | null;
+  diploma_pdf_url: string | null;
+  diploma_pdf_name: string;
+  review_note: string;
+  notified_at: string | null;
+  received_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Hồ sơ sinh viên — chỉ để xem, sinh viên không sửa được. */
+export interface DiplomaProfile {
+  full_name: string;
+  student_code: string;
+  intake_year: number | null;
+  university_email: string;
+  phone_number: string;
+  citizen_id: string;
+}
+
+export interface DiplomaState {
+  /** imported: chỉ hiện văn bằng · submitted: hiện đơn đã nộp · form: được nộp · blocked: không có đợt cho khóa. */
+  mode: 'imported' | 'submitted' | 'form' | 'blocked';
+  round: DiplomaRound | null;
+  submission: DiplomaSubmission | null;
+  profile: DiplomaProfile;
+  /** Ảnh CCCD mặt trước đang có trong kho ảnh (chỉ khi chưa nộp); null = SV phải tải lên. */
+  cccd_image: { id: number; url: string; label: string } | null;
+  /** Đơn bị trả về → được sửa và gửi lại. */
+  can_edit: boolean;
+  consent_text: string;
+  blocked_message: string;
 }
 
 // ── Nạp giấy tờ trực tiếp (backend core/direct_submissions.py) ─────────────────

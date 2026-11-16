@@ -1,4 +1,6 @@
 from django.urls import path
+from . import diploma_views
+from . import graduation_views as gv
 from . import health_check_views, submission_views, ticket_views, tuition_exemption_views, views
 from .student_image_views import StudentImageFileView, StudentImagesView
 from .insurance_views import InsuranceDetailView, InsuranceEvidenceView, InsuranceImageView
@@ -62,6 +64,24 @@ urlpatterns = [
     path("offcampus/", views.OffCampusDeclarationView.as_view(), name="api_offcampus"),
     path("offcampus/request-reopen/", views.OffCampusReopenRequestView.as_view(),
          name="api_offcampus_request_reopen"),
+    # Khai báo địa chỉ: thay ngoại trú. Vé xin mở lại dùng chung (cùng một khoá "đã khai").
+    path("address-declaration/", views.AddressDeclarationView.as_view(),
+         name="api_address_declaration"),
+    path("address-declaration/request-reopen/", views.OffCampusReopenRequestView.as_view(),
+         name="api_address_declaration_request_reopen"),
+
+    # Lễ tốt nghiệp (/le-tot-nghiep) — phiên riêng GraduationToken, xem core/api/graduation_auth.py
+    path("graduation/", gv.GraduationInfoView.as_view(), name="api_graduation"),
+    path("graduation/verify/ldap/", gv.GraduationVerifyLdapView.as_view(), name="api_graduation_verify_ldap"),
+    path("graduation/verify/microsoft/", gv.GraduationVerifyMicrosoftView.as_view(),
+         name="api_graduation_verify_microsoft"),
+    path("graduation/verify/info/", gv.GraduationVerifyInfoView.as_view(), name="api_graduation_verify_info"),
+    path("graduation/me/", gv.GraduationMeView.as_view(), name="api_graduation_me"),
+    path("graduation/register/", gv.GraduationRegisterView.as_view(), name="api_graduation_register"),
+    path("graduation/photo/", gv.GraduationPhotoView.as_view(), name="api_graduation_photo"),
+    path("graduation/cancel/", gv.GraduationCancelView.as_view(), name="api_graduation_cancel"),
+    path("graduation/bank/", gv.GraduationBankView.as_view(), name="api_graduation_bank"),
+    path("graduation/receipt/", gv.GraduationReceiptView.as_view(), name="api_graduation_receipt"),
 
     # Khám sức khỏe định kỳ
     path("health-check/", health_check_views.HealthCheckView.as_view(), name="api_health_check"),
@@ -88,6 +108,9 @@ urlpatterns = [
     path("tuition-exemption/applications/<int:pk>/documents/<int:document_id>/",
          tuition_exemption_views.TuitionExemptionDocumentView.as_view(),
          name="api_tuition_exemption_document"),
+    # Nộp bằng tốt nghiệp THPT — core/diploma.py
+    path("diploma/", diploma_views.DiplomaView.as_view(), name="api_diploma"),
+    path("diploma/files/<str:field>/", diploma_views.DiplomaFileView.as_view(), name="api_diploma_file"),
 
     # Hỏi đáp (ticket) — core/tickets.py
     path("tickets/",                 ticket_views.TicketsView.as_view(),       name="api_tickets"),
