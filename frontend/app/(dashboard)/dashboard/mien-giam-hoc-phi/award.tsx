@@ -14,6 +14,9 @@ import type { TuitionExemptionAward } from '@/lib/types';
 export const fmtVnd = (n: number | null | undefined) =>
   n == null ? '—' : `${n.toLocaleString('vi-VN')} đ`;
 
+/** Một phần của kết quả (NĐ 238 / QĐ 181): không có thì gạch ngang. */
+const fmtPart = (n: number | null | undefined) => (n ? fmtVnd(n) : '-');
+
 const fmtPercent = (p: number | null) => (p == null ? '—' : `${Number.isInteger(p) ? p : p.toFixed(2)}%`);
 
 function Row({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
@@ -63,13 +66,23 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
             <div className="mt-1 text-lg font-semibold text-ink">{fmtVnd(award.payable_vnd)}</div>
           </div>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <div className={ui.label}>Mức miễn giảm học phí theo NĐ 238</div>
+            <div className="mt-1 text-lg font-semibold text-ink">{fmtPart(award.decree_amount_vnd)}</div>
+          </div>
+          <div>
+            <div className={ui.label}>Mức Trường hỗ trợ theo QĐ 181</div>
+            <div className="mt-1 text-lg font-semibold text-ink">{fmtPart(award.school_support_vnd)}</div>
+          </div>
+        </div>
         <div className="mt-3 text-meta text-muted">
           {award.term_label}{award.basis && <> · Căn cứ {award.basis}</>}
         </div>
         {award.capped_by_ceiling && (
           <p className="mt-2 text-meta text-ink-2">
-            Số tiền được giảm tối đa bằng mức Nhà nước hỗ trợ ({fmtVnd(award.ceiling_vnd)} = 5 tháng × mức trần học phí
-            × {fmtPercent(award.percent)}); phần còn lại sinh viên tự đóng.
+            Nhà nước hỗ trợ tối đa {fmtVnd(award.ceiling_vnd)} (= 5 tháng × mức trần học phí × {fmtPercent(award.percent)});
+            phần học phí còn lại thuộc mức {fmtPercent(award.percent)} do Trường hỗ trợ tiếp.
           </p>
         )}
       </div>
@@ -77,12 +90,6 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
         <Row label="Mức miễn giảm của diện" value={fmtPercent(award.percent)} />
         <Row label="Học phí xét miễn giảm" value={fmtVnd(fee)}
              hint={hasRetake ? `Không tính ${fmtVnd(award.retake_fee_vnd)} học cải thiện, học lại` : 'Học phí lần học đầu, không gồm học lại / học cải thiện'} />
-        {award.decree_amount_vnd != null && award.decree_amount_vnd > 0 && (
-          <Row label="Nhà nước chi trả (NĐ 238)" value={fmtVnd(award.decree_amount_vnd)} />
-        )}
-        {award.school_support_vnd != null && award.school_support_vnd > 0 && (
-          <Row label="Trường hỗ trợ" value={fmtVnd(award.school_support_vnd)} />
-        )}
         {award.payment_label && (
           <Row label="Tình trạng học phí"
                value={<span className={cn(badge.base, award.payment_status === 'paid' ? badge.success : badge.warning)}>{award.payment_label}</span>} />

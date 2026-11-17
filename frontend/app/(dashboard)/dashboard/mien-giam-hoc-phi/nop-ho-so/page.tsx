@@ -29,14 +29,14 @@ import { BASE, Breadcrumb, ErrorBox, fmtDate, fmtDateTime, IneligibleModal, MODE
 type Errors = Record<string, string[]>;
 type Details = Record<string, string | boolean>;
 
-const FIELD_GROUPS: { section: string; icon: React.ElementType; items: { name: string; label: string; type?: string; required?: boolean; wide?: boolean }[] }[] = [
+const FIELD_GROUPS: { section: string; icon: React.ElementType; items: { name: string; label: string; type?: string; required?: boolean; wide?: boolean; hint?: string }[] }[] = [
   {
     section: 'Giấy tờ tùy thân và liên hệ',
     icon: Contact,
     items: [
       { name: 'citizen_id', label: 'Số CCCD', required: true },
       { name: 'citizen_id_issued_on', label: 'Ngày cấp CCCD', type: 'date', required: true },
-      { name: 'phone_number', label: 'Số điện thoại', type: 'tel', required: true },
+      { name: 'phone_number', label: 'Số điện thoại', type: 'tel', required: true, hint: 'Sinh viên cập nhật số điện thoại đang sử dụng.' },
       { name: 'permanent_address', label: 'Địa chỉ thường trú của sinh viên', required: true, wide: true },
     ],
   },
@@ -44,7 +44,7 @@ const FIELD_GROUPS: { section: string; icon: React.ElementType; items: { name: s
     section: 'Tài khoản nhận tiền miễn giảm',
     icon: Landmark,
     items: [
-      { name: 'bank_account_number', label: 'Số tài khoản', required: true },
+      { name: 'bank_account_number', label: 'Số tài khoản', required: true, hint: 'SV cung cấp số tài khoản của chính sinh viên, SV ghi chính xác số tài khoản của SV, trường hợp sai thông tin P.CTSV sẽ không chịu trách nhiệm.' },
       { name: 'bank_account_holder', label: 'Tên chủ tài khoản', required: true },
       { name: 'bank_name', label: 'Tên ngân hàng', required: true, wide: true },
     ],
@@ -473,6 +473,7 @@ export default function TuitionWaiverSubmitPage() {
                   <input {...errA11y(errors, f.name)} className={cn(ui.input, errors[f.name] && 'border-danger-line')} type={f.type ?? 'text'}
                          value={fields[f.name] ?? ''}
                          onChange={(e) => setFields((cur) => ({ ...cur, [f.name]: e.target.value }))} />
+                  {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
                   <FieldError errors={errors} name={f.name} />
                 </label>
               ))}

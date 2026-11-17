@@ -427,9 +427,9 @@ def awards(student):
         fee = a.base_fee_vnd if a.base_fee_vnd is not None else a.first_fee_vnd
         payable = a.payable_vnd if a.payable_vnd is not None else (
             max(fee - a.received_vnd, 0) if fee is not None else None)
-        # Đối tượng nhà nước chi trả bị giới hạn bởi mức trần: được giảm < HP × %.
-        capped = (a.ceiling_vnd is not None and fee is not None and a.percent is not None
-                  and a.received_vnd < round(fee * float(a.percent) / 100))
+        # Đối tượng nhà nước chi trả bị giới hạn bởi mức trần: phần vượt trần do Trường hỗ trợ tiếp.
+        capped = (a.ceiling_vnd is not None and (a.decree_amount_vnd or 0) > 0
+                  and (a.school_support_vnd or 0) > 0)
         out.append({
             "id": a.pk,
             "term_code": term.term_code,
