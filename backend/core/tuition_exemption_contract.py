@@ -343,7 +343,7 @@ CATEGORY_FIELDS = {
     ],
 }
 # Đối tượng bắt buộc là người dân tộc thiểu số (theo hồ sơ SV — students.ethnicity).
-ETHNIC_MINORITY_CATEGORIES = {'TSKK'}
+ETHNIC_MINORITY_CATEGORIES = {'TSKK', 'TSHN'}
 # Đối tượng vùng đặc biệt khó khăn: hệ thống loại SV có xã thường trú (hồ sơ) không thuộc
 # danh sách xã ĐBKK / biên giới (tuition_special_area_wards).
 SPECIAL_AREA_CATEGORIES = {'TSKK'}
