@@ -36,10 +36,13 @@ from students.models import (
     TuitionExemptionAward,
     TuitionExemptionBeneficiary,
     TuitionExemptionCategory,
+    TuitionExemptionCategoryRate,
     TuitionExemptionRound,
+    TuitionRareEthnicity,
     TuitionSpecialAreaWard,
     VnWard,
 )
+from students.timeline import infer_major_for_student
 
 from . import address_service as addr
 from . import insurance_contract
@@ -145,7 +148,30 @@ def participation(student, *, exclude_round_id=None):
     return history
 
 
-def _serialize_category(c, mode=None, last_key=None):
+def category_percents(term):
+    """{category_id: % theo kỳ `term`} — dòng mức có kỳ hiệu lực lớn nhất mà <= kỳ đó
+    (cùng luật `rate_for` của Dashboard). Đối tượng không có mức cố định (CVC, KHAC) vắng mặt."""
+    key, best = _term_key(term), {}
+    for r in TuitionExemptionCategoryRate.objects.select_related("effective_from_term"):
+        k = _term_key(r.effective_from_term)
+        if k <= key and (r.category_id not in best or k > best[r.category_id][0]):
+            best[r.category_id] = (k, float(r.percent))
+    return {cid: pct for cid, (_, pct) in best.items()}
+
+
+def student_major(student):
+    """(mã, tên) ngành suy từ MSSV; ('', '') khi không suy được."""
+    major = infer_major_for_student(student)
+    return (major.code, major.name_vi) if major else ("", "")
+
+
+def is_rare_ethnic(student):
+    """Dân tộc trong hồ sơ có trong danh sách dân tộc rất ít người (cán bộ nhập) không."""
+    code = contract.ethnicity_code(student.ethnicity)
+    return bool(code) and TuitionRareEthnicity.objects.filter(ethnicity_code=code).exists()
+
+
+def _serialize_category(c, mode=None, last_key=None, percent=None):
     # Diện chưa khai giấy tờ: một ô chung "general" (contract.document_types).
     docs = c.required_documents or [{"doc_type": "general", "label": "Giấy tờ chứng minh thuộc diện",
                                      "required": True, "has_expiry": False}]
@@ -162,6 +188,9 @@ def _serialize_category(c, mode=None, last_key=None):
         "fields": contract.student_fields(c.code),
         "requires_ethnic_minority": c.code in contract.ETHNIC_MINORITY_CATEGORIES,
         "requires_special_area": c.code in contract.SPECIAL_AREA_CATEGORIES,
+        "requires_rare_ethnic": c.code in contract.RARE_ETHNIC_CATEGORIES,
+        # % theo kỳ của đợt; null = không có mức cố định (CVC tính theo thời gian công tác, KHAC do cán bộ xét).
+        "percent": percent,
         "mode": mode,
         "mode_label": contract.RENEWAL_MODES.get(mode, "") if mode else "",
         "last_verified": _term_label(last_key) if last_key else None,
@@ -192,13 +221,14 @@ def build_plan(student, round_):
     categories = list(TuitionExemptionCategory.objects.filter(is_active=True).order_by("sort_order", "code"))
     history = participation(student, exclude_round_id=round_.pk if round_ else None)
     current = _term_key(round_.academic_term) if round_ else None
+    percents = category_percents(round_.academic_term) if round_ else {}
     renewals, others = [], []
     for c in categories:
         if c.pk in history and current:
             mode = contract.renewal_mode(c.resubmit_policy, history[c.pk], current)
-            renewals.append(_serialize_category(c, mode, history[c.pk]))
+            renewals.append(_serialize_category(c, mode, history[c.pk], percents.get(c.pk)))
         else:
-            others.append(_serialize_category(c, "new"))
+            others.append(_serialize_category(c, "new", percent=percents.get(c.pk)))
     kind = "previously_reviewed" if history else "first_time"
     if kind == "first_time":
         action = "submit"
@@ -220,6 +250,8 @@ def build_plan(student, round_):
         "max_categories": contract.MAX_CATEGORIES_PER_APPLICATION,
         "ethnicity": contract.ethnicity_name(student.ethnicity),
         "is_ethnic_minority": contract.is_ethnic_minority(student.ethnicity),
+        "is_rare_ethnic": is_rare_ethnic(student),
+        "major": dict(zip(("code", "name"), student_major(student))),
         # Xã thường trú theo hồ sơ có thuộc danh sách xã ĐBKK không (null = hồ sơ chưa có).
         "special_area": dict(zip(("in_list", "ward"), special_area_status(student))),
         "inactive_history": [
@@ -254,6 +286,7 @@ def build_prefill(student):
         "class_code": student.class_code or "",
         "department_code": dept.code if dept else "",
         "department_name": dept.name_vi if dept else "",
+        "major_name": student_major(student)[1],
     }
     previous = (TuitionExemptionApplication.objects.filter(student=student)
                 .order_by("-submitted_at", "-id").first())
@@ -313,6 +346,7 @@ def serialize_application(app, *, with_details=False):
         "term_code": app.round.academic_term.term_code,
         "submission_kind": app.submission_kind,
         "submission_kind_label": contract.SUBMISSION_KINDS.get(app.submission_kind, app.submission_kind),
+        "major_name": app.major_name or "",
         "status": app.status,
         "status_label": contract.status_label(app.status),
         "submitted_at": app.submitted_at.isoformat(),
@@ -537,7 +571,8 @@ def submit(student, data, uploads, *, request_key):
         special_area, ward_label = (special_area_status(student)
                                     if codes[0] in contract.SPECIAL_AREA_CATEGORIES else (None, ""))
         details, detail_errors, ineligible = contract.clean_category_details(
-            codes[0], data.get("category_details"), student.ethnicity, special_area, ward_label)
+            codes[0], data.get("category_details"), student.ethnicity, special_area, ward_label,
+            rare_ethnic=is_rare_ethnic(student), today=timezone.localdate())
         if ineligible:
             message = contract.ineligible_message(codes[0], ineligible)
             raise TuitionExemptionError(message, code="ineligible", errors={"eligibility": [message]})
@@ -604,8 +639,9 @@ def submit(student, data, uploads, *, request_key):
                 raise TuitionExemptionError("Bạn đã nộp đơn cho đợt này.", code="exists")
 
             now = timezone.now()
+            major_code, major_name = student_major(student)
             app = TuitionExemptionApplication.objects.create(
-                student=student, round=round_,
+                student=student, round=round_, major_code=major_code or None, major_name=major_name or None,
                 student_code=cleaned["student_code"], full_name=cleaned["full_name"],
                 date_of_birth=cleaned["date_of_birth"],
                 # Lớp/khoa lấy từ bảng students (SV không sửa trên form); hồ sơ trống mới dùng ô form.

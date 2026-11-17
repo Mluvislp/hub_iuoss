@@ -31,6 +31,9 @@ class TuitionExemptionApplication(models.Model):
     class_code = models.CharField(max_length=64, null=True, blank=True)
     department_code = models.CharField(max_length=32, null=True, blank=True)
     department_name = models.CharField(max_length=255, null=True, blank=True)
+    # Ngành học lúc nộp (suy từ MSSV) — ảnh chụp để Dashboard đối chiếu khối ngành mức trần.
+    major_code = models.CharField(max_length=32, null=True, blank=True)
+    major_name = models.CharField(max_length=255, null=True, blank=True)
     phone_number = models.CharField(max_length=20, null=True, blank=True)
     # Tài khoản nhận hoàn tiền (ảnh chụp — phương án A)
     bank_account_number = models.CharField(max_length=64, null=True, blank=True)

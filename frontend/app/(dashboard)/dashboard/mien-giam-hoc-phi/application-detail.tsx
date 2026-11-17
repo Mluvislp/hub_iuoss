@@ -234,12 +234,18 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
         </div>
       </section>
 
-      {(snapshotRows.length > 0 || (app.category_details ?? []).length > 0) && (
+      {(snapshotRows.length > 0 || app.major_name || (app.category_details ?? []).length > 0) && (
         <section className={cn(ui.card, 'overflow-hidden')}>
           <div className={ui.cardHeader}>
             <h3 className={ui.sectionTitle}><UserRound size={16} className={accentIcon.primary} />Thông tin đã khai</h3>
           </div>
           <dl className="grid gap-x-8 px-5 py-2 sm:grid-cols-2">
+            {app.major_name && (
+              <div className={ui.dtRow}>
+                <dt className={ui.dtLabel}>Ngành học</dt>
+                <dd className={cn(ui.dtValue, 'break-words')}>{app.major_name}</dd>
+              </div>
+            )}
             {snapshotRows.map(([k, label]) => (
               <div key={k} className={ui.dtRow}>
                 <dt className={ui.dtLabel}>{label}</dt>

@@ -888,10 +888,14 @@ export interface TuitionRequiredDocument {
 /** Ô thông tin riêng của một đối tượng (contract.CATEGORY_FIELDS) — gửi lên dạng `detail_<name>`. */
 export interface TuitionCategoryField {
   name: string;
-  type: 'text' | 'textarea' | 'checkbox';
+  type: 'text' | 'textarea' | 'checkbox' | 'select' | 'date' | 'percent';
   label: string;
   required?: boolean;
   max?: number;
+  /** Dòng hướng dẫn dưới nhãn. */
+  help?: string;
+  /** Danh sách chọn của ô `select`. */
+  options?: { value: string; label: string }[];
 }
 
 export interface TuitionExemptionCategory {
@@ -908,6 +912,10 @@ export interface TuitionExemptionCategory {
   requires_ethnic_minority: boolean;
   /** Đối tượng vùng ĐBKK: hệ thống tra xã thường trú trong hồ sơ với danh sách xã ĐBKK. */
   requires_special_area: boolean;
+  /** Đối tượng dân tộc rất ít người: dân tộc theo hồ sơ phải nằm trong danh sách cán bộ nhập. */
+  requires_rare_ethnic: boolean;
+  /** % miễn giảm theo kỳ của đợt; null = không có mức cố định (CVC theo thời gian công tác, KHAC do cán bộ xét). */
+  percent: number | null;
   mode: TuitionCategoryMode;
   mode_label: string;
   /** Kỳ gần nhất được xác nhận (chỉ có với diện đang hưởng). */
@@ -930,6 +938,10 @@ export interface TuitionExemptionPlan {
   is_ethnic_minority: boolean | null;
   /** Xã thường trú theo hồ sơ có thuộc danh sách xã ĐBKK không — in_list null = hồ sơ chưa có xã. */
   special_area: { in_list: boolean | null; ward: string };
+  /** Dân tộc theo hồ sơ có trong danh sách dân tộc rất ít người không. */
+  is_rare_ethnic: boolean;
+  /** Ngành suy từ MSSV (rỗng nếu không suy được). */
+  major: { code: string; name: string };
   inactive_history: { code: string; name: string }[];
 }
 
@@ -941,6 +953,8 @@ export interface TuitionExemptionApplication {
   term_code: string;
   submission_kind: string;
   submission_kind_label: string;
+  /** Ngành lúc nộp đơn (ảnh chụp). */
+  major_name?: string;
   status: TuitionExemptionStatus;
   status_label: string;
   submitted_at: string;
@@ -983,6 +997,7 @@ export interface TuitionExemptionPrefill {
   class_code: string;
   department_code: string;
   department_name: string;
+  major_name: string;
   /** Các ô SV sửa được — tên trùng tên trường gửi lên. */
   fields: Record<string, string>;
   /** previous_application = chép từ đơn gần nhất; profile = từ hồ sơ SV. */

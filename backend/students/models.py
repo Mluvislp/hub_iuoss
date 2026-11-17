@@ -675,3 +675,15 @@ class TuitionSpecialAreaWard(models.Model):
     class Meta:
         managed = False
         db_table = "tuition_special_area_wards"
+
+
+class TuitionRareEthnicity(models.Model):
+    """Dân tộc thiểu số RẤT ÍT NGƯỜI do cán bộ nhập (mã dân tộc 2 ký tự = phần NN của
+    students.ethnicity "NN_tên") — Dashboard ghi, Hub đọc để kiểm đối tượng TSIN."""
+
+    ethnicity_code = models.CharField(max_length=2, primary_key=True)
+    note = models.CharField(max_length=255, null=True)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_rare_ethnicities"

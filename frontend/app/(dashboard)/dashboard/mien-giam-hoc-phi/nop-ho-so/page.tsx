@@ -84,6 +84,17 @@ function FieldError({ errors, name }: { errors: Errors; name: string }) {
   return msg ? <p id={errId(name)} className="mt-1 text-xs text-danger-text">{msg}</p> : null;
 }
 
+/** Số năm tròn từ `iso` (yyyy-mm-dd) đến hôm nay theo ngày kỷ niệm — cùng luật contract.cvc_percent. */
+function cvcPercent(iso: string): number | null | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return undefined;
+  const now = new Date();
+  let years = now.getFullYear() - Number(m[1]);
+  if ((now.getMonth() + 1) * 100 + now.getDate() < Number(m[2]) * 100 + Number(m[3])) years -= 1;
+  if (years < 0) return undefined;
+  return years >= 3 ? 30 : years >= 1 ? 20 : null;
+}
+
 /** Lý do không đủ điều kiện kiểm được ngay trên trình duyệt — CÙNG luật với
  *  contract.clean_category_details (server vẫn kiểm lại, đây chỉ để báo sớm). */
 function ineligibleReasons(c: TuitionExemptionCategory, plan: TuitionExemptionPlan, details: Details, full: boolean) {
@@ -92,6 +103,12 @@ function ineligibleReasons(c: TuitionExemptionCategory, plan: TuitionExemptionPl
     if (plan.is_ethnic_minority === null) reasons.push('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)');
     else if (!plan.is_ethnic_minority) reasons.push(`không thuộc dân tộc thiểu số (hồ sơ ghi: ${plan.ethnicity || 'Kinh'})`);
   }
+  if (c.requires_rare_ethnic) {
+    if (plan.is_ethnic_minority === null) reasons.push('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)');
+    else if (!plan.is_rare_ethnic) {
+      reasons.push(`dân tộc ${plan.ethnicity || 'Kinh'} không nằm trong danh sách dân tộc thiểu số rất ít người của Nhà trường`);
+    }
+  }
   if (c.requires_special_area) {
     const { in_list, ward } = plan.special_area;
     if (in_list === null) reasons.push('hồ sơ chưa có xã/phường thường trú theo địa giới hành chính mới (liên hệ Phòng CTSV để cập nhật)');
@@ -99,12 +116,26 @@ function ineligibleReasons(c: TuitionExemptionCategory, plan: TuitionExemptionPl
       reasons.push(`bản thân không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới${ward ? ` (thường trú theo hồ sơ: ${ward})` : ''}`);
     }
   }
+  if (full && c.code === 'CVC' && cvcPercent(String(details.cvc_start_date ?? '')) === null) {
+    reasons.push('thời gian công tác của cha/mẹ tại trường chưa đủ 1 năm');
+  }
   if (full && c.code === 'TSKK') {
     if (!details.father_special_area && !details.mother_special_area) {
       reasons.push('cả cha và mẹ đều không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới');
     }
   }
   return reasons.length ? `Sinh viên không đủ điều kiện hưởng đối tượng ${c.code} do ${reasons.join('; ')}.` : '';
+}
+
+/** Mức miễn giảm hiện bên tên đối tượng: mức cố định, hoặc CVC theo ngày công tác SV vừa nhập. */
+function percentLabel(c: TuitionExemptionCategory, details: Details) {
+  if (c.code === 'CVC') {
+    const p = cvcPercent(String(details.cvc_start_date ?? ''));
+    if (p === undefined) return 'Hỗ trợ 20% – 30% theo thời gian công tác';
+    return p === null ? 'Chưa đủ thời gian công tác (dưới 1 năm)' : `Hỗ trợ ${p}%`;
+  }
+  if (c.percent === null || c.percent === undefined) return 'Mức do cán bộ xét';
+  return `Mức ${Number(c.percent)}%`;
 }
 
 /** Một đối tượng: ô chọn (radio) + khi được chọn: thông tin riêng + giấy tờ. */
@@ -128,6 +159,7 @@ function CategoryOption({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-ink">{c.name}</span>
             {c.mode !== 'new' && <span className={cn(badge.base, MODE_BADGE[c.mode])}>Đang hưởng · {c.mode_label}</span>}
+            <span className="text-xs font-medium text-primary-text">{percentLabel(c, details)}</span>
           </div>
           {c.description && <p className="text-meta text-muted mt-0.5 whitespace-pre-line">{c.description}</p>}
           {c.last_verified && <p className="text-xs text-muted mt-0.5">Xác nhận gần nhất: {c.last_verified}</p>}
@@ -153,7 +185,18 @@ function CategoryOption({
                 return (
                   <label key={f.name} className="block">
                     <span className={ui.fieldLabel}>{f.label}{f.required && <span className="text-danger-text"> *</span>}</span>
-                    {f.type === 'textarea' ? (
+                    {f.help && <span className="block text-xs text-muted mb-1">{f.help}</span>}
+                    {f.type === 'select' ? (
+                      <select {...errA11y(errors, name)} className={cn(ui.input, errors[name] && 'border-danger-line')}
+                              value={String(details[f.name] ?? '')} onChange={(e) => setDetail(f.name, e.target.value)}>
+                        <option value="">— Chọn —</option>
+                        {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    ) : f.type === 'date' ? (
+                      <input type="date" {...errA11y(errors, name)} max={new Date().toISOString().slice(0, 10)}
+                             className={cn(ui.input, errors[name] && 'border-danger-line')}
+                             value={String(details[f.name] ?? '')} onChange={(e) => setDetail(f.name, e.target.value)} />
+                    ) : f.type === 'textarea' ? (
                       <textarea {...errA11y(errors, name)} rows={4} maxLength={f.max} className={cn(ui.textarea, errors[name] && 'border-danger-line')}
                                 value={String(details[f.name] ?? '')} onChange={(e) => setDetail(f.name, e.target.value)} />
                     ) : (
@@ -402,7 +445,7 @@ export default function TuitionWaiverSubmitPage() {
           <div className="px-5 py-1">
             {([
               ['Họ và tên', p.full_name], ['MSSV', p.student_code], ['Ngày sinh', fmtDate(p.date_of_birth)],
-              ['Lớp', p.class_code], ['Khoa', p.department_name], ['Dân tộc', plan.ethnicity],
+              ['Lớp', p.class_code], ['Khoa', p.department_name], ['Ngành', p.major_name], ['Dân tộc', plan.ethnicity],
             ] as const).map(([k, v]) => (
               <div key={k} className={ui.dtRow}>
                 <span className={ui.dtLabel}>{k}</span><span className={ui.dtValue}>{v || '—'}</span>
