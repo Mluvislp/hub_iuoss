@@ -51,13 +51,13 @@ function Figure({ label, children, note }: { label: string; children: React.Reac
 /**
  * Kết quả của MỘT kỳ: diện, ba con số (học phí môn học lần đầu · được giảm kèm % · còn phải đóng), căn cứ.
  * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí môn học lần đầu"
- * (học lại / cải thiện ghi chú ngay dưới). Phần chia NĐ 238 + QĐ 181 chỉ hiện khi có cả hai.
+ * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước (NĐ 238) / Trường (QĐ 181) chi trả.
  */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
   const fee = award.base_fee_vnd ?? award.first_fee_vnd;
   const retake = award.retake_fee_vnd ?? 0;
-  const split = (award.decree_amount_vnd ?? 0) > 0 && (award.school_support_vnd ?? 0) > 0;
   const num = 'text-lg font-semibold tabular-nums';
+  const part = 'text-base font-semibold tabular-nums';
   return (
     <>
       <div className={cn(subtle, 'space-y-3 px-5 py-4')}>
@@ -77,12 +77,19 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
             <span className={cn(num, 'text-ink')}>{fmtVnd(award.payable_vnd)}</span>
           </Figure>
         </div>
-        {split && (
-          <p className="text-meta text-ink-3">
-            Gồm {fmtVnd(award.decree_amount_vnd)} miễn giảm theo NĐ 238 và {fmtVnd(award.school_support_vnd)} Trường
-            hỗ trợ theo QĐ 181.
-          </p>
-        )}
+        {/* Ai chi trả phần được giảm — luôn hiện cả hai (0 đ nếu không có) để SV biết rõ Nhà nước
+            trả bao nhiêu, Trường ĐHQT hỗ trợ bao nhiêu. Thẳng cột với hai số đầu ở trên. */}
+        <div className="border-t border-line2 pt-3">
+          <div className="mb-2 text-xs font-medium text-muted">Phần được giảm gồm</div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Figure label="Nhà nước chi trả" note="Theo Nghị định 238/2025/NĐ-CP">
+              <span className={cn(part, 'text-ink')}>{fmtVnd(award.decree_amount_vnd ?? 0)}</span>
+            </Figure>
+            <Figure label="Trường ĐHQT hỗ trợ" note="Theo Quyết định 181/QĐ-ĐHQT">
+              <span className={cn(part, 'text-ink')}>{fmtVnd(award.school_support_vnd ?? 0)}</span>
+            </Figure>
+          </div>
+        </div>
         {award.capped_by_ceiling && (
           <p className="text-meta text-ink-2">
             Nhà nước hỗ trợ tối đa {fmtVnd(award.ceiling_vnd)} (= 5 tháng × mức trần học phí × {fmtPercent(award.percent)});
