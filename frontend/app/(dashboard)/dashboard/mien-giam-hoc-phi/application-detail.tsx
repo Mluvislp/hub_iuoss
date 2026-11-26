@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BadgeCheck, FileText, FileUp, History, ListChecks, Loader2, Send, UserRound, X } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, FileText, FileUp, History, Info, ListChecks, Loader2, Send, UserRound, X } from 'lucide-react';
 import { InsuranceModal } from '@/components/insurance-modal';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError, newRequestKey } from '@/lib/api';
-import { accentIcon, badge, ui } from '@/lib/ui';
+import { accentIcon, badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward } from '@/lib/types';
 import { AwardDetails } from './award';
@@ -128,12 +128,24 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
   const awaiting = app.status === 'awaiting_supplement';
   const snapshotRows = app.snapshot ? SNAPSHOT_ROWS.filter(([k]) => app.snapshot![k]) : [];
 
+  const [opening, setOpening] = useState<number | null>(null);
+
   async function openDocument(documentId: number) {
+    if (opening) return;
+    setOpening(documentId);
+    // Mở tab trước khi await — mở sau khi tải xong thì Safari / trình duyệt di động chặn popup
+    // (cùng cách `PdfLink` ở trang bằng THPT).
+    const tab = window.open('', '_blank');
     try {
       const blob = await api.tuitionExemption.document(app.id, documentId);
-      window.open(URL.createObjectURL(blob), '_blank');
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url; else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
+      tab?.close();
       onError(e instanceof Error ? e.message : 'Không tải được giấy tờ.');
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -145,7 +157,8 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
       </div>
 
       {app.supplement_pending && (
-        <p className="rounded-lg border border-primary-line bg-primary-soft px-4 py-3 text-sm text-primary-text">
+        <p className={cn(notice.base, notice.info)}>
+          <Info className={noticeIcon.info} aria-hidden="true" />
           Đã gửi bổ sung — Phòng Công tác Sinh viên đang kiểm tra.
         </p>
       )}
@@ -165,8 +178,8 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
             <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
-            <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-primary-text">Nộp lại các giấy trên để Phòng Công tác Sinh viên xử lý tiếp đơn.</p>
+            <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
+              <p className="text-sm text-ink">Nộp lại các giấy trên để Phòng Công tác Sinh viên xử lý tiếp đơn.</p>
               <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => setEditing(true)}>
                 <FileUp size={16} /> Nộp lại giấy tờ
               </button>
@@ -183,8 +196,8 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
             <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
-            <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-primary-text">
+            <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
+              <p className="text-sm text-ink">
                 Bổ sung giấy tờ trước {fmtDateTime(app.supplement_closes_at)} (giờ đóng đợt) để đơn được xử lý lại.
               </p>
               <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => setEditing(true)}>
@@ -275,9 +288,11 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
           <ul className="divide-y divide-line2">
             {app.documents!.map((d) => (
               <li key={d.id}>
-                <button type="button" onClick={() => openDocument(d.id)}
+                <button type="button" onClick={() => openDocument(d.id)} aria-busy={opening === d.id}
                         className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-subtle">
-                  <FileText size={16} className="shrink-0 text-muted" />
+                  {opening === d.id
+                    ? <Loader2 size={16} className="shrink-0 animate-spin text-muted" aria-hidden="true" />
+                    : <FileText size={16} className="shrink-0 text-muted" aria-hidden="true" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-primary-text">{d.original_filename}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted">{d.category_code} · {d.doc_label}</span>

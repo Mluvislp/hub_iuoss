@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarClock, FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError } from '@/lib/api';
-import { accentIcon, ui } from '@/lib/ui';
+import { accentIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward, TuitionExemptionRoundSlot, TuitionExemptionState } from '@/lib/types';
 import { TuitionApplicationModal } from './application-detail';
@@ -58,8 +58,8 @@ function ActionNotice({ app, onOpen }: { app: TuitionExemptionApplication; onOpe
         ? `${app.invalid_documents.length} giấy tờ chưa hợp lệ — vui lòng nộp lại`
         : app.rejection_reason || 'Đơn bị từ chối'}
       note={needsResubmit ? undefined : app.review_note}>
-      <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-primary-text">
+      <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
+        <p className="text-sm text-ink">
           {needsResubmit
             ? app.invalid_documents.map((d) => d.label).join(', ')
             : `Bổ sung giấy tờ trước ${fmtDateTime(app.supplement_closes_at)} (giờ đóng đợt) để đơn được xử lý lại.`}
@@ -247,15 +247,24 @@ export default function TuitionWaiverPage() {
 
   if (!state && !error) {
     return (
-      <div className="flex items-center justify-center h-64 text-muted">
-        <Loader2 size={26} className="animate-spin" />
+      <div role="status" className="flex h-64 items-center justify-center gap-2 text-sm text-muted">
+        <Loader2 size={20} className="animate-spin" aria-hidden="true" />Đang tải…
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {error && <ErrorBox text={error} />}
+      {error && (
+        <div className="space-y-3">
+          <ErrorBox text={error} />
+          {!state && (
+            <button type="button" className={ui.btnOutline} onClick={() => { setError(''); load(); }}>
+              <RefreshCw size={16} /> Thử lại
+            </button>
+          )}
+        </div>
+      )}
 
       {state && (
         <>

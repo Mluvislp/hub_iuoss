@@ -24,7 +24,7 @@ function Row({ label, value, hint }: { label: string; value: React.ReactNode; hi
     <div className={ui.dtRow}>
       <dt className={ui.dtLabel}>
         {label}
-        {hint && <span className="block text-xs text-faint">{hint}</span>}
+        {hint && <span className="block text-xs text-muted">{hint}</span>}
       </dt>
       <dd className={ui.dtValue}>{value}</dd>
     </div>
@@ -130,9 +130,9 @@ export function AwardCard({ awards }: { awards: TuitionExemptionAward[] }) {
       ) : (
       <div className="px-5 py-5">
         {awards.length > 1 && (
-          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Chọn học kỳ">
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Chọn học kỳ">
             {awards.map((a) => (
-              <button key={a.term_code} type="button" role="tab" aria-selected={a.term_code === award.term_code}
+              <button key={a.term_code} type="button" aria-pressed={a.term_code === award.term_code}
                       onClick={() => setTermCode(a.term_code)}
                       className={cn(badge.base, 'px-2.5 py-1 transition-colors',
                                     a.term_code === award.term_code ? badge.info : cn(badge.neutral, 'hover:bg-surface-muted'))}>
