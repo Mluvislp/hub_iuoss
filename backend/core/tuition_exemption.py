@@ -441,7 +441,11 @@ def _award_basis(section_title):
 
 
 def awards(student):
-    """Kết quả MGHP theo kỳ của SV, kỳ mới nhất trước. STK chỉ hiện 4 số cuối."""
+    """Kết quả MGHP theo kỳ của SV, kỳ mới nhất trước. STK chỉ hiện 4 số cuối.
+
+    Mọi số SV thấy đều chốt ở đây (Hub frontend chỉ hiển thị, không tự chọn / tính):
+    `fee_vnd` = học phí môn học lần đầu đã chọn sẵn; phần Nhà nước / Trường chi trả và học
+    lại trả 0 thay cho ô trống để giao diện luôn hiện đủ hai khoản."""
     rows = (TuitionExemptionAward.objects.filter(student=student)
             .select_related("academic_term", "category")
             .order_by("-academic_term__academic_year", "-academic_term__semester"))
@@ -462,10 +466,11 @@ def awards(student):
             "category": (a.category.name_vi if a.category else None) or a.category_label or a.category_code or "",
             "percent": float(a.percent) if a.percent is not None else None,
             "first_fee_vnd": a.first_fee_vnd,
-            "retake_fee_vnd": a.retake_fee_vnd,
+            "retake_fee_vnd": a.retake_fee_vnd or 0,
             "base_fee_vnd": a.base_fee_vnd,
-            "decree_amount_vnd": a.decree_amount_vnd,
-            "school_support_vnd": a.school_support_vnd,
+            "fee_vnd": fee,
+            "decree_amount_vnd": a.decree_amount_vnd or 0,
+            "school_support_vnd": a.school_support_vnd or 0,
             "received_vnd": a.received_vnd,
             "payable_vnd": payable,
             "ceiling_vnd": a.ceiling_vnd,

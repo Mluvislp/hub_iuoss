@@ -54,8 +54,6 @@ function Figure({ label, children, note }: { label: string; children: React.Reac
  * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước (NĐ 238) / Trường (QĐ 181) chi trả.
  */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
-  const fee = award.base_fee_vnd ?? award.first_fee_vnd;
-  const retake = award.retake_fee_vnd ?? 0;
   const num = 'text-lg font-semibold tabular-nums';
   const part = 'text-base font-semibold tabular-nums';
   return (
@@ -67,8 +65,10 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
         </div>
         <div className="grid gap-3 border-t border-line2 pt-3 sm:grid-cols-3">
           <Figure label="Học phí môn học lần đầu"
-                  note={retake > 0 ? `Không gồm ${fmtVnd(retake)} học lại, cải thiện` : 'Không gồm học lại, cải thiện'}>
-            <span className={cn(num, 'text-ink')}>{fmtVnd(fee)}</span>
+                  note={award.retake_fee_vnd
+                    ? `Không gồm ${fmtVnd(award.retake_fee_vnd)} học lại, cải thiện`
+                    : 'Không gồm học lại, cải thiện'}>
+            <span className={cn(num, 'text-ink')}>{fmtVnd(award.fee_vnd)}</span>
           </Figure>
           <Figure label="Được giảm">
             <AmountWithPercent award={award} className={cn(num, 'text-success-text')} />
@@ -83,10 +83,10 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
           <div className="mb-2 text-xs font-medium text-muted">Phần được giảm gồm</div>
           <div className="grid gap-3 sm:grid-cols-3">
             <Figure label="Nhà nước chi trả" note="Theo Nghị định 238/2025/NĐ-CP">
-              <span className={cn(part, 'text-ink')}>{fmtVnd(award.decree_amount_vnd ?? 0)}</span>
+              <span className={cn(part, 'text-ink')}>{fmtVnd(award.decree_amount_vnd)}</span>
             </Figure>
             <Figure label="Trường ĐHQT hỗ trợ" note="Theo Quyết định 181/QĐ-ĐHQT">
-              <span className={cn(part, 'text-ink')}>{fmtVnd(award.school_support_vnd ?? 0)}</span>
+              <span className={cn(part, 'text-ink')}>{fmtVnd(award.school_support_vnd)}</span>
             </Figure>
           </div>
         </div>

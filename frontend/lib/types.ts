@@ -1019,11 +1019,15 @@ export interface TuitionExemptionAward {
   /** 0–100. */
   percent: number | null;
   first_fee_vnd: number | null;
-  retake_fee_vnd: number | null;
+  /** 0 khi không học lại / cải thiện. */
+  retake_fee_vnd: number;
   /** Học phí xét miễn giảm. */
   base_fee_vnd: number | null;
-  decree_amount_vnd: number | null;
-  school_support_vnd: number | null;
+  /** Học phí môn học lần đầu hiển thị cho SV — backend đã chọn (xét MG, không có thì lần đầu). */
+  fee_vnd: number | null;
+  /** Nhà nước chi trả (NĐ 238) / Trường ĐHQT hỗ trợ (QĐ 181) — 0 khi không có. */
+  decree_amount_vnd: number;
+  school_support_vnd: number;
   received_vnd: number;
   /** Học phí còn phải đóng sau miễn giảm (HP − được giảm); null khi không rõ học phí. */
   payable_vnd: number | null;
