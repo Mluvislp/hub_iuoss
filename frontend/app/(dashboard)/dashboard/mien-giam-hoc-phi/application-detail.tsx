@@ -5,6 +5,7 @@ import { AlertTriangle, BadgeCheck, FileText, FileUp, History, Info, ListChecks,
 import { InsuranceModal } from '@/components/insurance-modal';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError, newRequestKey } from '@/lib/api';
+import { openBlobInNewTab } from '@/lib/open-blob';
 import { accentIcon, badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward } from '@/lib/types';
@@ -133,16 +134,9 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
   async function openDocument(documentId: number) {
     if (opening) return;
     setOpening(documentId);
-    // Mở tab trước khi await — mở sau khi tải xong thì Safari / trình duyệt di động chặn popup
-    // (cùng cách `PdfLink` ở trang bằng THPT).
-    const tab = window.open('', '_blank');
     try {
-      const blob = await api.tuitionExemption.document(app.id, documentId);
-      const url = URL.createObjectURL(blob);
-      if (tab) tab.location.href = url; else window.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await openBlobInNewTab(() => api.tuitionExemption.document(app.id, documentId));
     } catch (e) {
-      tab?.close();
       onError(e instanceof Error ? e.message : 'Không tải được giấy tờ.');
     } finally {
       setOpening(null);

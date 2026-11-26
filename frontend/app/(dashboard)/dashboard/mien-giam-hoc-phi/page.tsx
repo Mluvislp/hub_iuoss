@@ -39,10 +39,12 @@ function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAwar
   return app.status === 'done' ? 'Chờ danh sách chính thức' : '';
 }
 
-function DetailButton({ onClick, className }: { onClick: () => void; className?: string }) {
+/** `label` = tên đợt: nhiều nút "Chi tiết" trên một trang thì trình đọc màn hình vẫn phân biệt được. */
+function DetailButton({ onClick, label, className }: { onClick: () => void; label: string; className?: string }) {
   return (
-    <button type="button" className={cn(ui.btnSecondary, 'whitespace-nowrap', className)} onClick={onClick}>
-      <FileClock className="h-4 w-4" />Chi tiết
+    <button type="button" className={cn(ui.btnSecondary, 'whitespace-nowrap', className)} onClick={onClick}
+            aria-label={`Chi tiết đơn — ${label}`}>
+      <FileClock className="h-4 w-4" aria-hidden="true" />Chi tiết
     </button>
   );
 }
@@ -72,7 +74,7 @@ function ActionNotice({ app, onOpen }: { app: TuitionExemptionApplication; onOpe
   );
 }
 
-/** Lịch sử đơn: thẻ trên điện thoại, bảng trên màn hình rộng — như "Lịch sử đăng ký BHYT". */
+/** Lịch sử đơn: thẻ dưới xl, bảng từ xl — 6 cột cần ~1000px; ở md/lg (sidebar chiếm chỗ) bảng bị ép cột. */
 function HistoryCard({ history, awardOf, onOpen }: {
   history: TuitionExemptionApplication[]; awardOf: AwardOf; onOpen: (id: number) => void;
 }) {
@@ -85,7 +87,7 @@ function HistoryCard({ history, awardOf, onOpen }: {
         </h2>
         <span className="text-xs text-muted">{history.length} đơn</span>
       </div>
-      <div className="divide-y divide-line2 md:hidden">
+      <div className="divide-y divide-line2 xl:hidden">
         {history.map((app) => (
           <article key={app.id} className="space-y-3 px-4 py-4">
             <div className="flex min-w-0 items-start justify-between gap-3">
@@ -101,13 +103,13 @@ function HistoryCard({ history, awardOf, onOpen }: {
             {awardText(app, awardOf(app)) && (
               <p className="text-xs text-ink-3"><span className="text-muted">Được giảm: </span>{awardText(app, awardOf(app))}</p>
             )}
-            <div className="flex [&>button]:w-full">
-              <DetailButton onClick={() => onOpen(app.id)} />
+            <div className="flex sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
+              <DetailButton label={app.round_title} onClick={() => onOpen(app.id)} />
             </div>
           </article>
         ))}
       </div>
-      <div className="hidden overflow-x-auto md:block">
+      <div className="hidden overflow-x-auto xl:block">
         <table className="w-full text-sm">
           <thead>
             <tr className={THEAD_ROW}>
@@ -132,7 +134,7 @@ function HistoryCard({ history, awardOf, onOpen }: {
                 <td className="whitespace-nowrap px-3 py-3 text-meta text-ink-3">{fmtDateTime(app.submitted_at)}</td>
                 <td className="px-3 py-3"><StatusBadge status={app.status} label={app.status_label} /></td>
                 <td className="whitespace-nowrap px-3 py-3 text-right text-meta text-ink-3">{awardText(app, awardOf(app)) || '—'}</td>
-                <td className="px-5 py-3 text-right"><DetailButton onClick={() => onOpen(app.id)} /></td>
+                <td className="px-5 py-3 text-right"><DetailButton label={app.round_title} onClick={() => onOpen(app.id)} /></td>
               </tr>
             ))}
           </tbody>
@@ -165,7 +167,7 @@ function RoundSlot({ r, state, onOpen }: {
       </div>
       <div className="mt-4">
         {r.application_id ? (
-          <DetailButton className="w-full" onClick={() => onOpen(r.application_id!)} />
+          <DetailButton label={r.title} className="w-full" onClick={() => onOpen(r.application_id!)} />
         ) : r.status === 'open' && plan ? (
           <Link href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
             <Icon size={16} /> {plan.action_label}
@@ -204,10 +206,10 @@ function RoundsCard({ state, onOpen }: { state: TuitionExemptionState; onOpen: (
           </div>
         ) : (
           <p className="rounded-lg border border-line bg-surface-subtle px-4 py-3 text-sm text-muted">
-            Chưa có đợt nhận hồ sơ nào.
+            Chưa có đợt nhận hồ sơ nào — theo dõi thông báo của Phòng Công tác Sinh viên.
           </p>
         )}
-        {!hasUpcoming && (
+        {state.rounds.length > 0 && !hasUpcoming && (
           <p className="text-meta text-muted">
             Chưa có lịch đợt tiếp theo — theo dõi thông báo của Phòng Công tác Sinh viên.
           </p>
