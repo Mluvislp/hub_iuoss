@@ -103,11 +103,10 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
   );
 }
 
-/** Thẻ "Kết quả miễn giảm học phí" — nhiều kỳ thì chọn kỳ bằng nút phía trên. */
+/** Thẻ "Kết quả miễn giảm học phí" — nhiều kỳ thì chọn kỳ bằng nút phía trên; chưa có kỳ nào thì báo trống. */
 export function AwardCard({ awards }: { awards: TuitionExemptionAward[] }) {
   const [termCode, setTermCode] = useState(awards[0]?.term_code);
   const award = awards.find((a) => a.term_code === termCode) ?? awards[0];
-  if (!award) return null;
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
@@ -121,6 +120,14 @@ export function AwardCard({ awards }: { awards: TuitionExemptionAward[] }) {
           </p>
         </div>
       </div>
+      {!award ? (
+        <div className="px-5 py-10 text-center">
+          <p className="text-sm text-muted">Bạn chưa có kết quả miễn giảm học phí.</p>
+          <p className="mt-1.5 text-meta text-muted">
+            Kết quả hiện ở đây khi Trường ban hành danh sách miễn giảm của học kỳ.
+          </p>
+        </div>
+      ) : (
       <div className="px-5 py-5">
         {awards.length > 1 && (
           <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Chọn học kỳ">
@@ -140,6 +147,7 @@ export function AwardCard({ awards }: { awards: TuitionExemptionAward[] }) {
           hoạch – Tài chính (chi trả).
         </p>
       </div>
+      )}
     </section>
   );
 }

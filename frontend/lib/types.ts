@@ -1038,8 +1038,16 @@ export interface TuitionExemptionAward {
   updated_at: string;
 }
 
+/** Đợt hiển thị cho SV (đợt đang mở / vừa đóng + đợt kế tiếp) — như đợt BHYT. */
+export interface TuitionExemptionRoundSlot extends TuitionExemptionRound {
+  status: 'open' | 'expired' | 'upcoming';
+  /** Đơn của SV trong đợt này, nếu có. */
+  application_id: number | null;
+}
+
 export interface TuitionExemptionState {
   round: TuitionExemptionRound | null;
+  rounds: TuitionExemptionRoundSlot[];
   plan: TuitionExemptionPlan | null;
   application: TuitionExemptionApplication | null;
   history: TuitionExemptionApplication[];
