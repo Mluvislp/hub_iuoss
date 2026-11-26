@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
-import { accentIcon, badge, ui } from '@/lib/ui';
+import { accentIcon, badge, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionAward } from '@/lib/types';
 
@@ -49,7 +49,7 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
   const fee = award.base_fee_vnd ?? award.first_fee_vnd;
   return (
     <>
-      <div className="rounded-lg border border-success-line bg-success-soft px-5 py-4">
+      <div className={cn(subtle, 'px-5 py-4')}>
         <div className={ui.label}>Diện miễn giảm</div>
         <div className="mt-1 text-section font-semibold text-ink">{award.category || '—'}</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">

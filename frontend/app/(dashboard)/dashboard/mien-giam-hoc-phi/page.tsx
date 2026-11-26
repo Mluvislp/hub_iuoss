@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarClock, FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError } from '@/lib/api';
 import { accentIcon, ui } from '@/lib/ui';
@@ -41,7 +41,7 @@ function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAwar
 
 function DetailButton({ onClick, className }: { onClick: () => void; className?: string }) {
   return (
-    <button type="button" className={cn(ui.btnSecondary, className)} onClick={onClick}>
+    <button type="button" className={cn(ui.btnSecondary, 'whitespace-nowrap', className)} onClick={onClick}>
       <FileClock className="h-4 w-4" />Chi tiết
     </button>
   );
@@ -187,7 +187,10 @@ function RoundsCard({ state, onOpen }: { state: TuitionExemptionState; onOpen: (
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}>Đợt nhận hồ sơ miễn giảm học phí</h2>
+        <h2 className={ui.sectionTitle}>
+          <CalendarClock size={16} className={accentIcon.primary} />
+          Đợt nhận hồ sơ miễn giảm học phí
+        </h2>
       </div>
       <div className="space-y-3 p-5">
         {renewals.length > 0 && (

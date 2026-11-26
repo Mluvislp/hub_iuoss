@@ -113,22 +113,15 @@ def serialize_round(round_):
 
 
 def visible_rounds(apps, now=None):
-    """Hai đợt cho SV thấy — cùng logic BHYT (`getVisibleInsurancePeriods`): đợt đang mở
-    (không có thì đợt vừa đóng) + đợt kế tiếp. Đợt kế tiếp là đợt có giờ mở sau hiện tại,
-    kể cả khi cán bộ chưa bật (Dashboard chỉ cho bật một đợt một lúc) — hiện "Dự kiến mở".
-    Đợt đã đóng chỉ tính khi từng được bật hoặc có đơn (bỏ đợt nháp). Mỗi đợt kèm
-    `status` (open | expired | upcoming) và `application_id` (đơn của SV trong đợt, nếu có)."""
+    """Đợt cho SV thấy — cùng logic BHYT (`getVisibleInsurancePeriods`): CHỈ đợt cán bộ đã
+    bật (`is_active`), như quản lý đợt BHYT. Đợt đang mở (không có thì đợt vừa đóng) + đợt
+    kế tiếp; chưa có đợt mở / vừa đóng thì hai đợt sắp tới. Mỗi đợt kèm `status`
+    (open | expired | upcoming) và `application_id` (đơn của SV trong đợt, nếu có)."""
     now = now or timezone.now()
-    current = open_round(now)
+    enabled = TuitionExemptionRound.objects.select_related("academic_term").filter(is_active=True)
+    current = open_round(now) or enabled.filter(closes_at__lt=now).order_by("-closes_at").first()
+    upcoming = list(enabled.filter(opens_at__gt=now).order_by("opens_at", "id")[:1 if current else 2])
     applied = {a.round_id: a.pk for a in apps}
-    if current is None:
-        current = next((r for r in TuitionExemptionRound.objects.select_related("academic_term")
-                        .filter(closes_at__lt=now).order_by("-closes_at")[:20]
-                        if r.is_active or r.pk in applied
-                        or TuitionExemptionApplication.objects.filter(round=r).exists()), None)
-    # Chưa có đợt mở / vừa đóng (chu kỳ mới): như BHYT, hiện đợt kế tiếp + đợt sau nó.
-    upcoming = list(TuitionExemptionRound.objects.select_related("academic_term")
-                    .filter(opens_at__gt=now).order_by("opens_at", "-is_active", "id")[:1 if current else 2])
     out = []
     for r in ([current] if current else []) + upcoming:
         data = serialize_round(r)
