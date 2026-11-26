@@ -37,22 +37,20 @@ export function AmountWithPercent({ award, className }: { award: TuitionExemptio
   );
 }
 
-/** Một con số trong khối tóm tắt: điện thoại = nhãn trái / số phải trên một hàng; từ sm = nhãn trên số. */
+/** Một con số trong khối tóm tắt: nhãn · số · ghi chú xếp dọc (nhãn dài không chen ngang con số). */
 function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 sm:block">
+    <div>
       <div className={ui.label}>{label}</div>
-      <div className="text-right sm:mt-1 sm:text-left">
-        {children}
-        {note && <div className="text-xs font-normal text-muted">{note}</div>}
-      </div>
+      <div className="mt-0.5 whitespace-nowrap">{children}</div>
+      {note && <div className="text-xs text-muted">{note}</div>}
     </div>
   );
 }
 
 /**
- * Kết quả của MỘT kỳ: diện, ba con số (học phí kỳ này · được giảm kèm % · còn phải đóng), căn cứ.
- * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí kỳ này"
+ * Kết quả của MỘT kỳ: diện, ba con số (học phí môn học lần đầu · được giảm kèm % · còn phải đóng), căn cứ.
+ * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí môn học lần đầu"
  * (học lại / cải thiện ghi chú ngay dưới). Phần chia NĐ 238 + QĐ 181 chỉ hiện khi có cả hai.
  */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
@@ -67,13 +65,13 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
           <div className={ui.label}>Diện miễn giảm</div>
           <div className="mt-1 text-section font-semibold text-ink">{award.category || '—'}</div>
         </div>
-        <div className="grid gap-2 border-t border-line2 pt-3 sm:grid-cols-3 sm:gap-3">
-          <Figure label="Học phí kỳ này"
-                  note={retake > 0 ? `Chưa tính ${fmtVnd(retake)} học lại, cải thiện` : undefined}>
+        <div className="grid gap-3 border-t border-line2 pt-3 sm:grid-cols-3">
+          <Figure label="Học phí môn học lần đầu"
+                  note={retake > 0 ? `Không gồm ${fmtVnd(retake)} học lại, cải thiện` : 'Không gồm học lại, cải thiện'}>
             <span className={cn(num, 'text-ink')}>{fmtVnd(fee)}</span>
           </Figure>
           <Figure label="Được giảm">
-            <AmountWithPercent award={award} className={cn(num, 'justify-end text-success-text sm:justify-start')} />
+            <AmountWithPercent award={award} className={cn(num, 'text-success-text')} />
           </Figure>
           <Figure label="Còn phải đóng">
             <span className={cn(num, 'text-ink')}>{fmtVnd(award.payable_vnd)}</span>

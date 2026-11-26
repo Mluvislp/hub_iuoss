@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CheckCircle2, FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
+import { FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError } from '@/lib/api';
 import { accentIcon, subtle, ui } from '@/lib/ui';
@@ -28,14 +28,14 @@ const TH = 'px-5 py-2.5 text-left text-xs font-medium text-muted';
 const THEAD_ROW = 'border-b border-line bg-surface-subtle';
 
 const DISABLED_BTN = cn(ui.btnOutline, 'w-full cursor-not-allowed border-line bg-surface-muted text-faint');
-/** "Đã nộp đơn" là thông tin, không chỉ là nút tắt — chữ đủ đậm để đọc (không dùng text-faint). */
-const SUBMITTED_BTN = cn(ui.btnOutline, 'w-full cursor-default border-line bg-surface-subtle text-ink-3');
+/** "Đã nộp đơn" — cùng màu nút "Đã đăng ký đợt trước" ở trang BHYT (bao-hiem-y-te/page.tsx). */
+const SUBMITTED_BTN = cn(ui.btnOutline, 'w-full cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500');
 
 type AwardOf = (app: TuitionExemptionApplication) => TuitionExemptionAward | undefined;
 
 /** Ô kết quả của một đơn: số được giảm (kèm %) khi đã có kết quả; đơn Hoàn thành mà chưa có thì báo chờ. */
 function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAward | undefined): React.ReactNode {
-  if (award) return <AmountWithPercent award={award} className="flex-nowrap justify-end" />;
+  if (award) return <AmountWithPercent award={award} className="flex-nowrap" />;
   return app.status === 'done' ? 'Chờ danh sách chính thức' : '';
 }
 
@@ -122,7 +122,7 @@ function HistoryCard({ history, awardOf, onOpen }: {
               <th className={TH}>Học kỳ</th>
               <th className={cn(TH, 'px-3')}>Ngày nộp</th>
               <th className={cn(TH, 'px-3')}>Trạng thái</th>
-              <th className={cn(TH, 'px-3 text-right')}>Được giảm</th>
+              <th className={cn(TH, 'px-3')}>Được giảm</th>
               <th className={TH}><span className="sr-only">Thao tác</span></th>
             </tr>
           </thead>
@@ -135,7 +135,7 @@ function HistoryCard({ history, awardOf, onOpen }: {
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-meta text-ink-3">{fmtDateTime(app.submitted_at)}</td>
                 <td className="px-3 py-3"><StatusBadge status={app.status} label={app.status_label} /></td>
-                <td className="whitespace-nowrap px-3 py-3 text-right text-meta text-ink-3">
+                <td className="whitespace-nowrap px-3 py-3 text-meta text-ink-3">
                   {awardText(app, awardOf(app)) || '—'}
                 </td>
                 <td className="w-px whitespace-nowrap px-5 py-3 text-right">
@@ -154,28 +154,27 @@ function HistoryCard({ history, awardOf, onOpen }: {
  * Một ô đợt — cùng dáng ô đợt BHYT: tên đợt, thời gian, một nút. Đã nộp đơn trong đợt thì chỉ
  * báo "Đã nộp đơn" (xem đơn ở Lịch sử nộp đơn) — không lặp nút Chi tiết.
  */
-function RoundSlot({ r, state, row }: { r: TuitionExemptionRoundSlot; state: TuitionExemptionState; row: boolean }) {
+function RoundSlot({ r, state }: { r: TuitionExemptionRoundSlot; state: TuitionExemptionState }) {
   const plan = state.plan;
   const Icon = plan ? ACTION_ICON[plan.action] : FilePlus2;
   return (
-    // Chỉ một đợt: một hàng (tên trái · nút phải từ sm) thay vì ô nửa bề ngang bỏ trống nửa kia.
-    <div className={cn('flex flex-col justify-between gap-4 rounded-lg border border-line bg-white p-4',
-                       row && 'sm:flex-row sm:items-center')}>
+    <div className="flex flex-col justify-between rounded-lg border border-line bg-white p-4">
       <div className="min-w-0">
         <h3 className="text-sm font-semibold text-ink">{r.title}</h3>
         <p className="mt-1 text-xs text-muted">
           {r.status === 'open'
-            ? <>Đang mở · <span className="font-medium text-ink">Hạn cuối nộp {fmtDateTime(r.closes_at)}</span></>
+            ? 'Đang mở'
             : r.status === 'expired'
-              ? `Đã đóng lúc ${fmtDateTime(r.closes_at)}`
+              ? 'Đã kết thúc'
               : `Dự kiến mở từ ${fmtDateTime(r.opens_at)}`}
         </p>
+        {r.status === 'open' && (
+          <p className="mt-1 text-xs font-medium text-ink">Hạn cuối nộp: {fmtDateTime(r.closes_at)}</p>
+        )}
       </div>
-      <div className={cn(row && 'sm:w-56 sm:shrink-0')}>
+      <div className="mt-4">
         {r.application_id ? (
-          <button disabled className={SUBMITTED_BTN}>
-            <CheckCircle2 size={16} aria-hidden="true" /> Đã nộp đơn
-          </button>
+          <button disabled className={SUBMITTED_BTN}>Đã nộp đơn</button>
         ) : r.status === 'open' && plan ? (
           <Link href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
             <Icon size={16} /> {plan.action_label}
@@ -196,21 +195,23 @@ function RoundsCard({ state }: { state: TuitionExemptionState }) {
   const hasUpcoming = state.rounds.some((r) => r.status === 'upcoming');
   return (
     <section className={ui.card}>
+      {/* Cùng khuôn thẻ "Tham gia Bảo hiểm Y tế" → "Đăng ký BHYT tại trường" (bao-hiem-y-te/page.tsx). */}
       <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}>
-          <CalendarClock size={16} className={accentIcon.primary} />
-          Đợt nhận hồ sơ
-        </h2>
+        <h2 className={ui.sectionTitle}>Nộp hồ sơ miễn giảm học phí</h2>
       </div>
-      <div className="space-y-3 p-5">
-        {renewals.length > 0 && (
+      <div className="space-y-4 p-5">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Đợt nhận hồ sơ</h3>
           <p className="text-sm text-muted">
-            Bạn đang hưởng: <span className="font-medium text-ink">{renewals.map((c) => c.name).join(', ')}</span>
+            Phòng Công tác Sinh viên nhận hồ sơ miễn giảm học phí theo từng đợt trong học kỳ.
+            {renewals.length > 0 && (
+              <> Bạn đang hưởng: <span className="font-medium text-ink">{renewals.map((c) => c.name).join(', ')}</span>.</>
+            )}
           </p>
-        )}
+        </div>
         {state.rounds.length > 0 ? (
-          <div className={cn('grid gap-4', state.rounds.length > 1 && 'sm:grid-cols-2')}>
-            {state.rounds.map((r) => <RoundSlot key={r.id} r={r} state={state} row={state.rounds.length === 1} />)}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {state.rounds.map((r) => <RoundSlot key={r.id} r={r} state={state} />)}
           </div>
         ) : (
           <p className="rounded-lg border border-line bg-surface-subtle px-4 py-3 text-sm text-muted">
