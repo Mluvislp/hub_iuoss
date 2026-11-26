@@ -300,18 +300,21 @@ def build_prefill(student):
                 "category_details": ({"code": link.category.code, "values": previous.category_details}
                                      if link and previous.category_details else None)}
 
-    # SV hưởng từ trước khi có hệ thống: Phòng CTSV nạp đủ thông tin trong danh sách đang hưởng.
+    # SV hưởng từ trước khi có hệ thống: Phòng CTSV nạp danh sách đang hưởng. Từ 11/2026 file
+    # chỉ còn MSSV/CCCD + đối tượng + ô riêng; thông tin chung đọc từ hồ sơ (nhánh dưới). Bản
+    # nạp cũ còn khóa "fields" (cán bộ nhập tay đủ thông tin) thì vẫn dùng.
     imported = (TuitionExemptionBeneficiary.objects.filter(student=student, status="active",
                                                            application_data__isnull=False)
                 .select_related("category").order_by("-updated_at", "-id").first())
-    if imported is not None and (imported.application_data or {}).get("fields"):
-        data = imported.application_data
+    data = (imported.application_data or {}) if imported is not None else {}
+    imported_details = ({"code": data.get("category_code") or imported.category.code,
+                         "values": data.get("category_details")}
+                        if data.get("category_details") else None)
+    if data.get("fields"):
         fields = {f: "" for f in SNAPSHOT_FIELDS}
         fields.update({f: str(v or "") for f, v in data["fields"].items() if f in fields})
         return {**base, "fields": fields, "source": "beneficiary_import",
-                "category_details": ({"code": data.get("category_code") or imported.category.code,
-                                      "values": data.get("category_details")}
-                                     if data.get("category_details") else None)}
+                "category_details": imported_details}
 
     profile = pc.read_profile(student)
     cccd = profile.get("student.citizen_id", {}).get("value") or {}
@@ -328,7 +331,7 @@ def build_prefill(student):
         "permanent_address": addr.format_address(permanent) if permanent else "",
         "permanent_ward_code": (permanent.ward_code or "") if permanent else "",
     })
-    return {**base, "fields": fields, "source": "profile", "category_details": None}
+    return {**base, "fields": fields, "source": "profile", "category_details": imported_details}
 
 
 def _category_modes(app):
