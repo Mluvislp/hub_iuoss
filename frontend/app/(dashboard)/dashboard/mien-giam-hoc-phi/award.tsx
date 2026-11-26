@@ -14,18 +14,12 @@ import type { TuitionExemptionAward } from '@/lib/types';
 export const fmtVnd = (n: number | null | undefined) =>
   n == null ? '—' : `${n.toLocaleString('vi-VN')} đ`;
 
-/** Một phần của kết quả (NĐ 238 / QĐ 181): không có thì gạch ngang. */
-const fmtPart = (n: number | null | undefined) => (n ? fmtVnd(n) : '-');
-
 const fmtPercent = (p: number | null) => (p == null ? '—' : `${Number.isInteger(p) ? p : p.toFixed(2)}%`);
 
-function Row({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className={ui.dtRow}>
-      <dt className={ui.dtLabel}>
-        {label}
-        {hint && <span className="block text-xs text-muted">{hint}</span>}
-      </dt>
+      <dt className={ui.dtLabel}>{label}</dt>
       <dd className={ui.dtValue}>{value}</dd>
     </div>
   );
@@ -43,62 +37,76 @@ export function AmountWithPercent({ award, className }: { award: TuitionExemptio
   );
 }
 
-/** Kết quả của MỘT kỳ: diện, học phí kỳ này, được giảm (kèm %), còn phải đóng. */
+/** Một con số trong khối tóm tắt: điện thoại = nhãn trái / số phải trên một hàng; từ sm = nhãn trên số. */
+function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 sm:block">
+      <div className={ui.label}>{label}</div>
+      <div className="text-right sm:mt-1 sm:text-left">
+        {children}
+        {note && <div className="text-xs font-normal text-muted">{note}</div>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Kết quả của MỘT kỳ: diện, ba con số (học phí kỳ này · được giảm kèm % · còn phải đóng), căn cứ.
+ * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí kỳ này"
+ * (học lại / cải thiện ghi chú ngay dưới). Phần chia NĐ 238 + QĐ 181 chỉ hiện khi có cả hai.
+ */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
-  const hasRetake = (award.retake_fee_vnd ?? 0) > 0;
   const fee = award.base_fee_vnd ?? award.first_fee_vnd;
+  const retake = award.retake_fee_vnd ?? 0;
+  const split = (award.decree_amount_vnd ?? 0) > 0 && (award.school_support_vnd ?? 0) > 0;
+  const num = 'text-lg font-semibold tabular-nums';
   return (
     <>
-      <div className={cn(subtle, 'px-5 py-4')}>
-        <div className={ui.label}>Diện miễn giảm</div>
-        <div className="mt-1 text-section font-semibold text-ink">{award.category || '—'}</div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <div>
-            <div className={ui.label}>Học phí kỳ này</div>
-            <div className="mt-1 text-lg font-semibold text-ink">{fmtVnd(fee)}</div>
-          </div>
-          <div>
-            <div className={ui.label}>Được giảm</div>
-            <AmountWithPercent award={award} className="mt-1 text-lg font-semibold text-success-text" />
-          </div>
-          <div>
-            <div className={ui.label}>Còn phải đóng</div>
-            <div className="mt-1 text-lg font-semibold text-ink">{fmtVnd(award.payable_vnd)}</div>
-          </div>
+      <div className={cn(subtle, 'space-y-3 px-5 py-4')}>
+        <div>
+          <div className={ui.label}>Diện miễn giảm</div>
+          <div className="mt-1 text-section font-semibold text-ink">{award.category || '—'}</div>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <div className={ui.label}>Mức miễn giảm học phí theo NĐ 238</div>
-            <div className="mt-1 text-lg font-semibold text-ink">{fmtPart(award.decree_amount_vnd)}</div>
-          </div>
-          <div>
-            <div className={ui.label}>Mức Trường hỗ trợ theo QĐ 181</div>
-            <div className="mt-1 text-lg font-semibold text-ink">{fmtPart(award.school_support_vnd)}</div>
-          </div>
+        <div className="grid gap-2 border-t border-line2 pt-3 sm:grid-cols-3 sm:gap-3">
+          <Figure label="Học phí kỳ này"
+                  note={retake > 0 ? `Chưa tính ${fmtVnd(retake)} học lại, cải thiện` : undefined}>
+            <span className={cn(num, 'text-ink')}>{fmtVnd(fee)}</span>
+          </Figure>
+          <Figure label="Được giảm">
+            <AmountWithPercent award={award} className={cn(num, 'justify-end text-success-text sm:justify-start')} />
+          </Figure>
+          <Figure label="Còn phải đóng">
+            <span className={cn(num, 'text-ink')}>{fmtVnd(award.payable_vnd)}</span>
+          </Figure>
         </div>
-        <div className="mt-3 text-meta text-muted">
-          {award.term_label}{award.basis && <> · Căn cứ {award.basis}</>}
-        </div>
+        {split && (
+          <p className="text-meta text-ink-3">
+            Gồm {fmtVnd(award.decree_amount_vnd)} miễn giảm theo NĐ 238 và {fmtVnd(award.school_support_vnd)} Trường
+            hỗ trợ theo QĐ 181.
+          </p>
+        )}
         {award.capped_by_ceiling && (
-          <p className="mt-2 text-meta text-ink-2">
+          <p className="text-meta text-ink-2">
             Nhà nước hỗ trợ tối đa {fmtVnd(award.ceiling_vnd)} (= 5 tháng × mức trần học phí × {fmtPercent(award.percent)});
             phần học phí còn lại thuộc mức {fmtPercent(award.percent)} do Trường hỗ trợ tiếp.
           </p>
         )}
+        <p className="text-meta text-muted">
+          {award.term_label}{award.basis && <> · Căn cứ {award.basis}</>}
+        </p>
       </div>
-      <dl className="mt-4">
-        <Row label="Mức miễn giảm của diện" value={fmtPercent(award.percent)} />
-        <Row label="Học phí xét miễn giảm" value={fmtVnd(fee)}
-             hint={hasRetake ? `Không tính ${fmtVnd(award.retake_fee_vnd)} học cải thiện, học lại` : 'Học phí lần học đầu, không gồm học lại / học cải thiện'} />
-        {award.payment_label && (
-          <Row label="Tình trạng học phí"
-               value={<span className={cn(badge.base, award.payment_status === 'paid' ? badge.success : badge.warning)}>{award.payment_label}</span>} />
-        )}
-        {award.bank_account && (
-          <Row label="Tài khoản nhận" value={[award.bank_account, award.bank_name].filter(Boolean).join(' · ')} />
-        )}
-        {award.note && <Row label="Ghi chú" value={award.note} />}
-      </dl>
+      {(award.payment_label || award.bank_account || award.note) && (
+        <dl className="mt-4">
+          {award.payment_label && (
+            <Row label="Tình trạng học phí"
+                 value={<span className={cn(badge.base, award.payment_status === 'paid' ? badge.success : badge.warning)}>{award.payment_label}</span>} />
+          )}
+          {award.bank_account && (
+            <Row label="Tài khoản nhận" value={[award.bank_account, award.bank_name].filter(Boolean).join(' · ')} />
+          )}
+          {award.note && <Row label="Ghi chú" value={award.note} />}
+        </dl>
+      )}
     </>
   );
 }

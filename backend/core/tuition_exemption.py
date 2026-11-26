@@ -367,6 +367,7 @@ def serialize_application(app, *, with_details=False):
         "round_id": app.round_id,
         "round_title": app.round.title,
         "term_code": app.round.academic_term.term_code,
+        "term_label": _term_label(_term_key(app.round.academic_term)),
         "submission_kind": app.submission_kind,
         "submission_kind_label": contract.SUBMISSION_KINDS.get(app.submission_kind, app.submission_kind),
         "major_name": app.major_name or "",

@@ -951,6 +951,8 @@ export interface TuitionExemptionApplication {
   round_title: string;
   /** Kỳ của đợt — khớp `TuitionExemptionAward.term_code`. */
   term_code: string;
+  /** "HK1 năm học 2027-2028" — nhãn gọn thay tên đợt dài ở bảng lịch sử. */
+  term_label: string;
   submission_kind: string;
   submission_kind_label: string;
   /** Ngành lúc nộp đơn (ảnh chụp). */
