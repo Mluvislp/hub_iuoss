@@ -305,6 +305,9 @@ DEPOSIT_TAG = "LPTN2026"
 RECEIPT_MAX_BYTES = 10 * 1024 * 1024
 RECEIPT_EXT_MIME = {"jpg": "image/jpeg", "png": "image/png", "pdf": "application/pdf"}
 RECEIPT_FIELDS = ["deposit_receipt_storage_key", "deposit_receipt_uploaded_at"]
+# Minh chứng bổ sung (slot 2): SV chuyển thiếu, chuyển thêm lần nữa. Không bắt buộc, cần có minh chứng chính trước.
+RECEIPT2_FIELDS = ["deposit_receipt2_storage_key", "deposit_receipt2_uploaded_at"]
+RECEIPT_SLOTS = {1: RECEIPT_FIELDS, 2: RECEIPT2_FIELDS}
 
 
 def deposit_reference(member):
@@ -342,41 +345,100 @@ def validate_receipt(upload):
     return data, ("png" if is_png else "jpg")
 
 
-def _apply_receipt(member, upload, written):
-    """Ghi minh chứng mới lên dòng (chưa save). Trả key CŨ để xóa sau commit."""
+def _apply_receipt(member, upload, written, slot=1):
+    """Ghi minh chứng mới vào ô `slot` (1 = chính, 2 = bổ sung) trên dòng (chưa save). Trả key CŨ để xóa sau commit."""
+    key_field, at_field = RECEIPT_SLOTS[slot]
     data, ext = validate_receipt(upload)
-    key = f"{PHOTO_PREFIX}/{member.round_id}/receipts/{member.student_code.upper()}_{uuid4().hex[:12]}.{ext}"
+    suffix = "" if slot == 1 else "_bs"
+    key = f"{PHOTO_PREFIX}/{member.round_id}/receipts/{member.student_code.upper()}{suffix}_{uuid4().hex[:12]}.{ext}"
     target = Path(settings.MEDIA_ROOT).resolve() / key
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("xb") as stream:          # tên ngẫu nhiên + 'xb' — không bao giờ ghi đè
         written.append(target)
         stream.write(data)
-    stale = member.deposit_receipt_storage_key
-    member.deposit_receipt_storage_key = key
-    member.deposit_receipt_uploaded_at = timezone.now()
+    stale = getattr(member, key_field)
+    setattr(member, key_field, key)
+    setattr(member, at_field, timezone.now())
     return stale
 
 
-def receipt_path(member):
-    key = member.deposit_receipt_storage_key
+def receipt_key(member, slot=1):
+    return getattr(member, RECEIPT_SLOTS[slot][0]) if slot in RECEIPT_SLOTS else None
+
+
+def receipt_path(member, slot=1):
+    key = receipt_key(member, slot)
     return safe_path(settings.MEDIA_ROOT, key) if key else None
 
 
-def receipt_mime(member):
-    ext = (member.deposit_receipt_storage_key or "").rsplit(".", 1)[-1].lower()
+def receipt_mime(member, slot=1):
+    ext = (receipt_key(member, slot) or "").rsplit(".", 1)[-1].lower()
     return RECEIPT_EXT_MIME.get(ext, "application/octet-stream")
 
 
+# Mở bổ sung nộp minh chứng (Phòng CTSV, 23/11/2026): sau hạn đăng ký, người ĐÃ đăng ký mà CHƯA có minh chứng chính
+# được nộp tới mốc này. Ai nộp trong đợt bổ sung (minh chứng nộp sau hạn đăng ký) vẫn thay / thêm minh chứng phụ được
+# tới hết mốc (lỡ nộp nhầm). Đăng ký mới, tài khoản hoàn cọc, xin hủy, ảnh: KHÔNG mở. None = không có đợt bổ sung.
+# Đợt 2026 (định mở tới hết 23/11) đã đóng sớm theo yêu cầu Phòng CTSV lúc 23/11/2026 — 1 người nộp trong đợt.
+RECEIPT_LATE_CLOSES_AT = None
+
+
+def late_receipt_open(member, now=None):
+    """Đang trong đợt bổ sung minh chứng và người này thuộc diện được nộp."""
+    late = RECEIPT_LATE_CLOSES_AT
+    closes = member.round.effective_closes_at()
+    if not (late and closes) or member.registration_status != Member.STATUS_REGISTERED:
+        return False
+    if not closes < (now or timezone.now()) <= late:
+        return False
+    uploaded = member.deposit_receipt_uploaded_at
+    return not member.deposit_receipt_storage_key or bool(uploaded and uploaded > closes)
+
+
+# Mở lại đăng ký RIÊNG từng người (Phòng CTSV yêu cầu): {MSSV: hạn}. Tới hạn này người đó đăng ký / nộp minh chứng /
+# sửa tài khoản hoàn cọc / xin hủy như còn trong hạn đăng ký. Ảnh trình chiếu KHÔNG mở (vẫn theo `photo_window_open`).
+# Gỡ dòng sau đợt.
+MEMBER_EXTENSIONS = {
+    "MPMAG22001": datetime(2026, 11, 26, 23, 59, 59, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh")),   # 25/11/2026
+}
+
+
+def member_extension(member, now=None):
+    """Hạn mở lại riêng của người này nếu đang còn hiệu lực, không thì None."""
+    closes = MEMBER_EXTENSIONS.get(member.student_code)
+    opens = member.round.registration_opens_at
+    if closes and opens and opens <= (now or timezone.now()) <= closes:
+        return closes
+    return None
+
+
+def registration_open_for(member):
+    """Còn hạn đăng ký với người này: đợt đang mở, hoặc được mở lại riêng (`MEMBER_EXTENSIONS`)."""
+    return member.round.registration_open() or bool(member_extension(member))
+
+
 def can_upload_receipt(member):
-    """Nộp / thay minh chứng: đang đăng ký (registered) và còn hạn đăng ký — như đổi tài khoản hoàn cọc."""
-    return member.round.registration_open() and member.registration_status == Member.STATUS_REGISTERED
+    """Nộp / thay minh chứng: đang đăng ký (registered) và còn hạn đăng ký — như đổi tài khoản hoàn cọc — hoặc thuộc
+    diện đợt bổ sung minh chứng (`late_receipt_open`)."""
+    return ((registration_open_for(member) and member.registration_status == Member.STATUS_REGISTERED)
+            or late_receipt_open(member))
 
 
 def deposit_payload(member):
     key = member.deposit_receipt_storage_key or ""
     uploaded = member.deposit_receipt_uploaded_at
+    key2 = member.deposit_receipt2_storage_key or ""
+    uploaded2 = member.deposit_receipt2_uploaded_at
     closes = member.round.registration_closes_at
-    overdue = bool(closes and timezone.now() > closes)
+    # Quá hạn theo hạn THỰC THI (có gia hạn ngầm); "deadline" vẫn trả hạn hiển thị. Thuộc diện đợt bổ sung minh chứng
+    # ⇒ chưa quá hạn (vẫn thấy thông tin chuyển khoản — có người chưa chuyển) và hạn = hạn bổ sung.
+    late = late_receipt_open(member)
+    personal = member_extension(member)
+    overdue = bool(closes and timezone.now() > member.round.effective_closes_at()) and not late and not personal
+    if late:
+        closes = RECEIPT_LATE_CLOSES_AT
+    if personal:
+        closes = personal
     account = {k: None for k in DEPOSIT_ACCOUNT} if overdue else DEPOSIT_ACCOUNT
     return {
         **account,
@@ -387,6 +449,9 @@ def deposit_payload(member):
         "has_receipt": bool(key),
         "receipt_is_pdf": key.lower().endswith(".pdf"),
         "receipt_uploaded_at": timezone.localtime(uploaded).isoformat() if uploaded else None,
+        "has_receipt2": bool(key2),
+        "receipt2_is_pdf": key2.lower().endswith(".pdf"),
+        "receipt2_uploaded_at": timezone.localtime(uploaded2).isoformat() if uploaded2 else None,
         "can_upload": can_upload_receipt(member),
     }
 
@@ -491,7 +556,7 @@ def _locked(member_id):
 
 
 def _require_open(member):
-    if not member.round.registration_open():
+    if not registration_open_for(member):
         raise GraduationError("Ngoài thời gian đăng ký — không thay đổi được đăng ký.")
 
 
@@ -515,13 +580,21 @@ def _run(member_id, change):
         raise
 
 
-def register(member_id, *, via, bank_info, upload=None, receipt=None):
+def register(member_id, *, via, bank_info, upload=None, receipt=None, receipt2=None):
     def change(member, written):
         _require_open(member)
         if member.is_registered:
             raise GraduationError("Đã đăng ký tham dự rồi.")
+        if upload is not None and not photo_window_open(member.round):
+            raise GraduationError("Đã hết hạn tải ảnh trình chiếu — đăng ký không kèm ảnh.")
         _apply_bank(member, bank_info)          # bắt buộc — kiểm trước khi ghi file
         stale = [_apply_receipt(member, receipt, written)]                      # bắt buộc
+        # Bổ sung (không bắt buộc). Đăng ký lại sau khi hủy mà không gửi kèm ⇒ bỏ file bổ sung của lần trước.
+        if receipt2 is not None:
+            stale.append(_apply_receipt(member, receipt2, written, slot=2))
+        elif member.deposit_receipt2_storage_key:
+            stale.append(member.deposit_receipt2_storage_key)
+            member.deposit_receipt2_storage_key = member.deposit_receipt2_uploaded_at = None
         stale += _apply_photo(member, upload, written) if upload is not None else []
         member.registration_status = Member.STATUS_REGISTERED
         member.registered_at = timezone.now()
@@ -531,7 +604,7 @@ def register(member_id, *, via, bank_info, upload=None, receipt=None):
         member.cancel_reviewed_at = member.cancel_review_note = None
         fields = ["registration_status", "registered_at", "verified_via", "checkin_token", "cancel_reason",
                   "cancel_requested_at", "cancel_reviewed_at", "cancel_review_note", "updated_at"]
-        member.save(update_fields=fields + BANK_FIELDS + RECEIPT_FIELDS
+        member.save(update_fields=fields + BANK_FIELDS + RECEIPT_FIELDS + RECEIPT2_FIELDS
                     + (PHOTO_FIELDS if upload is not None else []))
         logger.info("GRAD_REGISTER     | code=%-14s | via=%s | photo=%s", member.student_code, via,
                     "yes" if upload is not None else "no")
@@ -595,13 +668,34 @@ def remove_photo(member_id):
     return _run(member_id, change)
 
 
-def replace_receipt(member_id, upload):
+def replace_receipt(member_id, upload, slot=1):
+    """Nộp / thay minh chứng chính (slot 1) hoặc bổ sung (slot 2)."""
+    if slot not in RECEIPT_SLOTS:
+        raise GraduationError("Minh chứng không hợp lệ.")
+
     def change(member, written):
         if not can_upload_receipt(member):
             _require_editable(member)                     # ném đúng câu lỗi
-        stale = _apply_receipt(member, upload, written)
-        member.save(update_fields=RECEIPT_FIELDS + ["updated_at"])
-        logger.info("GRAD_RECEIPT      | code=%-14s | replaced=%s", member.student_code, bool(stale))
+        if slot == 2 and not member.deposit_receipt_storage_key:
+            raise GraduationError("Vui lòng nộp minh chứng chuyển khoản chính trước, rồi mới tải minh chứng bổ sung.")
+        stale = _apply_receipt(member, upload, written, slot=slot)
+        member.save(update_fields=RECEIPT_SLOTS[slot] + ["updated_at"])
+        logger.info("GRAD_RECEIPT      | code=%-14s | slot=%s | replaced=%s", member.student_code, slot, bool(stale))
+        return stale
+    return _run(member_id, change)
+
+
+def remove_receipt2(member_id):
+    """Gỡ minh chứng bổ sung (nộp nhầm). Minh chứng chính không gỡ được — chỉ thay."""
+    def change(member, written):
+        if not can_upload_receipt(member):
+            _require_editable(member)
+        stale = member.deposit_receipt2_storage_key
+        if not stale:
+            raise GraduationError("Chưa có minh chứng bổ sung.")
+        member.deposit_receipt2_storage_key = member.deposit_receipt2_uploaded_at = None
+        member.save(update_fields=RECEIPT2_FIELDS + ["updated_at"])
+        logger.info("GRAD_RECEIPT2_DEL | code=%-14s", member.student_code)
         return stale
     return _run(member_id, change)
 
@@ -654,7 +748,7 @@ def degree_class_label(value):
 def member_payload(member):
     s = member.student
     round_ = member.round
-    can_edit = round_.registration_open() and member.registration_status == Member.STATUS_REGISTERED
+    can_edit = registration_open_for(member) and member.registration_status == Member.STATUS_REGISTERED
     local = lambda v: timezone.localtime(v).isoformat() if v else None  # noqa: E731
     return {
         "student": {
@@ -690,7 +784,8 @@ def member_payload(member):
             "checked_in": bool(member.checked_in_at),
             "can_edit": can_edit,
             "can_remove_photo": bool(member.photo_storage_key) and can_edit_photo(member),
-            "can_register": round_.registration_open() and not member.is_registered,
+            "can_register": registration_open_for(member) and not member.is_registered,
+            "photo_open": photo_window_open(round_),
         },
         "bank": {
             "bank_id": member.bank_id,

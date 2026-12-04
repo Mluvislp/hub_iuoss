@@ -34,6 +34,21 @@ import type {
 // Prod: không set env → '/api' → Nginx định tuyến /api/ → Gunicorn :8002
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 
+/** Hết phiên ⇒ về /login, nhớ trang đang ở để đăng nhập xong quay lại đúng chỗ. */
+function toLogin() {
+  const here = window.location.pathname + window.location.search;
+  window.location.href = here.startsWith('/dashboard') ? `/login?next=${encodeURIComponent(here)}` : '/login';
+}
+
+/**
+ * Phiên hỏng / hết hạn. Backend báo token sai bằng 403 (AuthenticationFailed không khai
+ * `authenticate_header`) với câu chứa "Token" — coi như 401, nếu không trang chỉ hiện lỗi chung.
+ * 403 vì thiếu quyền (học viên cao học…) có câu tiếng Việt khác, không chứa "Token".
+ */
+function sessionExpired(status: number, data: Record<string, unknown>): boolean {
+  return status === 401 || (status === 403 && /token/i.test(String(data?.detail ?? '')));
+}
+
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -82,15 +97,15 @@ async function request<T>(
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
 
-  if (res.status === 401 && !opts.skipAuthRedirect) {
-    clearAuth();
-    window.location.href = '/login';
-    throw new ApiError(401, { detail: 'Phiên đăng nhập hết hạn' });
-  }
-
   const data = res.headers.get('Content-Type')?.includes('application/json')
     ? await res.json()
     : {};
+
+  if (sessionExpired(res.status, data) && !opts.skipAuthRedirect) {
+    clearAuth();
+    toLogin();
+    throw new ApiError(401, { detail: 'Phiên đăng nhập hết hạn' });
+  }
 
   if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);
   return data as T;
@@ -122,12 +137,6 @@ async function requestMultipart<T>(
     });
   }
 
-  if (res.status === 401 && !opts.skipAuthRedirect) {
-    clearAuth();
-    window.location.href = '/login';
-    throw new ApiError(401, { detail: 'Phiên đăng nhập hết hạn' });
-  }
-
   if (res.status === 413) {
     throw new ApiError(413, { detail: 'Tổng dung lượng ảnh tải lên quá lớn. Vui lòng chọn ảnh nhẹ hơn rồi gửi lại.' });
   }
@@ -135,6 +144,12 @@ async function requestMultipart<T>(
   const data = res.headers.get('Content-Type')?.includes('application/json')
     ? await res.json()
     : {};
+
+  if (sessionExpired(res.status, data) && !opts.skipAuthRedirect) {
+    clearAuth();
+    toLogin();
+    throw new ApiError(401, { detail: 'Phiên đăng nhập hết hạn' });
+  }
 
   if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);
   return data as T;
@@ -565,6 +580,41 @@ export const api = {
     /** Ảnh CCCD / PDF cần token → tải qua fetch rồi mở bằng blob URL. */
     async file(path: string): Promise<Blob> {
       if (!/^\/api\/(?:diploma\/files\/(?:cccd_front|diploma_pdf)\/(?:\?v=\d+)?|student-images\/\d+\/file\/)$/.test(path)) {
+        throw new Error('Đường dẫn file không hợp lệ.');
+      }
+      const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error('Không tải được file.');
+      return res.blob();
+    },
+  },
+  /** Trang công khai của link / QR chia sẻ — KHÔNG gửi token, không chuyển về /login. */
+  volunteerPublic: {
+    async get(id: number): Promise<import('./types').VolunteerEventPublic> {
+      const res = await fetch(`${API_BASE}/public/volunteer-events/${id}/`);
+      const data = res.headers.get('Content-Type')?.includes('application/json') ? await res.json() : {};
+      if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);
+      return data as import('./types').VolunteerEventPublic;
+    },
+    coverUrl(path: string): string {
+      return `${API_BASE}${path.slice(4)}`;   // path dạng /api/public/… — ảnh công khai, dùng thẳng trong <img>
+    },
+  },
+  volunteer: {
+    list(): Promise<{ events: import('./types').VolunteerEventSummary[] }> {
+      return request('/volunteer-events/');
+    },
+    detail(id: number): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/`);
+    },
+    register(id: number, body: FormData): Promise<import('./types').VolunteerEventDetail> {
+      return requestMultipart(`/volunteer-events/${id}/register/`, body);
+    },
+    cancel(id: number): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/cancel/`, { method: 'POST' });
+    },
+    /** Ảnh bìa / ảnh ghi chú / file đã nộp — cần token nên tải qua fetch rồi dựng blob URL. */
+    async media(path: string): Promise<Blob> {
+      if (!/^\/api\/volunteer-events\/\d+\/media\/\?key=volunteer_events\/[\w./-]+$/.test(path)) {
         throw new Error('Đường dẫn file không hợp lệ.');
       }
       const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });

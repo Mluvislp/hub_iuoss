@@ -1,5 +1,5 @@
 from django.urls import path
-from . import diploma_views
+from . import diploma_views, volunteer_views
 from . import graduation_views as gv
 from . import health_check_views, submission_views, ticket_views, tuition_exemption_views, views
 from .student_image_views import StudentImageFileView, StudentImagesView
@@ -108,6 +108,17 @@ urlpatterns = [
     path("tuition-exemption/applications/<int:pk>/documents/<int:document_id>/",
          tuition_exemption_views.TuitionExemptionDocumentView.as_view(),
          name="api_tuition_exemption_document"),
+    # Sự kiện cộng tác viên — core/volunteer_events.py
+    path("volunteer-events/", volunteer_views.VolunteerEventListView.as_view(), name="api_volunteer_events"),
+    path("volunteer-events/<int:pk>/", volunteer_views.VolunteerEventDetailView.as_view(), name="api_volunteer_event"),
+    path("volunteer-events/<int:pk>/register/", volunteer_views.VolunteerRegisterView.as_view(), name="api_volunteer_register"),
+    path("volunteer-events/<int:pk>/cancel/", volunteer_views.VolunteerCancelView.as_view(), name="api_volunteer_cancel"),
+    path("volunteer-events/<int:pk>/media/", volunteer_views.VolunteerMediaView.as_view(), name="api_volunteer_media"),
+    # Công khai (link / QR chia sẻ) — không cần đăng nhập, chỉ sự kiện đã công bố, không có câu hỏi.
+    path("public/volunteer-events/<int:pk>/", volunteer_views.PublicVolunteerEventView.as_view(), name="api_public_volunteer_event"),
+    path("short-links/<str:slug>/", volunteer_views.ShortLinkView.as_view(), name="api_short_link"),
+    path("public/volunteer-events/<int:pk>/cover/", volunteer_views.PublicVolunteerCoverView.as_view(), name="api_public_volunteer_cover"),
+
     # Nộp bằng tốt nghiệp THPT — core/diploma.py
     path("diploma/", diploma_views.DiplomaView.as_view(), name="api_diploma"),
     path("diploma/files/<str:field>/", diploma_views.DiplomaFileView.as_view(), name="api_diploma_file"),

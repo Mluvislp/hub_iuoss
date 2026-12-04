@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle, Camera, Check, CheckCircle2, Clock, ImagePlus, Info, Loader2, RefreshCw, Shirt, Sparkles,
+  AlertCircle, Camera, Check, CheckCircle2, Clock, ImagePlus, Info, Loader2, Plus, RefreshCw, Shirt, Sparkles,
   Trash2, Upload, X, XCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -194,12 +194,16 @@ export function RegisterForm({ member, banks, onRegistered }: {
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [receipt2, setReceipt2] = useState<File | null>(null);
+  const [withReceipt2, setWithReceipt2] = useState(false);
   const [bank, setBank] = useState<BankInput>(() => emptyBank(member));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const reg = member.registration;
   const code = member.student.student_code;
   const proxy = member.bank?.proxy ? member.bank : null;
+  // Mở lại đăng ký riêng sau hạn ảnh ⇒ đăng ký không kèm ảnh.
+  const photoOpen = reg.photo_open !== false;
 
   async function submit() {
     if (!receipt) {
@@ -215,7 +219,7 @@ export function RegisterForm({ member, banks, onRegistered }: {
       return;
     }
     setBusy(true); setError('');
-    try { onRegistered(await gradApi.register(file, bank, receipt)); } catch (err) {
+    try { onRegistered(await gradApi.register(file, bank, receipt, withReceipt2 ? receipt2 : null)); } catch (err) {
       setError(err instanceof GradError ? err.message : 'Không đăng ký được. Vui lòng thử lại.');
     } finally { setBusy(false); }
   }
@@ -227,23 +231,27 @@ export function RegisterForm({ member, banks, onRegistered }: {
         <h3 className="mt-1 font-display text-[1.9rem] font-semibold leading-tight text-[#0f2a5c]">Đăng ký tham dự</h3>
       </div>
 
-      <div className="grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className={cn('grid', photoOpen && 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]')}>
         <div className="space-y-5 px-6 py-6 sm:px-8">
           {reg.status === 'cancelled' && (
             <Callout tone="slate">
               Đăng ký trước đó đã được hủy{reg.cancel_reviewed_at ? ` lúc ${dt(reg.cancel_reviewed_at)}` : ''}. Có thể đăng ký lại.
             </Callout>
           )}
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <h4 className="font-semibold text-ink">Ảnh trình chiếu trên màn hình LED</h4>
-              <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-muted whitespace-nowrap">Không bắt buộc</span>
-            </div>
-            <div className="mt-3"><Callout>{SCHOOL_PHOTO_NOTE}</Callout></div>
-          </div>
-          <PhotoPicker code={code} file={file} onFile={setFile} disabled={busy} />
+          {photoOpen && (
+            <>
+              <div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h4 className="font-semibold text-ink">Ảnh trình chiếu trên màn hình LED</h4>
+                  <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-muted whitespace-nowrap">Không bắt buộc</span>
+                </div>
+                <div className="mt-3"><Callout>{SCHOOL_PHOTO_NOTE}</Callout></div>
+              </div>
+              <PhotoPicker code={code} file={file} onFile={setFile} disabled={busy} />
+            </>
+          )}
 
-          <div id="the-chan" className="scroll-mt-24 border-t border-line pt-5 space-y-4">
+          <div id="the-chan" className={cn('scroll-mt-24 space-y-4', photoOpen && 'border-t border-line pt-5')}>
             <div className="flex items-baseline justify-between gap-3">
               <h4 className="font-semibold text-ink">Tiền thế chân lễ phục</h4>
               <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 whitespace-nowrap">Bắt buộc</span>
@@ -252,6 +260,23 @@ export function RegisterForm({ member, banks, onRegistered }: {
             <div>
               <div className="mb-2 text-sm font-medium text-ink">Minh chứng đã chuyển khoản</div>
               <ReceiptPicker file={receipt} onFile={setReceipt} disabled={busy} />
+              {receipt && !withReceipt2 && (
+                <button type="button" onClick={() => setWithReceipt2(true)} disabled={busy}
+                        className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#a07d1c] hover:underline">
+                  <Plus size={15} /> Thêm minh chứng bổ sung
+                  <span className="font-normal text-muted">(chuyển khoản 2 lần)</span>
+                </button>
+              )}
+              {withReceipt2 && (
+                <div className="mt-3">
+                  <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-medium text-ink">Minh chứng bổ sung <span className="font-normal text-muted">(không bắt buộc)</span></span>
+                    <button type="button" className="text-muted hover:underline" disabled={busy}
+                            onClick={() => { setWithReceipt2(false); setReceipt2(null); }}>Bỏ</button>
+                  </div>
+                  <ReceiptPicker file={receipt2} onFile={setReceipt2} disabled={busy} compact />
+                </div>
+              )}
             </div>
           </div>
 
@@ -272,7 +297,8 @@ export function RegisterForm({ member, banks, onRegistered }: {
           <div className="rounded-xl bg-[#0f2a5c] p-4 sm:p-5 text-white flex flex-col gap-3.5">
             {(file || receipt) && (
               <div className="text-sm text-white/80">
-                {[file && 'ảnh trình chiếu', receipt && 'minh chứng chuyển khoản'].filter(Boolean).join(' và ')
+                {[file && 'ảnh trình chiếu', receipt && (withReceipt2 && receipt2 ? '2 minh chứng chuyển khoản' : 'minh chứng chuyển khoản')]
+                  .filter(Boolean).join(' và ')
                   .replace(/^./, (c) => c.toUpperCase())} sẽ được gửi cùng đăng ký.
               </div>
             )}
@@ -286,10 +312,12 @@ export function RegisterForm({ member, banks, onRegistered }: {
           </div>
         </div>
 
-        <aside className="border-t lg:border-t-0 lg:border-l border-line bg-[#fbfcfe] px-6 py-6 sm:px-8">
-          <p className={g.eyebrow}>Yêu cầu về ảnh</p>
-          <div className="mt-4"><PhotoGuidelines /></div>
-        </aside>
+        {photoOpen && (
+          <aside className="border-t lg:border-t-0 lg:border-l border-line bg-[#fbfcfe] px-6 py-6 sm:px-8">
+            <p className={g.eyebrow}>Yêu cầu về ảnh</p>
+            <div className="mt-4"><PhotoGuidelines /></div>
+          </aside>
+        )}
       </div>
     </div>
   );

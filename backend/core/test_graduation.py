@@ -89,6 +89,9 @@ class GraduationTests(TestCase):
         override.enable()
         self.addCleanup(override.disable)
         self.client = APIClient()
+        # Đợt bổ sung minh chứng có mốc thật theo ngày ⇒ tắt mặc định để test không đổi kết quả theo ngày chạy.
+        self.enterContext(patch.object(grad, "RECEIPT_LATE_CLOSES_AT", None))
+        self.enterContext(patch.object(grad, "MEMBER_EXTENSIONS", {}))
 
     # ── helpers ──
     def _verify_hv(self, **over):
@@ -456,6 +459,72 @@ class GraduationTests(TestCase):
         got = self.client.get("/api/graduation/receipt/")
         self.assertEqual((got.status_code, got["Content-Type"]), (200, "application/pdf"))
 
+    # ── Minh chứng bổ sung (slot 2) ──
+    def test_second_receipt_upload_view_replace_remove(self):
+        self._login_sv()
+        # Chưa có minh chứng chính ⇒ không nhận minh chứng bổ sung (kể cả khi chưa đăng ký).
+        res = self.client.post("/api/graduation/receipt/?slot=2", {"receipt": _receipt()}, format="multipart")
+        self.assertEqual(res.status_code, 400)
+        res = self.client.post("/api/graduation/register/", self.reg_data(), format="multipart")
+        dep = res.json()["deposit"]
+        self.assertEqual((dep["has_receipt"], dep["has_receipt2"]), (True, False))
+        res = self.client.post("/api/graduation/receipt/?slot=2", {"receipt": _receipt("lan-2.png")}, format="multipart")
+        self.assertEqual(res.status_code, 200, res.content)
+        dep = res.json()["deposit"]
+        self.assertTrue(dep["has_receipt2"] and dep["receipt2_uploaded_at"])
+        self.m_sv.refresh_from_db()
+        main_key, first2 = self.m_sv.deposit_receipt_storage_key, grad.receipt_path(self.m_sv, 2)
+        self.assertIn("/receipts/ITITIU22001_bs_", self.m_sv.deposit_receipt2_storage_key)
+        self.assertTrue(first2.exists())
+        # Thay file bổ sung bằng PDF: file cũ bị xóa, minh chứng chính giữ nguyên.
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.post("/api/graduation/receipt/?slot=2",
+                                   {"receipt": SimpleUploadedFile("lan-2.pdf", b"%PDF-1.4 bo sung")}, format="multipart")
+        self.assertTrue(res.json()["deposit"]["receipt2_is_pdf"])
+        self.assertFalse(first2.exists())
+        self.m_sv.refresh_from_db()
+        self.assertEqual(self.m_sv.deposit_receipt_storage_key, main_key)
+        got = self.client.get("/api/graduation/receipt/?slot=2")
+        self.assertEqual((got.status_code, got["Content-Type"]), (200, "application/pdf"))
+        got.close()                                      # đóng file (Windows không xóa được file đang mở)
+        got = self.client.get("/api/graduation/receipt/")
+        self.assertEqual(got["Content-Type"], "image/png")                         # slot 1 vẫn là ảnh
+        got.close()
+        # Gỡ file bổ sung: xóa file, ô về trống; gỡ lần nữa báo lỗi.
+        second = grad.receipt_path(self.m_sv, 2)
+        with self.captureOnCommitCallbacks(execute=True):
+            res = self.client.delete("/api/graduation/receipt/")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertFalse(res.json()["deposit"]["has_receipt2"])
+        self.assertFalse(second.exists())
+        self.assertEqual(self.client.get("/api/graduation/receipt/?slot=2").status_code, 404)
+        self.assertEqual(self.client.delete("/api/graduation/receipt/").status_code, 400)
+
+    def test_register_with_two_receipts_and_validation(self):
+        self._login_sv()
+        res = self.client.post("/api/graduation/register/", {**self.reg_data(), "receipt2": _receipt("lan-2.png")},
+                               format="multipart")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertTrue(res.json()["deposit"]["has_receipt2"])
+        # File bổ sung cũng qua cùng luật kiểm (không phải ảnh / PDF ⇒ chặn).
+        res = self.client.post("/api/graduation/receipt/?slot=2",
+                               {"receipt": SimpleUploadedFile("x.txt", b"hello")}, format="multipart")
+        self.assertEqual(res.status_code, 400)
+
+    def test_second_receipt_locked_after_deadline_and_on_cancel_request(self):
+        self._login_sv()
+        self.client.post("/api/graduation/register/", {**self.reg_data(), "receipt2": _receipt("lan-2.png")},
+                         format="multipart")
+        self.client.post("/api/graduation/cancel/", {"reason": "Bận việc gia đình"}, format="json")
+        self.assertEqual(self.client.delete("/api/graduation/receipt/").status_code, 400)
+        Member.objects.filter(pk=self.m_sv.pk).update(registration_status="registered")
+        GraduationRound.objects.filter(pk=self.round.pk).update(registration_closes_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(self.client.post("/api/graduation/receipt/?slot=2", {"receipt": _receipt()},
+                                          format="multipart").status_code, 400)
+        self.assertEqual(self.client.delete("/api/graduation/receipt/").status_code, 400)
+        self.m_sv.refresh_from_db()
+        self.assertTrue(self.m_sv.deposit_receipt2_storage_key)                 # vẫn còn — hết hạn không gỡ được
+
     def test_receipt_upload_needs_registration_and_open_window(self):
         self._login_sv()
         res = self.client.post("/api/graduation/receipt/", {"receipt": _receipt()}, format="multipart")
@@ -495,6 +564,90 @@ class GraduationTests(TestCase):
         self.assertEqual(self.client.post("/api/graduation/bank/", self.bank_data(), format="json").status_code, 400)
         self.assertEqual(self.client.post("/api/graduation/cancel/", {"reason": "Bận việc gia đình"}, format="json").status_code, 400)
 
+    def test_late_receipt_window_only_for_registered_without_receipt(self):
+        self._login_sv()
+        self.assertEqual(self.client.post("/api/graduation/register/", self.bank_data(), format="multipart").status_code,
+                         400)                                                   # đăng ký vẫn bắt buộc minh chứng
+        self.client.post("/api/graduation/register/", self.reg_data(), format="multipart")
+        now = timezone.now()
+        closes = now - timedelta(hours=1)
+        GraduationRound.objects.filter(pk=self.round.pk).update(registration_closes_at=closes)
+        # Giả lập người đăng ký thời chưa bắt buộc minh chứng: đã đăng ký, chưa có minh chứng.
+        Member.objects.filter(pk=self.m_sv.pk).update(deposit_receipt_storage_key=None, deposit_receipt_uploaded_at=None)
+        self.enterContext(patch.object(grad, "RECEIPT_LATE_CLOSES_AT", now + timedelta(hours=1)))
+
+        dep = self.client.get("/api/graduation/me/").json()["deposit"]
+        self.assertEqual((dep["overdue"], dep["can_upload"], dep["has_receipt"]), (False, True, False))
+        self.assertIsNotNone(dep["account_number"])                             # còn thấy thông tin chuyển khoản
+        self.assertEqual(timezone.datetime.fromisoformat(dep["deadline"]), grad.RECEIPT_LATE_CLOSES_AT)
+        res = self.client.post("/api/graduation/receipt/", {"receipt": _receipt()}, format="multipart")
+        self.assertEqual(res.status_code, 200, res.content)
+        # Nộp trong đợt bổ sung ⇒ vẫn thay / thêm minh chứng phụ được tới hết mốc.
+        self.assertTrue(res.json()["deposit"]["can_upload"])
+        self.assertEqual(self.client.post("/api/graduation/receipt/", {"receipt": _receipt("lan-2.png")},
+                                          format="multipart").status_code, 200)
+        self.assertEqual(self.client.post("/api/graduation/receipt/?slot=2", {"receipt": _receipt()},
+                                          format="multipart").status_code, 200)
+        # Những thứ khác vẫn khóa.
+        self.assertEqual(self.client.post("/api/graduation/bank/", self.bank_data(), format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/graduation/cancel/", {"reason": "Bận việc gia đình"}, format="json").status_code, 400)
+        self.assertFalse(self.client.get("/api/graduation/me/").json()["registration"]["can_edit"])
+
+        # Người đã có minh chứng TỪ TRƯỚC hạn: không được thay.
+        Member.objects.filter(pk=self.m_sv.pk).update(deposit_receipt_uploaded_at=closes - timedelta(minutes=5))
+        dep = self.client.get("/api/graduation/me/").json()["deposit"]
+        self.assertEqual((dep["overdue"], dep["can_upload"]), (True, False))
+        self.assertEqual(self.client.post("/api/graduation/receipt/", {"receipt": _receipt()}, format="multipart").status_code, 400)
+        # Hết đợt bổ sung: khóa lại với cả người chưa nộp.
+        Member.objects.filter(pk=self.m_sv.pk).update(deposit_receipt_storage_key=None, deposit_receipt_uploaded_at=None)
+        self.enterContext(patch.object(grad, "RECEIPT_LATE_CLOSES_AT", now - timedelta(minutes=1)))
+        dep = self.client.get("/api/graduation/me/").json()["deposit"]
+        self.assertEqual((dep["overdue"], dep["can_upload"]), (True, False))
+        self.assertEqual(self.client.post("/api/graduation/receipt/", {"receipt": _receipt()}, format="multipart").status_code, 400)
+
+    def test_member_extension_reopens_registration_and_receipt_but_not_photo(self):
+        self._login_sv()
+        now = timezone.now()
+        GraduationRound.objects.filter(pk=self.round.pk).update(registration_closes_at=now - timedelta(hours=1))
+        self.enterContext(patch.object(grad, "PHOTO_CLOSES_AT", now - timedelta(hours=1)))
+        self.assertFalse(self.client.get("/api/graduation/me/").json()["registration"]["can_register"])
+        self.enterContext(patch.object(grad, "MEMBER_EXTENSIONS", {"ITITIU22001": now + timedelta(hours=2)}))
+
+        me = self.client.get("/api/graduation/me/").json()
+        self.assertEqual((me["registration"]["can_register"], me["registration"]["photo_open"]), (True, False))
+        self.assertEqual((me["deposit"]["overdue"], me["deposit"]["can_upload"]), (False, False))
+        self.assertIsNotNone(me["deposit"]["account_number"])                  # thấy thông tin chuyển khoản
+        self.assertEqual(timezone.datetime.fromisoformat(me["deposit"]["deadline"]), now + timedelta(hours=2))
+        # Kèm ảnh ⇒ từ chối; không ảnh ⇒ đăng ký được, rồi thay minh chứng / tài khoản được.
+        self.assertEqual(self.client.post("/api/graduation/register/", {**self.reg_data(), "photo": _jpeg("a.jpg")},
+                                          format="multipart").status_code, 400)
+        res = self.client.post("/api/graduation/register/", self.reg_data(), format="multipart")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["registration"]["status"], Member.STATUS_REGISTERED)
+        self.assertTrue(res.json()["deposit"]["can_upload"])
+        self.assertEqual(self.client.post("/api/graduation/receipt/", {"receipt": _receipt("lan-2.png")},
+                                          format="multipart").status_code, 200)
+        self.assertEqual(self.client.post("/api/graduation/bank/", self.bank_data(), format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/graduation/photo/", {"photo": _jpeg("a.jpg")},
+                                          format="multipart").status_code, 400)
+        # Hết hạn riêng ⇒ khóa lại; người khác không được hưởng.
+        self.enterContext(patch.object(grad, "MEMBER_EXTENSIONS", {"ITITIU22001": now - timedelta(minutes=1)}))
+        self.assertFalse(self.client.get("/api/graduation/me/").json()["deposit"]["can_upload"])
+        self.m_hv.refresh_from_db()
+        self.assertIsNone(grad.member_extension(self.m_hv))
+
+    def test_late_receipt_window_excludes_unregistered_and_cancel_requested(self):
+        now = timezone.now()
+        self.enterContext(patch.object(grad, "RECEIPT_LATE_CLOSES_AT", now + timedelta(hours=1)))
+        self.round.registration_closes_at = now - timedelta(hours=1)
+        self.round.save()
+        self.m_sv.refresh_from_db()
+        self.assertFalse(grad.late_receipt_open(self.m_sv))                     # chưa đăng ký
+        for status, expected in ((Member.STATUS_REGISTERED, True), (Member.STATUS_CANCEL_REQUESTED, False),
+                                 (Member.STATUS_CANCELLED, False)):
+            self.m_sv.registration_status = status
+            self.assertEqual(grad.late_receipt_open(self.m_sv), expected, status)
+
     def test_unregistered_cannot_register_or_upload_photo_after_registration_deadline(self):
         self._login_hv()
         now = timezone.now()
@@ -504,6 +657,28 @@ class GraduationTests(TestCase):
         res = self.client.post("/api/graduation/photo/", {"photo": _jpeg("a.jpg")}, format="multipart")
         self.assertEqual(res.status_code, 400)
         self.assertIn("Chưa đăng ký", res.json()["detail"])
+
+    def test_hidden_extension_reopens_registration_but_keeps_displayed_deadline(self):
+        from core import graduation_models
+        now = timezone.now()
+        shown = (now - timedelta(minutes=1)).replace(microsecond=0)
+        GraduationRound.objects.filter(pk=self.round.pk).update(registration_closes_at=shown)
+        self._login_sv()
+        # Không gia hạn: đóng.
+        self.assertEqual(self.client.post("/api/graduation/register/", self.reg_data(), format="multipart").status_code, 400)
+        # Gia hạn ngầm đúng mốc đang đặt ⇒ đăng ký được, thấy thông tin chuyển khoản, hạn hiển thị KHÔNG đổi.
+        self.enterContext(patch.dict(graduation_models.HIDDEN_EXTENSIONS, {shown: now + timedelta(days=1)}))
+        me = self.client.get("/api/graduation/me/").json()
+        self.assertTrue(me["round"]["registration_open"])
+        self.assertTrue(me["registration"]["can_register"])
+        self.assertEqual(timezone.datetime.fromisoformat(me["round"]["registration_closes_at"]), shown)
+        self.assertFalse(me["deposit"]["overdue"])
+        self.assertIsNotNone(me["deposit"]["account_number"])
+        self.assertEqual(timezone.datetime.fromisoformat(me["deposit"]["deadline"]), shown)
+        self.assertEqual(self.client.post("/api/graduation/register/", self.reg_data(), format="multipart").status_code, 200)
+        # Gia hạn đã qua ⇒ đóng lại.
+        self.enterContext(patch.dict(graduation_models.HIDDEN_EXTENSIONS, {shown: now - timedelta(seconds=1)}))
+        self.assertFalse(self.client.get("/api/graduation/me/").json()["round"]["registration_open"])
 
     def test_photo_locked_after_photo_deadline(self):
         self._login_sv()
