@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from students.models import (
     Department, DegreeLevel, StudentStatus,
-    Student, HealthInsuranceCard, CivicActivity,
+    Student, HealthInsuranceCard,
     Hospital, VnProvince, VnWard, VnEthnicity,
 )
 from core.models import ConfirmationRequest, ConfirmationRequestComment, HealthInsuranceRegistration
@@ -77,15 +77,6 @@ class HealthInsuranceCardSerializer(serializers.ModelSerializer):
         if not obj.hospital_code:
             return None
         return (self.context.get("hospital_names") or {}).get(obj.hospital_code)
-
-
-class CivicActivitySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = CivicActivity
-        fields = [
-            "id", "activity_code", "attempt_no",
-            "result_value", "completed_at",
-        ]
 
 
 class RequestCommentSerializer(serializers.ModelSerializer):

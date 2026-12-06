@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Plus, AlertCircle, Loader2, UserRound, ShieldCheck, ClipboardList, FileText, ChevronRight,
+  Plus, AlertCircle, Loader2, UserRound, ShieldCheck, FileText, ChevronRight,
   History, MessageSquare,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -11,7 +11,6 @@ import { getSession } from '@/lib/auth';
 import { useFeatures } from '@/lib/features';
 import { formatDate, formatDateTime, cn } from '@/lib/utils';
 import { ui, badge, accentIcon, notice, noticeIcon } from '@/lib/ui';
-import { CivicActivitiesTable } from '@/components/civic-activities';
 import { HealthValidityBadge } from '@/components/health-insurance';
 import type { DashboardData, StudentSession } from '@/lib/types';
 import {
@@ -91,7 +90,7 @@ export default function DashboardPage() {
     );
   }
 
-  const { student, health_insurance, civic_activities, confirmation_requests } = data ?? {};
+  const { student, health_insurance, confirmation_requests } = data ?? {};
   const isActive = student?.current_status?.status_group === 'ACTIVE';
 
   return (
@@ -154,60 +153,41 @@ export default function DashboardPage() {
         </Panel>
       )}
 
-      {/* ── BHYT + Sinh hoạt công dân ─────────────────────── */}
-      {/* Ẩn Sinh hoạt công dân (cờ tắt) → BHYT chiếm trọn chiều ngang. */}
-      <div className={cn('grid gap-5', features.civic_activities && 'lg:grid-cols-5')}>
-        <div className={features.civic_activities ? 'lg:col-span-2' : undefined}>
-          <Panel
-            title="Bảo hiểm y tế"
-            icon={ShieldCheck}
-            accent="success"
-            action={
-              health_insurance && <HealthValidityBadge validUntil={health_insurance.valid_until} />
-            }
-          >
-            {health_insurance ? (
-              <>
-                <dl>
-                  <DefRow
-                    label="Mã thẻ BHYT"
-                    value={<span className="font-mono text-[0.82rem]">{health_insurance.medical_insurance_code}</span>}
-                  />
-                  {/* Ưu tiên tên cơ sở; mã lạ (không có trong danh mục) thì hiện mã. */}
-                  <DefRow
-                    label="Nơi đăng ký KCB"
-                    value={health_insurance.hospital_name || health_insurance.hospital_code || null}
-                  />
-                  <DefRow label="Giá trị đến" value={formatDate(health_insurance.valid_until)} />
-                </dl>
-                <Link
-                  href="/dashboard/bao-hiem-y-te"
-                  className="mt-3 inline-flex items-center gap-1 text-[0.82rem] font-medium text-primary-text hover:underline"
-                >
-                  Xem chi tiết
-                  <ChevronRight size={14} />
-                </Link>
-              </>
-            ) : (
-              <p className="py-6 text-center text-sm text-muted">Chưa có thông tin bảo hiểm y tế.</p>
-            )}
-          </Panel>
-        </div>
-
-        {features.civic_activities && (
-        <div className="lg:col-span-3">
-          <Panel
-            title="Sinh hoạt công dân"
-            icon={ClipboardList}
-            accent="warning"
-            action={civic_activities?.length ? <span className="text-xs text-muted">{civic_activities.length} mục</span> : undefined}
-            bodyClassName={civic_activities?.length ? 'p-0' : 'px-5 py-4'}
-          >
-            <CivicActivitiesTable items={civic_activities ?? []} />
-          </Panel>
-        </div>
+      {/* ── Bảo hiểm y tế ─────────────────────────────────── */}
+      <Panel
+        title="Bảo hiểm y tế"
+        icon={ShieldCheck}
+        accent="success"
+        action={
+          health_insurance && <HealthValidityBadge validUntil={health_insurance.valid_until} />
+        }
+      >
+        {health_insurance ? (
+          <>
+            <dl>
+              <DefRow
+                label="Mã thẻ BHYT"
+                value={<span className="font-mono text-[0.82rem]">{health_insurance.medical_insurance_code}</span>}
+              />
+              {/* Ưu tiên tên cơ sở; mã lạ (không có trong danh mục) thì hiện mã. */}
+              <DefRow
+                label="Nơi đăng ký KCB"
+                value={health_insurance.hospital_name || health_insurance.hospital_code || null}
+              />
+              <DefRow label="Giá trị đến" value={formatDate(health_insurance.valid_until)} />
+            </dl>
+            <Link
+              href="/dashboard/bao-hiem-y-te"
+              className="mt-3 inline-flex items-center gap-1 text-[0.82rem] font-medium text-primary-text hover:underline"
+            >
+              Xem chi tiết
+              <ChevronRight size={14} />
+            </Link>
+          </>
+        ) : (
+          <p className="py-6 text-center text-sm text-muted">Chưa có thông tin bảo hiểm y tế.</p>
         )}
-      </div>
+      </Panel>
 
       {/* ── Yêu cầu giấy tờ gần đây ────────────────────────── */}
       {features.document_requests && (

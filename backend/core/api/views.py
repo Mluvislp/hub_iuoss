@@ -53,7 +53,7 @@ from core.documents import (
 )
 from core import offcampus
 from students.models import (
-    Student, HealthInsuranceCard, CivicActivity, Hospital, VnProvince, VnWard, VnEthnicity,
+    Student, HealthInsuranceCard, Hospital, VnProvince, VnWard, VnEthnicity,
     StudentContactPoint, StudentIdentityDocument, StudentAddress,
 )
 from .authentication import IsHubAuthenticated
@@ -61,7 +61,6 @@ from .tokens import HubRefreshToken
 from .serializers import (
     StudentSerializer,
     HealthInsuranceCardSerializer,
-    CivicActivitySerializer,
     ConfirmationRequestSerializer,
     ConfirmationRequestDetailSerializer,
     RequestCommentSerializer,
@@ -78,7 +77,6 @@ def feature_flags() -> dict:
     """Cờ bật/tắt tính năng — xem settings.FEATURE_*. Mặc định tắt trên production."""
     return {
         "document_requests": settings.FEATURE_DOCUMENT_REQUESTS,
-        "civic_activities": settings.FEATURE_CIVIC_ACTIVITIES,
         "health_check": settings.FEATURE_HEALTH_CHECK,
         "support_tickets": settings.FEATURE_SUPPORT_TICKETS,
         "personal_info": settings.FEATURE_PERSONAL_INFO,
@@ -464,7 +462,6 @@ class DashboardView(APIView):
 
         student = None
         health_insurance = None
-        civic_activities = []
 
         if student_id:
             student = (
@@ -485,10 +482,6 @@ class DashboardView(APIView):
                     .order_by("-id")
                     .first()
                 )
-                # Tính năng tắt → không truy vấn, không trả dữ liệu (ẩn thật, không
-                # chỉ ẩn ở giao diện).
-                if settings.FEATURE_CIVIC_ACTIVITIES:
-                    civic_activities = list(CivicActivity.objects.filter(student=student))
 
         confirmation_requests = (
             list(ConfirmationRequest.objects.filter(ldap_uid=ldap_uid)
@@ -505,7 +498,6 @@ class DashboardView(APIView):
                 ).data
                 if health_insurance else None
             ),
-            "civic_activities": CivicActivitySerializer(civic_activities, many=True).data,
             "confirmation_requests": ConfirmationRequestSerializer(
                 confirmation_requests, many=True
             ).data,

@@ -145,7 +145,6 @@ function LoginForm() {
           <ul className="space-y-3">
             {[
               'Xem hồ sơ sinh viên & bảo hiểm y tế',
-              'Theo dõi sinh hoạt công dân',
               'Gửi & tra cứu yêu cầu giấy tờ',
               'Thông báo từ Phòng CTSV (sắp ra mắt)',
             ].map((f) => (

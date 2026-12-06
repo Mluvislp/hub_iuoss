@@ -145,14 +145,6 @@ export interface InsurancePeriodConfig extends InsurancePeriod {
   bank_account_name: string;
 }
 
-export interface CivicActivity {
-  id: number;
-  activity_code: string;
-  attempt_no: number;
-  result_value: 'YES' | 'NO' | 'UNKNOWN';
-  completed_at: string | null;
-}
-
 export type RequestType = 'enrollment' | 'graduation' | 'deferment' | 'thuong_binh' | 'bank_loan' | 'english_form' | 'conduct_score' | 'other';
 export type RequestStatus = 'pending' | 'processing' | 'awaiting_info' | 'done' | 'returned' | 'rejected';
 
@@ -444,7 +436,6 @@ export interface OffCampusResult {
 // trên production. Xem lib/features.ts.
 export interface FeatureFlags {
   document_requests: boolean;
-  civic_activities: boolean;
   health_check: boolean;
   support_tickets: boolean;
   personal_info: boolean;
@@ -469,7 +460,6 @@ export interface FeaturesResponse extends FeatureFlags {
 export interface DashboardData {
   student: Student | null;
   health_insurance: HealthInsuranceCard | null;
-  civic_activities: CivicActivity[];
   confirmation_requests: ConfirmationRequest[];
   features: FeatureFlags;
 }
