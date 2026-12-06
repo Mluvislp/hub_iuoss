@@ -61,7 +61,6 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `kham-suc-khoe` | khám sức khỏe định kỳ |
 | `bang-tot-nghiep` | nộp bằng THPT (`FEATURE_DIPLOMA`) |
 | `hoi-dap` · `/new` · `/[id]` | hỏi đáp (`FEATURE_SUPPORT_TICKETS`) |
-| `sinh-hoat-cong-dan` | kết quả SHCD (`FEATURE_CIVIC_ACTIVITIES`) |
 | `requests` · `/new` · `/[id]` · `/{other,deferment,thuong-binh,bank-loan,english,conduct-score}` | yêu cầu giấy tờ (`FEATURE_DOCUMENT_REQUESTS`) |
 | `nap-giay-to` · `/new` · `/[id]` | nạp giấy tờ trực tiếp (`FEATURE_DIRECT_SUBMISSIONS`) |
 | `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí — đợt, nộp đơn, bổ sung, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`, nhánh sandbox) |

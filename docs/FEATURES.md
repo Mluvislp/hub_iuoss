@@ -13,7 +13,6 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 | Cờ | Mặc định | Chi phối |
 |---|---|---|
 | `FEATURE_DOCUMENT_REQUESTS` | `not IS_PRODUCTION` | `/dashboard/requests/*`, `/api/requests/*`, khối yêu cầu gần đây ở trang chủ |
-| `FEATURE_CIVIC_ACTIVITIES` | `not IS_PRODUCTION` | `/dashboard/sinh-hoat-cong-dan`, khối SHCD trang chủ |
 | `FEATURE_HEALTH_CHECK` | **bật** mọi môi trường | `/dashboard/kham-suc-khoe`, `/api/health-check/*` |
 | `FEATURE_SUPPORT_TICKETS` | `not IS_PRODUCTION` (Dashboard có cờ cùng tên) | `/dashboard/hoi-dap/*`, `/api/tickets/*` |
 | `FEATURE_PERSONAL_INFO` | `not IS_PRODUCTION` | `/dashboard/thong-tin-ca-nhan`, `/api/personal-info/` |
@@ -39,7 +38,7 @@ quyền vào cổng**). "Quên mật khẩu" trỏ `https://ldap.hcmiu.edu.vn/iu
 
 ## 2. Trang chủ & xem thẻ BHYT
 
-- Trang chủ (`GET /api/dashboard/`): stat card từ `students` (read-only), thẻ BHYT, SHCD, yêu cầu gần đây.
+- Trang chủ (`GET /api/dashboard/`): stat card từ `students` (read-only), thẻ BHYT, yêu cầu gần đây.
 - `/dashboard/bao-hiem-y-te` (`GET /api/health-insurance/` → `{current, history[]}`), luôn bật. Đăng ký theo đợt, workflow,
   khai nơi khác, đổi nơi KCB: [`INSURANCE.md`](INSURANCE.md).
 - **"Còn hiệu lực" tính theo `valid_until`**, không theo `is_current` (= thẻ đang dùng): NULL ⇒ "Chưa có thông tin hạn" ·

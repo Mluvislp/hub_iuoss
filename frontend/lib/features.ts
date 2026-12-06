@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { CalendarHeart, ClipboardList, FileText, FileUp, GraduationCap, HeartPulse, MessagesSquare, Percent, UserRound } from 'lucide-react';
+import { CalendarHeart, FileText, FileUp, GraduationCap, HeartPulse, MessagesSquare, Percent, UserRound } from 'lucide-react';
 import { api } from './api';
 import type { FeatureFlags } from './types';
 
@@ -31,11 +31,6 @@ export const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
     // xem yêu cầu cũ chạy tới đâu; nút "Tạo yêu cầu" nằm sẵn trên trang đó.
     href: '/dashboard/requests',
     icon: FileText,
-  },
-  civic_activities: {
-    label: 'Sinh hoạt công dân',
-    href: '/dashboard/sinh-hoat-cong-dan',
-    icon: ClipboardList,
   },
   health_check: {
     label: 'Khám sức khỏe',
@@ -77,7 +72,6 @@ export const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
 /** Tiền tố URL → tính năng chi phối nó. Khớp theo tiền tố nên bao cả route con. */
 const FEATURE_ROUTES: { prefix: string; feature: FeatureKey }[] = [
   { prefix: '/dashboard/requests', feature: 'document_requests' },
-  { prefix: '/dashboard/sinh-hoat-cong-dan', feature: 'civic_activities' },
   { prefix: '/dashboard/kham-suc-khoe', feature: 'health_check' },
   { prefix: '/dashboard/mien-giam-hoc-phi', feature: 'tuition_waiver' },
   { prefix: '/dashboard/hoi-dap', feature: 'support_tickets' },
@@ -94,7 +88,6 @@ export function featureForRoute(pathname: string): FeatureKey | null {
 
 const ALL_OFF: FeatureFlags = {
   document_requests: false,
-  civic_activities: false,
   health_check: false,
   tuition_waiver: false,
   support_tickets: false,
@@ -109,7 +102,6 @@ const CACHE_KEY = 'hub_features';
 function normalize(raw: Partial<FeatureFlags>): FeatureFlags {
   return {
     document_requests: raw.document_requests === true,
-    civic_activities: raw.civic_activities === true,
     health_check: raw.health_check === true,
     tuition_waiver: raw.tuition_waiver === true,
     support_tickets: raw.support_tickets === true,
