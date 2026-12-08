@@ -89,28 +89,29 @@ class CivicCancelView(CivicRequiredMixin, APIView):
 
 
 class CivicQuizView(CivicRequiredMixin, APIView):
-    """GET đề bài (không đáp án) · POST {answers} nộp bài một lần."""
+    """GET đề một bài quiz (không đáp án) · POST {answers} nộp bài một lần."""
 
     throttle_scope = 'create_request'
 
-    def get(self, request, pk):
+    def get(self, request, pk, zid):
         student = self.student(request)
         s, part, _ = self.session(student, pk)
         try:
-            return Response(civic.quiz_for(student, s, part))
+            return Response(civic.quiz_for(student, s, part, zid))
         except civic.CivicError as exc:
             return _error(exc)
 
-    def post(self, request, pk):
+    def post(self, request, pk, zid):
         student = self.student(request)
         s, _, _ = self.session(student, pk)
         try:
-            civic.submit_quiz(student, s, request.data.get('answers') or {})
+            civic.submit_quiz(student, s, zid, request.data.get('answers') or {})
         except civic.CivicError as exc:
             return _error(exc)
-        logger.info('CIVIC_QUIZ_SUBMIT | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
+        logger.info('CIVIC_QUIZ_SUBMIT | uid=%s | student_id=%s | session=%s | quiz=%s',
+                    request.user.ldap_uid, student.pk, s.pk, zid)
         s, part, _ = self.session(student, pk)
-        return Response(civic.quiz_for(student, s, part))
+        return Response(civic.quiz_for(student, s, part, zid))
 
 
 class CivicEvidenceView(CivicRequiredMixin, APIView):

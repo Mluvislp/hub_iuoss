@@ -33,9 +33,9 @@ function NoteImage({ path }: { path: string }) {
 const empty = (v: string | string[] | undefined) => (Array.isArray(v) ? !v.length : !String(v ?? '').trim());
 
 export default function CivicQuizPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id, zid } = useParams<{ id: string; zid: string }>();
   const sessionId = Number(id);
-  const draftKey = `civic-quiz-${sessionId}`;
+  const draftKey = `civic-quiz-${sessionId}-${zid}`;
   const [quiz, setQuiz] = useState<CivicQuiz | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
@@ -44,14 +44,14 @@ export default function CivicQuizPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    api.civic.quiz(sessionId)
+    api.civic.quiz(sessionId, zid)
       .then((q) => {
         setQuiz(q);
         if (q.submitted_at) { setAnswers(q.answers); return; }
         try { setAnswers(JSON.parse(localStorage.getItem(draftKey) || '{}')); } catch { /* bỏ qua bản nháp hỏng */ }
       })
       .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được bài quiz.'));
-  }, [sessionId, draftKey]);
+  }, [sessionId, zid, draftKey]);
 
   const back = (
     <Link href={`/dashboard/sinh-hoat-cong-dan/${sessionId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
@@ -101,7 +101,7 @@ export default function CivicQuizPage() {
       : 'Nộp bài? Mỗi sinh viên chỉ nộp một lần.')) return;
     setBusy(true); setError(null);
     try {
-      const q = await api.civic.submitQuiz(sessionId, answers);
+      const q = await api.civic.submitQuiz(sessionId, zid, answers);
       setQuiz(q); setAnswers(q.answers); setErrors({});
       try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -151,11 +151,12 @@ export default function CivicQuizPage() {
     <div className="mx-auto max-w-3xl space-y-4">
       {back}
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <h1 className="text-xl font-semibold leading-snug text-ink">Bài quiz — {quiz.title}</h1>
+        <h1 className="text-xl font-semibold leading-snug text-ink">{quiz.title}</h1>
         <span className={cn(badge.base, METHOD_STATE_BADGE[quiz.state] ?? badge.neutral, 'mt-1')}>
           {quiz.state_label}{quiz.score ? ` · ${quiz.score}/${quiz.max_score}` : ''}
         </span>
       </div>
+      <p className="-mt-2 text-sm text-muted">{quiz.session_title}{quiz.quiz_count > 1 && ` · một trong ${quiz.quiz_count} bài quiz, phải đạt tất cả`}</p>
       {quiz.ready && (
         <p className="text-sm text-muted">{quiz.questions.length} câu · thang {quiz.max_score} điểm · đạt từ {quiz.pass_score} điểm · hạn {hmdmy(quiz.closes_at)}
           {quiz.window === 'open' && !done && <span className="text-[#b45309]"> · {timeLeft(quiz.closes_at)}</span>}</p>

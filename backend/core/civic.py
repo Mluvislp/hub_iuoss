@@ -296,7 +296,8 @@ def cancel(student, session, now=None):
         if part is None or part.status != P.REGISTERED:
             raise CivicError('Không có đăng ký để hủy.', code='closed')
         pr = part.progress or {}
-        if (pr.get(cp.QUIZ) or {}).get('submitted_at') or (pr.get(cp.EVIDENCE) or {}).get('files'):
+        if any((qp or {}).get('submitted_at') for qp in (pr.get('quizzes') or {}).values()) \
+                or (pr.get(cp.EVIDENCE) or {}).get('files'):
             raise CivicError('Đã nộp bài quiz / minh chứng — không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
         part.status, part.cancelled_at = P.CANCELLED, timezone.now()
         part.save(update_fields=['status', 'cancelled_at', 'updated_at'])
@@ -330,12 +331,15 @@ def completion_view(session, part, now=None):
         state = cp.method_state(config, progress, m)
         item = {'method': m, 'label': cp.METHOD_LABELS[m], 'state': state, 'state_label': cp.STATE_LABELS[m][state]}
         if m == cp.QUIZ:
-            quiz = config.get(cp.QUIZ) or {}
-            res = cp.quiz_result(quiz, progress.get(cp.QUIZ))
-            item.update(window=_window_state(quiz, now) if cp.quiz_ready(quiz) else 'unset', ready=cp.quiz_ready(quiz), opens_at=quiz.get('opens_at'), closes_at=quiz.get('closes_at'),
-                        questions=len(quiz.get('questions') or []), max_score=cp.fmt(quiz.get('max_score')),
-                        pass_score=cp.fmt(quiz.get('pass_score')),
-                        score=cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '')
+            agg = cp.quizzes_result(config, progress)
+            item.update(passed=agg['passed'], total=agg['total'], quizzes=[{
+                'id': z['id'], 'title': z['title'], 'ready': cp.quiz_ready(z),
+                'window': _window_state(z, now) if cp.quiz_ready(z) else 'unset',
+                'opens_at': z.get('opens_at'), 'closes_at': z.get('closes_at'), 'questions': len(z.get('questions') or []),
+                'max_score': cp.fmt(z.get('max_score')), 'pass_score': cp.fmt(z.get('pass_score')),
+                'state': r['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][r['state']],
+                'score': cp.fmt(r['score']) if r['state'] in (cp.PASSED, cp.FAILED) else '',
+            } for z, r in agg['items']])
         elif m == cp.EVIDENCE:
             ev = config.get(cp.EVIDENCE) or {}
             ep = progress.get(cp.EVIDENCE) or {}
@@ -362,18 +366,27 @@ def _locked_part(session, student):
     return part
 
 
-def quiz_for(student, session, part, now=None):
-    """Đề bài cho SV (không có đáp án) + bài đã nộp nếu có."""
-    config = session.completion or {}
+def _quiz(config, zid):
     if cp.QUIZ not in cp.methods_of(config):
         raise CivicError('Đợt không có bài quiz.', code='closed')
-    quiz = config.get(cp.QUIZ) or {}
-    qp = ((part.progress if part else None) or {}).get(cp.QUIZ) or {}
+    quiz = cp.quiz_of(config, zid)
+    if quiz is None:
+        raise CivicError('Không tìm thấy bài quiz.', code='closed')
+    return quiz
+
+
+def quiz_for(student, session, part, zid, now=None):
+    """Đề một bài quiz cho SV (không có đáp án) + bài đã nộp nếu có."""
+    config = session.completion or {}
+    quiz = _quiz(config, zid)
+    qp = cp.quiz_progress((part.progress if part else None) or {}, zid)
     res = cp.quiz_result(quiz, qp)
     return {
-        'title': session.title, 'window': _window_state(quiz, now), 'opens_at': quiz.get('opens_at'),
+        'id': quiz['id'], 'title': quiz['title'], 'session_title': session.title,
+        'window': _window_state(quiz, now), 'opens_at': quiz.get('opens_at'),
         'closes_at': quiz.get('closes_at'), 'max_score': cp.fmt(quiz.get('max_score')),
         'pass_score': cp.fmt(quiz.get('pass_score')), 'ready': cp.quiz_ready(quiz),
+        'quiz_count': len(cp.quizzes_of(config)),
         'questions': [{**q, 'points': cp.fmt(q['points']),
                        'min': cp.fmt(q['min']) if q.get('min') is not None else None,
                        'max': cp.fmt(q['max']) if q.get('max') is not None else None,
@@ -387,25 +400,25 @@ def quiz_for(student, session, part, now=None):
     }
 
 
-def submit_quiz(student, session, answers, now=None):
-    """Nộp bài một lần. Câu chọn đáp án chấm ngay; còn tự luận thì chờ người chấm."""
+def submit_quiz(student, session, zid, answers, now=None):
+    """Nộp một bài quiz, một lần. Câu tự chấm có điểm ngay; câu còn lại chờ người chấm."""
     now = now or timezone.now()
     with transaction.atomic():
         session = S.objects.select_for_update().get(pk=session.pk)
         config = session.completion or {}
-        quiz = config.get(cp.QUIZ) or {}
-        if cp.QUIZ not in cp.methods_of(config):
-            raise CivicError('Đợt không có bài quiz.', code='closed')
+        quiz = _quiz(config, zid)
         if not cp.quiz_ready(quiz) or _window_state(quiz, now) != 'open':
             raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         part = _locked_part(session, student)
         progress = dict(part.progress or {})
-        if (progress.get(cp.QUIZ) or {}).get('submitted_at'):
+        bag = dict(progress.get('quizzes') or {})
+        if (bag.get(zid) or {}).get('submitted_at'):
             raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
         clean, errors = cp.clean_answers(quiz, answers)
         if errors:
             raise CivicError('Bài làm chưa hợp lệ, kiểm tra các câu được đánh dấu đỏ.', errors=errors)
-        progress[cp.QUIZ] = {'answers': clean, 'submitted_at': now.isoformat(), 'scores': cp.auto_scores(quiz, clean)}
+        bag[zid] = {'answers': clean, 'submitted_at': now.isoformat(), 'scores': cp.auto_scores(quiz, clean)}
+        progress['quizzes'] = bag
         part.progress = progress
         _apply(part, config)
         part.save(update_fields=['status', 'progress', 'marked_at', 'updated_at'])
@@ -493,8 +506,8 @@ def load_student(student_id):
 
 def note_image_path(session, key):
     """Ảnh minh hoạ ghi chú của câu quiz trong đợt này → đường dẫn; còn lại None."""
-    quiz = (session.completion or {}).get(cp.QUIZ) or {}
-    if not key or key not in {q.get('note_image') for q in quiz.get('questions') or []}:
+    keys = {q.get('note_image') for z in cp.quizzes_of(session.completion) for q in z.get('questions') or []}
+    if not key or key not in keys:
         return None
     from .insurance_contract import safe_path
     return safe_path(settings.MEDIA_ROOT, key)

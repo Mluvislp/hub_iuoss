@@ -5,7 +5,8 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 
 Cấu hình đợt (`civic_sessions.completion`):
     {"methods": ["attendance", "quiz", "evidence"],              # chọn 0–3; trống = staff tự đánh dấu
-     "quiz": {"max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso, "questions": [câu…]},
+     "quizzes": [{"id": "z_…", "title": "Bài 1", "max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso,
+                  "questions": [câu…]}, …],                     # 1 hoặc nhiều bài — phải ĐẠT TẤT CẢ
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso}}
 
 Câu hỏi quiz — 6 loại của form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
@@ -23,13 +24,15 @@ Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / b�
 
 Tiến độ một SV (`civic_participants.progress`):
     {"attendance": {"state": "present|absent", "by": id, "at": iso},
-     "quiz": {"answers": {qid: giá trị}, "submitted_at": iso, "scores": {qid: điểm}, "graded_by": id, "graded_at": iso},
+     "quizzes": {zid: {"answers": {qid: giá trị}, "submitted_at": iso, "scores": {qid: điểm}, "graded_by": id,
+                       "graded_at": iso}},
      "evidence": {"files": [{key, name, size, mime}], "submitted_at": iso, "state": "pending|approved|rejected",
                   "note": "…", "reviewed_by": id, "reviewed_at": iso},
      "manual": true}                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
 
-SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · quiz đủ điểm đạt (câu người chấm đã chấm xong) · minh chứng được
-duyệt. Vắng ⇒ "Vắng"; quiz chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
+SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài quiz đủ điểm đạt (câu người chấm đã chấm xong) · minh
+chứng được duyệt. Vắng ⇒ "Vắng"; một bài quiz chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
+Bài quiz chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt cách Bài quiz.
 """
 import re
 import secrets
@@ -120,6 +123,18 @@ def is_auto(q):
 def quiz_ready(quiz):
     quiz = quiz or {}
     return bool(quiz.get("questions") and quiz.get("opens_at") and quiz.get("closes_at"))
+
+
+def quizzes_of(config):
+    return [z for z in (config or {}).get("quizzes") or [] if isinstance(z, dict) and z.get("id")]
+
+
+def quiz_of(config, zid):
+    return next((z for z in quizzes_of(config) if z["id"] == zid), None)
+
+
+def quiz_progress(progress, zid):
+    return ((progress or {}).get("quizzes") or {}).get(zid) or {}
 
 
 # ── Soạn quiz ────────────────────────────────────────────────────────────────
@@ -214,19 +229,32 @@ def _shape(q):
 
 
 def clean_quiz(raw, old=None, locked=False):
-    """Bài quiz từ trình soạn → {max_score, pass_score, questions}. Lỗi ⇒ ValueError.
+    """Một bài quiz từ trình soạn → {title, max_score, pass_score, questions}. Lỗi ⇒ ValueError (kèm tên bài).
 
-    Tổng điểm các câu phải bằng thang điểm. `locked` (đã có bài nộp): chỉ sửa chữ, ghi chú, đáp án, điểm, bắt buộc —
-    không thêm / xoá / đổi thứ tự câu, đổi loại, thêm / xoá lựa chọn (bài đã nộp được chấm lại theo đáp án mới)."""
+    Chưa có câu nào ⇒ bản nháp (lưu được, chưa mở cho SV). Tổng điểm các câu phải bằng thang điểm. `locked` (đã có bài
+    nộp): chỉ sửa chữ, ghi chú, đáp án, điểm, bắt buộc — không thêm / xoá / đổi thứ tự câu, đổi loại, thêm / xoá lựa
+    chọn (bài đã nộp được chấm lại theo đáp án mới)."""
     raw = raw or {}
+    title = _text(raw.get("title"), 200)
+    if not title:
+        raise ValueError("Đặt tên cho bài quiz.")
+    try:
+        return _clean_quiz_body(raw, old, locked, title)
+    except ValueError as exc:
+        raise ValueError(f"{title}: {exc}")
+
+
+def _clean_quiz_body(raw, old, locked, title):
     max_score, pass_score = _num(raw.get("max_score")), _num(raw.get("pass_score"))
     if not max_score or max_score <= 0:
-        raise ValueError("Nhập thang điểm tối đa của bài quiz.")
+        raise ValueError("nhập thang điểm tối đa.")
     if pass_score is None or not 0 < pass_score <= max_score:
-        raise ValueError(f"Điểm đạt phải lớn hơn 0 và không quá {fmt(max_score)}.")
+        raise ValueError(f"điểm đạt phải lớn hơn 0 và không quá {fmt(max_score)}.")
     items = raw.get("questions") or []
     if not items:
-        raise ValueError("Bài quiz cần ít nhất một câu hỏi.")
+        if locked:
+            raise ValueError("đã có bài nộp — không xoá hết câu hỏi.")
+        return {"title": title, "max_score": max_score, "pass_score": pass_score, "questions": []}
     if len(items) > MAX_QUESTIONS:
         raise ValueError(f"Tối đa {MAX_QUESTIONS} câu hỏi.")
     old_ids = {q.get("id") for q in (old or {}).get("questions") or []}
@@ -242,7 +270,7 @@ def clean_quiz(raw, old=None, locked=False):
     total = round(sum(q["points"] for q in questions), 2)
     if abs(total - max_score) > 0.001:
         raise ValueError(f"Tổng điểm các câu ({fmt(total)}) phải bằng thang điểm tối đa ({fmt(max_score)}).")
-    return {"max_score": max_score, "pass_score": pass_score, "questions": questions}
+    return {"title": title, "max_score": max_score, "pass_score": pass_score, "questions": questions}
 
 
 def public_questions(quiz):
@@ -394,6 +422,26 @@ def quiz_result(quiz, qp):
     return {"state": PASSED if passed else FAILED, "score": score, "max": max_score, "pending": 0}
 
 
+def quizzes_result(config, progress):
+    """Gộp mọi bài quiz: {state, passed, total, items: [(bài, kết quả)]}.
+
+    Một bài Không đạt ⇒ failed; tất cả Đạt ⇒ passed; còn bài Chờ chấm (các bài khác đạt / chờ chấm) ⇒ grading; còn lại todo."""
+    items = [(z, quiz_result(z, quiz_progress(progress, z["id"]))) for z in quizzes_of(config)]
+    st = [r["state"] for _, r in items]
+    passed = st.count(PASSED)
+    if not items:
+        state = TODO
+    elif FAILED in st:
+        state = FAILED
+    elif passed == len(st):
+        state = PASSED
+    elif all(x in (PASSED, GRADING) for x in st):
+        state = GRADING
+    else:
+        state = TODO
+    return {"state": state, "passed": passed, "total": len(items), "items": items}
+
+
 # ── Trạng thái từng cách + kết luận ──────────────────────────────────────────
 
 def method_state(config, progress, method):
@@ -401,7 +449,7 @@ def method_state(config, progress, method):
     if method == ATTENDANCE:
         return (progress.get(ATTENDANCE) or {}).get("state") or TODO
     if method == QUIZ:
-        return quiz_result((config or {}).get(QUIZ), progress.get(QUIZ))["state"]
+        return quizzes_result(config, progress)["state"]
     ep = progress.get(EVIDENCE) or {}
     return ep.get("state") if ep.get("files") else TODO
 

@@ -98,18 +98,28 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
               {it.method !== 'attendance' && windowText(it) && <span className="text-[0.78rem] text-muted">{windowText(it)}</span>}
             </div>
             {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Có mặt đúng buổi đã chọn — Phòng CTSV điểm danh tại chỗ.</p>}
-            {it.method === 'quiz' && !it.ready && (
-              <p className="text-[0.82rem] text-muted">Phòng CTSV đang soạn bài quiz — thời gian làm bài sẽ hiện tại đây.</p>
-            )}
-            {it.method === 'quiz' && it.ready && (
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-[0.82rem] text-muted">{it.questions} câu · thang {it.max_score} điểm · đạt từ {it.pass_score} · nộp một lần</p>
-                {canAct && (it.window === 'open' || it.state !== 'todo') && (
-                  <Link href={`/dashboard/sinh-hoat-cong-dan/${data.id}/quiz`}
-                    className={cn(it.state === 'todo' ? ui.btnPrimary : ui.btnSecondary, 'h-9')}>
-                    {it.state === 'todo' ? 'Làm bài' : 'Xem bài đã nộp'}
-                  </Link>
-                )}
+            {it.method === 'quiz' && (
+              <div className="space-y-2">
+                {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Phải đạt cả {it.total} bài · đã đạt {it.passed}/{it.total}.</p>}
+                {!it.quizzes?.length && <p className="text-[0.82rem] text-muted">Phòng CTSV đang soạn bài quiz.</p>}
+                {it.quizzes?.map((z) => (
+                  <div key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{z.title}
+                        <span className={cn(badge.base, METHOD_STATE_BADGE[z.state] ?? badge.neutral)}>{z.state_label}{z.score ? ` · ${z.score}/${z.max_score}` : ''}</span></p>
+                      <p className="text-[0.78rem] text-muted">
+                        {z.ready ? `${z.questions} câu · thang ${z.max_score} · đạt từ ${z.pass_score} · ${z.window === 'upcoming' ? `mở ${hmdmy(z.opens_at)}` : z.window === 'open' ? `hạn ${hmdmy(z.closes_at)}` : 'đã hết hạn'}`
+                          : 'Phòng CTSV đang soạn bài này.'}
+                      </p>
+                    </div>
+                    {canAct && z.ready && (z.window === 'open' || z.state !== 'todo') && (
+                      <Link href={`/dashboard/sinh-hoat-cong-dan/${data.id}/quiz/${z.id}`}
+                        className={cn(z.state === 'todo' ? ui.btnPrimary : ui.btnSecondary, 'h-9')}>
+                        {z.state === 'todo' ? 'Làm bài' : 'Xem bài đã nộp'}
+                      </Link>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
             {it.method === 'evidence' && <Evidence sessionId={data.id} it={it} canAct={canAct} onDone={onChange} />}

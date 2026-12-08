@@ -123,7 +123,7 @@ class CivicHubTests(TestCase):
         self.assertTrue(self.client.get('/api/features/').data['civic_activities'])
 
 
-QUIZ = cp.clean_quiz({'max_score': 10, 'pass_score': 6, 'questions': [
+QUIZ = cp.clean_quiz({'title': 'Bài 1', 'max_score': 10, 'pass_score': 6, 'questions': [
     {'type': 'single', 'title': 'A?', 'points': 6, 'options': [{'label': 'Đúng', 'correct': True}, {'label': 'Sai'}]},
     {'type': 'long_text', 'title': 'Viết cảm nghĩ', 'points': 4, 'required': True}]})
 
@@ -140,41 +140,49 @@ class CivicCompletionHubTests(CivicHubTests):
         self.addCleanup(o.disable)
         now = timezone.now()
         win = {'opens_at': (now - timedelta(hours=1)).isoformat(), 'closes_at': (now + timedelta(days=1)).isoformat()}
-        self.session.completion = {'methods': ['quiz', 'evidence'], 'quiz': {**QUIZ, **win},
+        self.session.completion = {'methods': ['quiz', 'evidence'],
+                                   'quizzes': [{**QUIZ, 'id': 'z_00000001', **win},
+                                               {**QUIZ, 'id': 'z_00000002', 'title': 'Bài 2', **win}],
                                    'evidence': {'instructions': 'Ảnh giấy', 'accept': 'any', 'max_files': 1, **win}}
         self.session.save()
         self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
 
+    def quiz_url(self, zid='z_00000001'):
+        return self.url(f'quiz/{zid}/')
+
     def test_quiz_flow(self):
-        d = self.client.get(self.url('quiz/')).data
+        d = self.client.get(self.quiz_url()).data
+        self.assertEqual((d['title'], d['quiz_count']), ('Bài 1', 2))
         self.assertNotIn('correct', d['questions'][0])
         q1, q2 = (q['id'] for q in d['questions'])
         right = d['questions'][0]['options'][0]['id']
-        r = self.client.post(self.url('quiz/'), {'answers': {q1: right}}, format='json')
+        r = self.client.post(self.quiz_url(), {'answers': {q1: right}}, format='json')
         self.assertEqual((r.status_code, list(r.data['errors'])), (400, [q2]))         # câu bắt buộc bỏ trống
-        r = self.client.post(self.url('quiz/'), {'answers': {q1: right, q2: 'Hay'}}, format='json')
+        r = self.client.post(self.quiz_url(), {'answers': {q1: right, q2: 'Hay'}}, format='json')
         self.assertEqual((r.status_code, r.data['state']), (200, 'grading'))
-        self.assertEqual(self.client.post(self.url('quiz/'), {'answers': {}}, format='json').status_code, 409)
+        self.assertEqual(self.client.post(self.quiz_url(), {'answers': {}}, format='json').status_code, 409)
+        self.assertEqual(self.client.get(self.quiz_url('z_khongco')).status_code, 409)
         self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)    # đã nộp ⇒ không hủy
-        detail = self.client.get(self.url()).data['completion']
-        self.assertEqual([i['state'] for i in detail['items']], ['grading', 'todo'])
+        item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
+        self.assertEqual((item['state'], item['total']), ('todo', 2))                # còn Bài 2 chưa làm
+        self.assertEqual([z['state'] for z in item['quizzes']], ['grading', 'todo'])
 
     def test_note_image_and_unready_quiz(self):
         from pathlib import Path
         key = f'civic/{self.session.pk}/note-abc.jpg'
         (Path(self.tmp.name) / key).parent.mkdir(parents=True, exist_ok=True)
         (Path(self.tmp.name) / key).write_bytes(b'jpeg-bytes')
-        quiz = self.session.completion['quiz']
-        quiz['questions'][0]['note_image'] = key
+        cfg = self.session.completion
+        cfg['quizzes'][1]['questions'][0]['note_image'] = key
         self.session.save()
-        d = self.client.get(self.url('quiz/')).data
+        d = self.client.get(self.quiz_url('z_00000002')).data
         self.assertEqual(self.client.get(d['questions'][0]['note_image_url'][4:].replace('/civic', '/api/civic', 1)).status_code, 200)
         self.assertEqual(self.client.get(self.url('media/') + '?key=civic/1/khac.jpg').status_code, 404)
-        self.session.completion = {**self.session.completion, 'quiz': {**quiz, 'questions': []}}
+        cfg['quizzes'][1] = {**cfg['quizzes'][1], 'questions': []}
         self.session.save()
         item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
-        self.assertFalse(item['ready'])
-        self.assertEqual(self.client.post(self.url('quiz/'), {'answers': {}}, format='json').status_code, 409)
+        self.assertEqual([z['ready'] for z in item['quizzes']], [True, False])
+        self.assertEqual(self.client.post(self.quiz_url('z_00000002'), {'answers': {}}, format='json').status_code, 409)
 
     def test_evidence_upload_and_completion(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -185,11 +193,12 @@ class CivicCompletionHubTests(CivicHubTests):
         self.assertEqual((item['state'], item['files'][0]['name']), ('pending', 'giay.pdf'))
         bad = SimpleUploadedFile('x.txt', b'hello', content_type='text/plain')
         self.assertEqual(self.client.post(self.url('evidence/'), {'files': [bad]}, format='multipart').status_code, 400)
-        # Staff duyệt minh chứng + chấm quiz đạt ⇒ Hoàn thành (luật chung)
+        # Duyệt minh chứng + đạt CẢ HAI bài ⇒ Hoàn thành (luật chung); một bài đạt thì chưa
         part = P.objects.get(session=self.session, student=self.iu)
-        quiz = self.session.completion['quiz']
-        q1, q2 = (q['id'] for q in quiz['questions'])
-        part.progress = {**part.progress, 'evidence': {**part.progress['evidence'], 'state': 'approved'},
-                         'quiz': {'answers': {q1: quiz['questions'][0]['correct'][0]}, 'submitted_at': 't',
-                                  'scores': {q1: 6, q2: 0}}}
-        self.assertEqual(cp.next_status(part.status, self.session.completion, part.progress), 'completed')
+        q1, q2 = (q['id'] for q in QUIZ['questions'])
+        ok = {'answers': {q1: QUIZ['questions'][0]['correct'][0]}, 'submitted_at': 't', 'scores': {q1: 6, q2: 0}}
+        prog = {**part.progress, 'evidence': {**part.progress['evidence'], 'state': 'approved'},
+                'quizzes': {'z_00000001': ok}}
+        self.assertEqual(cp.next_status(part.status, self.session.completion, prog), None)
+        prog['quizzes']['z_00000002'] = ok
+        self.assertEqual(cp.next_status(part.status, self.session.completion, prog), 'completed')

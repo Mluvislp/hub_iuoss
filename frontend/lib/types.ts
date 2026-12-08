@@ -169,6 +169,24 @@ export interface CivicCompletionItem {
   max_files?: number;
   files?: { name: string; size: number }[];
   note?: string;
+  passed?: number;
+  total?: number;
+  quizzes?: CivicQuizSummary[];
+}
+
+export interface CivicQuizSummary {
+  id: string;
+  title: string;
+  ready: boolean;
+  window: 'unset' | 'upcoming' | 'open' | 'closed';
+  opens_at: string | null;
+  closes_at: string | null;
+  questions: number;
+  max_score: string;
+  pass_score: string;
+  state: string;
+  state_label: string;
+  score: string;
 }
 
 export interface CivicQuizQuestion {
@@ -186,7 +204,10 @@ export interface CivicQuizQuestion {
 }
 
 export interface CivicQuiz {
+  id: string;
   title: string;
+  session_title: string;
+  quiz_count: number;
   window: 'unset' | 'upcoming' | 'open' | 'closed';
   opens_at: string | null;
   closes_at: string | null;
