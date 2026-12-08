@@ -156,6 +156,7 @@ export interface CivicCompletionItem {
   state: string;
   state_label: string;
   window?: 'unset' | 'upcoming' | 'open' | 'closed';
+  ready?: boolean;
   opens_at?: string | null;
   closes_at?: string | null;
   questions?: number;
@@ -172,11 +173,16 @@ export interface CivicCompletionItem {
 
 export interface CivicQuizQuestion {
   id: string;
-  type: 'single' | 'multi' | 'text';
+  type: 'short_text' | 'long_text' | 'yes_no' | 'single' | 'multi' | 'dropdown' | 'date' | 'number';
   title: string;
+  required: boolean;
   note: string;
+  note_image_url: string | null;
   points: string;
   options?: { id: string; label: string }[];
+  min?: string | number | null;
+  max?: string | number | null;
+  integer?: boolean;
 }
 
 export interface CivicQuiz {
@@ -186,6 +192,7 @@ export interface CivicQuiz {
   closes_at: string | null;
   max_score: string;
   pass_score: string;
+  ready: boolean;
   questions: CivicQuizQuestion[];
   registered: boolean;
   submitted_at: string | null;

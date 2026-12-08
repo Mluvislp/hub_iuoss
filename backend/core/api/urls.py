@@ -103,6 +103,7 @@ urlpatterns = [
     path("civic/sessions/<int:pk>/cancel/", civic_views.CivicCancelView.as_view(), name="api_civic_cancel"),
     path("civic/sessions/<int:pk>/quiz/", civic_views.CivicQuizView.as_view(), name="api_civic_quiz"),
     path("civic/sessions/<int:pk>/evidence/", civic_views.CivicEvidenceView.as_view(), name="api_civic_evidence"),
+    path("civic/sessions/<int:pk>/media/", civic_views.CivicMediaView.as_view(), name="api_civic_media"),
     # Sự kiện cộng tác viên — core/volunteer_events.py
     path("volunteer-events/", volunteer_views.VolunteerEventListView.as_view(), name="api_volunteer_events"),
     path("volunteer-events/<int:pk>/", volunteer_views.VolunteerEventDetailView.as_view(), name="api_volunteer_event"),
