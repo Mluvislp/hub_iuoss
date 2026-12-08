@@ -700,5 +700,6 @@ CREATE TABLE IF NOT EXISTS hub_direct_submission_comments (
 -- Bảng short_links: Dashboard ghi; Hub chỉ đọc + tăng click_count / last_clicked_at.
 
 -- ── Sinh hoạt công dân (08/12/2026) — nguồn: dashboard_iuoss/docs/sql/20261208_civic_activities.sql
--- 3 bảng civic_sessions · civic_session_students · civic_participants.
--- Hub chỉ ghi civic_participants. DDL đầy đủ ở file nguồn (không chép lại để khỏi lệch).
+-- 4 bảng civic_sessions · civic_session_students · civic_participants · civic_quiz_submissions
+-- (+ 20261208b_civic_completion.sql, 20261208c_civic_quiz_submissions.sql).
+-- Hub ghi civic_participants + tạo civic_quiz_submissions khi SV nộp. DDL đầy đủ ở file nguồn (không chép lại để khỏi lệch).

@@ -186,6 +186,24 @@ class CivicCompletionHubTests(CivicHubBase):
         item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
         self.assertEqual((item['state'], item['total']), ('todo', 2))                # còn Bài 2 chưa làm
         self.assertEqual([z['state'] for z in item['quizzes']], ['grading', 'todo'])
+        # Bài làm ở bảng riêng, progress chỉ giữ tóm tắt
+        from .civic_models import CivicQuizSubmission
+        sub = CivicQuizSubmission.objects.get(quiz_id='z_00000001')
+        self.assertEqual(sub.answers[q2], 'Hay')
+        summary = P.objects.get(pk=sub.participant_id).progress['quizzes']['z_00000001']
+        self.assertEqual((summary['state'], 'answers' in summary), ('grading', False))
+        self.assertEqual(self.client.get(self.quiz_url()).data['answers'][q2], 'Hay')
+
+    def test_finalized_session_blocks_student_actions(self):
+        self.session.completion = {**self.session.completion, 'finalized': {'at': timezone.now().isoformat(), 'by': 1}}
+        self.session.save()
+        self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 409)
+        d = self.client.get(self.quiz_url()).data
+        self.assertEqual(d['window'], 'closed')
+        q1, q2 = (q['id'] for q in d['questions'])
+        r = self.client.post(self.quiz_url(), {'answers': {q1: d['questions'][0]['options'][0]['id'], q2: 'x'}}, format='json')
+        self.assertEqual(r.status_code, 409)
 
     def test_note_image_and_unready_quiz(self):
         from pathlib import Path
@@ -218,7 +236,7 @@ class CivicCompletionHubTests(CivicHubBase):
         # Duyệt minh chứng + đạt CẢ HAI bài ⇒ Hoàn thành (luật chung); một bài đạt thì chưa
         part = P.objects.get(session=self.session, student=self.iu)
         q1, q2 = (q['id'] for q in QUIZ['questions'])
-        ok = {'answers': {q1: QUIZ['questions'][0]['correct'][0]}, 'submitted_at': 't', 'scores': {q1: 6, q2: 0}}
+        ok = cp.quiz_summary(self.session.completion['quizzes'][0], 't', {q1: 6, q2: 0})
         prog = {**part.progress, 'evidence': {**part.progress['evidence'], 'state': 'approved'},
                 'quizzes': {'z_00000001': ok}}
         self.assertEqual(cp.next_status(part.status, self.session.completion, prog), None)

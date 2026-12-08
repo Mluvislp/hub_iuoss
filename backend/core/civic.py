@@ -8,6 +8,7 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
   chỉ định / bổ sung VÀ chưa hoàn thành loại đó), hoặc SV đã có dòng tham gia ở đợt (để theo dõi kết quả).
 - Đăng ký / hủy chỉ trong thời gian đăng ký. Tự nhận theo sức chứa từng buổi / ca (không cần duyệt).
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
+- Đợt đã CHỐT KẾT QUẢ (`completion.finalized`, Dashboard) ⇒ không đăng ký / hủy / nộp quiz / nộp minh chứng được nữa.
 """
 from datetime import timedelta
 from pathlib import Path
@@ -26,6 +27,7 @@ from . import civic_rules as rules
 from .insurance_contract import WorkflowError
 from .insurance_files import inspect_upload
 from .civic_models import CivicParticipant as P
+from .civic_models import CivicQuizSubmission as Sub
 from .civic_models import CivicSession as S
 from .civic_models import CivicSessionStudent as Aud
 
@@ -113,8 +115,14 @@ def _range(session):
 
 
 # Bản đối ứng: dashboard civic/models.py::CivicSession.registration_state — sửa luật phải sửa cả hai.
+def finalized(session):
+    return bool((session.completion or {}).get('finalized'))
+
+
 def registration_state(session, now=None):
-    """unset | upcoming | open | closed."""
+    """unset | upcoming | open | closed (đợt đã chốt kết quả ⇒ closed)."""
+    if finalized(session):
+        return 'closed'
     if not session.registration_opens_at or not session.registration_closes_at:
         return 'unset'
     now = now or timezone.now()
@@ -289,6 +297,8 @@ def register(student, session, slot_id, now=None):
 
 
 def cancel(student, session, now=None):
+    if finalized(session):
+        raise CivicError('Đợt đã chốt kết quả, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
     if registration_state(session, now) != 'open':
         raise CivicError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
     with transaction.atomic():
@@ -311,7 +321,9 @@ MAX_PDF_BYTES = 10 * 1024 * 1024
 OPEN_STATUSES = (P.REGISTERED, P.COMPLETED, P.FAILED)     # còn được làm quiz / nộp minh chứng
 
 
-def _window_state(cfg, now=None):
+def _window_state(cfg, now=None, session=None):
+    if session is not None and finalized(session):
+        return 'closed'
     opens, closes = parse_datetime((cfg or {}).get('opens_at') or ''), parse_datetime((cfg or {}).get('closes_at') or '')
     if not opens or not closes:
         return 'unset'
@@ -334,7 +346,7 @@ def completion_view(session, part, now=None):
             agg = cp.quizzes_result(config, progress)
             item.update(passed=agg['passed'], total=agg['total'], quizzes=[{
                 'id': z['id'], 'title': z['title'], 'ready': cp.quiz_ready(z),
-                'window': _window_state(z, now) if cp.quiz_ready(z) else 'unset',
+                'window': _window_state(z, now, session) if cp.quiz_ready(z) else 'unset',
                 'opens_at': z.get('opens_at'), 'closes_at': z.get('closes_at'), 'questions': len(z.get('questions') or []),
                 'max_score': cp.fmt(z.get('max_score')), 'pass_score': cp.fmt(z.get('pass_score')),
                 'state': r['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][r['state']],
@@ -343,7 +355,7 @@ def completion_view(session, part, now=None):
         elif m == cp.EVIDENCE:
             ev = config.get(cp.EVIDENCE) or {}
             ep = progress.get(cp.EVIDENCE) or {}
-            item.update(window=_window_state(ev, now), opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
+            item.update(window=_window_state(ev, now, session), opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
                         instructions=ev.get('instructions', ''), accept=ev.get('accept', 'any'),
                         accept_label=cp.ACCEPT_LABELS.get(ev.get('accept', 'any'), ''), max_files=ev.get('max_files', 1),
                         files=[{'name': f.get('name'), 'size': f.get('size')} for f in ep.get('files') or []],
@@ -379,11 +391,11 @@ def quiz_for(student, session, part, zid, now=None):
     """Đề một bài quiz cho SV (không có đáp án) + bài đã nộp nếu có."""
     config = session.completion or {}
     quiz = _quiz(config, zid)
-    qp = cp.quiz_progress((part.progress if part else None) or {}, zid)
-    res = cp.quiz_result(quiz, qp)
+    mine = Sub.objects.filter(participant_id=part.pk, quiz_id=zid).first() if part else None
+    res = cp.quiz_result(quiz, {'submitted_at': mine.submitted_at, 'scores': mine.scores} if mine else {})
     return {
         'id': quiz['id'], 'title': quiz['title'], 'session_title': session.title,
-        'window': _window_state(quiz, now), 'opens_at': quiz.get('opens_at'),
+        'window': _window_state(quiz, now, session), 'opens_at': quiz.get('opens_at'),
         'closes_at': quiz.get('closes_at'), 'max_score': cp.fmt(quiz.get('max_score')),
         'pass_score': cp.fmt(quiz.get('pass_score')), 'ready': cp.quiz_ready(quiz),
         'quiz_count': len(cp.quizzes_of(config)),
@@ -394,7 +406,7 @@ def quiz_for(student, session, part, zid, now=None):
                        if q.get('note_image') else None}
                       for q in cp.public_questions(quiz)],
         'registered': bool(part and part.status in OPEN_STATUSES),
-        'submitted_at': qp.get('submitted_at'), 'answers': qp.get('answers') or {},
+        'submitted_at': _iso(mine.submitted_at) if mine else None, 'answers': (mine.answers or {}) if mine else {},
         'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
         'score': cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '',
     }
@@ -407,18 +419,24 @@ def submit_quiz(student, session, zid, answers, now=None):
         session = S.objects.select_for_update().get(pk=session.pk)
         config = session.completion or {}
         quiz = _quiz(config, zid)
-        if not cp.quiz_ready(quiz) or _window_state(quiz, now) != 'open':
+        if not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
             raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         part = _locked_part(session, student)
-        progress = dict(part.progress or {})
-        bag = dict(progress.get('quizzes') or {})
-        if (bag.get(zid) or {}).get('submitted_at'):
+        if Sub.objects.filter(participant_id=part.pk, quiz_id=zid).exists():
             raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
         clean, errors = cp.clean_answers(quiz, answers)
         if errors:
             raise CivicError('Bài làm chưa hợp lệ, kiểm tra các câu được đánh dấu đỏ.', errors=errors)
-        bag[zid] = {'answers': clean, 'submitted_at': now.isoformat(), 'scores': cp.auto_scores(quiz, clean)}
-        progress['quizzes'] = bag
+        scores = cp.auto_scores(quiz, clean)
+        try:
+            with transaction.atomic():
+                Sub.objects.create(participant_id=part.pk, session_id=session.pk, student_id=student.pk, quiz_id=zid,
+                                   answers=clean, scores=scores, submitted_at=now)
+        except IntegrityError:
+            raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
+        # Bài làm ở bảng civic_quiz_submissions; progress chỉ giữ tóm tắt.
+        progress = dict(part.progress or {})
+        progress['quizzes'] = {**(progress.get('quizzes') or {}), zid: cp.quiz_summary(quiz, now.isoformat(), scores)}
         part.progress = progress
         _apply(part, config)
         part.save(update_fields=['status', 'progress', 'marked_at', 'updated_at'])
@@ -456,7 +474,7 @@ def upload_evidence(student, session, uploads, now=None):
             ev = config.get(cp.EVIDENCE) or {}
             if cp.EVIDENCE not in cp.methods_of(config):
                 raise CivicError('Đợt không yêu cầu minh chứng.', code='closed')
-            if _window_state(ev, now) != 'open':
+            if _window_state(ev, now, session) != 'open':
                 raise CivicError('Không trong thời gian nộp minh chứng.', code='closed')
             part = _locked_part(session, student)
             progress = dict(part.progress or {})

@@ -77,3 +77,26 @@ class CivicParticipant(models.Model):
     class Meta:
         managed = False
         db_table = 'civic_participants'
+
+
+class CivicQuizSubmission(models.Model):
+    """Bài làm một bài quiz của một SV (nộp một lần) — Hub tạo khi SV nộp, Dashboard chấm. Tóm tắt (trạng thái,
+    điểm) nằm ở `CivicParticipant.progress["quizzes"]`, ghi cùng giao dịch (`civic_completion.quiz_summary`)."""
+
+    id = models.BigAutoField(primary_key=True)
+    participant = models.ForeignKey(CivicParticipant, on_delete=models.DO_NOTHING, related_name='+')
+    session = models.ForeignKey(CivicSession, on_delete=models.DO_NOTHING, related_name='+')
+    student = models.ForeignKey(Student, on_delete=models.DO_NOTHING, related_name='+')
+    quiz_id = models.CharField(max_length=16)
+    answers = models.JSONField(default=dict)
+    scores = models.JSONField(default=dict)
+    submitted_at = models.DateTimeField()
+    graded_by_id = models.IntegerField(null=True, blank=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'civic_quiz_submissions'
+        unique_together = ('participant', 'quiz_id')
