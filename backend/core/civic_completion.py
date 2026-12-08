@@ -24,11 +24,15 @@ Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / b�
 
 Tiến độ một SV (`civic_participants.progress`):
     {"attendance": {"state": "present|absent", "by": id, "at": iso},
-     "quizzes": {zid: {"answers": {qid: giá trị}, "submitted_at": iso, "scores": {qid: điểm}, "graded_by": id,
-                       "graded_at": iso}},
+     "quizzes": {zid: {"state": "grading|passed|failed", "score": 7.5, "pending": 1, "submitted_at": iso}},
+                                                                  # TÓM TẮT — bài làm đầy đủ ở bảng civic_quiz_submissions
      "evidence": {"files": [{key, name, size, mime}], "submitted_at": iso, "state": "pending|approved|rejected",
                   "note": "…", "reviewed_by": id, "reviewed_at": iso},
      "manual": true}                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
+
+Bài làm quiz (câu trả lời + điểm từng câu + người chấm) nằm ở bảng riêng `civic_quiz_submissions` (một dòng mỗi SV ×
+bài) vì sẽ rất nhiều; `progress.quizzes` chỉ giữ tóm tắt `quiz_summary()` để trang danh sách + kết luận không phải đọc bài
+làm. Mỗi lần nộp / chấm / sửa đề, app ghi bài làm xong PHẢI ghi lại tóm tắt (cùng giao dịch).
 
 SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài quiz đủ điểm đạt (câu người chấm đã chấm xong) · minh
 chứng được duyệt. Vắng ⇒ "Vắng"; một bài quiz chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
@@ -134,6 +138,7 @@ def quiz_of(config, zid):
 
 
 def quiz_progress(progress, zid):
+    """Tóm tắt một bài quiz của SV (`quiz_summary`) — {} nếu chưa nộp."""
     return ((progress or {}).get("quizzes") or {}).get(zid) or {}
 
 
@@ -409,8 +414,14 @@ def correct_text(q):
     return " / ".join(c)
 
 
+def quiz_summary(quiz, submitted_at, scores):
+    """Bài đã nộp (giờ nộp + điểm từng câu) → tóm tắt lưu ở `progress.quizzes[zid]`."""
+    r = quiz_result(quiz, {"submitted_at": submitted_at, "scores": scores or {}})
+    return {"state": r["state"], "score": r["score"], "pending": r["pending"], "submitted_at": submitted_at}
+
+
 def quiz_result(quiz, qp):
-    """{state, score, max, pending} — state: todo | grading | passed | failed."""
+    """{state, score, max, pending} — state: todo | grading | passed | failed. `qp`: {submitted_at, scores}."""
     max_score = (quiz or {}).get("max_score") or 0
     if not qp or not qp.get("submitted_at"):
         return {"state": TODO, "score": None, "max": max_score, "pending": 0}
@@ -422,11 +433,19 @@ def quiz_result(quiz, qp):
     return {"state": PASSED if passed else FAILED, "score": score, "max": max_score, "pending": 0}
 
 
+def _summary_result(quiz, summary):
+    """Tóm tắt đã lưu → cùng dạng `quiz_result` (bài chưa nộp ⇒ todo)."""
+    if not summary.get("submitted_at"):
+        return {"state": TODO, "score": None, "max": quiz.get("max_score") or 0, "pending": 0}
+    return {"state": summary.get("state") or GRADING, "score": summary.get("score"),
+            "max": quiz.get("max_score") or 0, "pending": summary.get("pending") or 0}
+
+
 def quizzes_result(config, progress):
     """Gộp mọi bài quiz: {state, passed, total, items: [(bài, kết quả)]}.
 
     Một bài Không đạt ⇒ failed; tất cả Đạt ⇒ passed; còn bài Chờ chấm (các bài khác đạt / chờ chấm) ⇒ grading; còn lại todo."""
-    items = [(z, quiz_result(z, quiz_progress(progress, z["id"]))) for z in quizzes_of(config)]
+    items = [(z, _summary_result(z, quiz_progress(progress, z["id"]))) for z in quizzes_of(config)]
     st = [r["state"] for _, r in items]
     passed = st.count(PASSED)
     if not items:

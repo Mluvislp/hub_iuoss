@@ -436,4 +436,6 @@ from .diploma_models import DiplomaEvent, DiplomaRound, DiplomaSubmission  # noq
 from .graduation_models import Bank, GraduationRound, GraduationRoundStudent  # noqa: E402,F401
 from .volunteer_models import VolunteerEvent, VolunteerEventStudent, VolunteerRegistration  # noqa: E402,F401
 from .short_link_models import ShortLink  # noqa: E402,F401
-from .civic_models import CivicParticipant, CivicSession, CivicSessionStudent  # noqa: E402,F401
+from .civic_models import (  # noqa: E402,F401
+    CivicParticipant, CivicQuizSubmission, CivicSession, CivicSessionStudent,
+)
