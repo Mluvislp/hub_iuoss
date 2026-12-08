@@ -14,6 +14,7 @@ import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { hmdmy, timeLeft } from '@/components/volunteer';
 import { SessionBadge, civicRange } from '@/components/civic';
+import { CompletionCard } from '@/components/civic-completion';
 import type { CivicSessionDetail } from '@/lib/types';
 
 export default function CivicSessionPage() {
@@ -54,7 +55,8 @@ export default function CivicSessionPage() {
 
   const my = data.my;
   const registered = my?.status === 'registered';
-  const decided = my?.status === 'completed' || my?.status === 'absent';
+  const decided = my?.status === 'completed' || my?.status === 'absent' || my?.status === 'failed';
+  const hasMethods = !!data.completion?.methods.length;
   const open = data.registration_state === 'open' && !data.ended;
   const canAct = open && !decided && (data.eligible || registered);
   const changed = registered && slot !== my?.slot_id;
@@ -107,12 +109,13 @@ export default function CivicSessionPage() {
             <section className={ui.card}><div className="whitespace-pre-line px-5 py-4 text-[0.9rem] leading-relaxed text-ink">{data.description}</div></section>
           )}
 
-          {decided && (
+          {decided && !hasMethods && (
             <div className={cn(notice.base, my?.status === 'completed' ? notice.success : notice.warning)}>
               {my?.status === 'completed' ? <CheckCircle2 className={noticeIcon.success} /> : <Info className={noticeIcon.warning} />}
               <p>{my?.status === 'completed'
                 ? `Phòng CTSV đã ghi nhận sinh viên hoàn thành SHCD ${data.component_label}.`
-                : 'Phòng CTSV ghi nhận sinh viên vắng mặt ở đợt này. Đăng ký đợt khác khi được mở.'}
+                : my?.status === 'failed' ? 'Phòng CTSV ghi nhận sinh viên chưa đạt đợt này. Đăng ký đợt khác khi được mở.'
+                  : 'Phòng CTSV ghi nhận sinh viên vắng mặt ở đợt này. Đăng ký đợt khác khi được mở.'}
                 {my?.note && <span className="block text-muted">Ghi chú: {my.note}</span>}</p>
             </div>
           )}
@@ -165,6 +168,8 @@ export default function CivicSessionPage() {
               )}
             </div>
           </section>
+
+          <CompletionCard data={data} onChange={(d) => { apply(d); setFlash('Đã nộp minh chứng. Phòng CTSV sẽ duyệt và cập nhật tại đây.'); }} />
         </div>
       </div>
     </div>

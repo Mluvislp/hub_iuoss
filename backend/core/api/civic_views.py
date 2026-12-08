@@ -4,6 +4,7 @@ import logging
 from django.conf import settings
 from django.http import Http404
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -80,5 +81,48 @@ class CivicCancelView(CivicRequiredMixin, APIView):
         except civic.CivicError as exc:
             return _error(exc)
         logger.info('CIVIC_CANCEL | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
+        s, part, reason = self.session(student, pk)
+        return Response(civic.serialize(s, part, reason, detail=True))
+
+
+class CivicQuizView(CivicRequiredMixin, APIView):
+    """GET đề bài (không đáp án) · POST {answers} nộp bài một lần."""
+
+    throttle_scope = 'create_request'
+
+    def get(self, request, pk):
+        student = self.student(request)
+        s, part, _ = self.session(student, pk)
+        try:
+            return Response(civic.quiz_for(student, s, part))
+        except civic.CivicError as exc:
+            return _error(exc)
+
+    def post(self, request, pk):
+        student = self.student(request)
+        s, _, _ = self.session(student, pk)
+        try:
+            civic.submit_quiz(student, s, request.data.get('answers') or {})
+        except civic.CivicError as exc:
+            return _error(exc)
+        logger.info('CIVIC_QUIZ_SUBMIT | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
+        s, part, _ = self.session(student, pk)
+        return Response(civic.quiz_for(student, s, part))
+
+
+class CivicEvidenceView(CivicRequiredMixin, APIView):
+    """POST multipart `files` (nhiều file) — nộp / nộp lại minh chứng."""
+
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    throttle_scope = 'create_request'
+
+    def post(self, request, pk):
+        student = self.student(request)
+        s, _, _ = self.session(student, pk)
+        try:
+            civic.upload_evidence(student, s, request.FILES.getlist('files'))
+        except civic.CivicError as exc:
+            return _error(exc)
+        logger.info('CIVIC_EVIDENCE | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
         s, part, reason = self.session(student, pk)
         return Response(civic.serialize(s, part, reason, detail=True))

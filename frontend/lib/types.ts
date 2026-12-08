@@ -147,7 +147,53 @@ export interface InsurancePeriodConfig extends InsurancePeriod {
 
 // ── Sinh hoạt công dân (core/civic.py) ──
 export type CivicComponent = 'DK' | 'GK1' | 'GK2' | 'CK';
-export type CivicStatus = 'registered' | 'cancelled' | 'completed' | 'absent';
+export type CivicStatus = 'registered' | 'cancelled' | 'completed' | 'absent' | 'failed';
+export type CivicMethod = 'attendance' | 'quiz' | 'evidence';
+
+export interface CivicCompletionItem {
+  method: CivicMethod;
+  label: string;
+  state: string;
+  state_label: string;
+  window?: 'unset' | 'upcoming' | 'open' | 'closed';
+  opens_at?: string | null;
+  closes_at?: string | null;
+  questions?: number;
+  max_score?: string;
+  pass_score?: string;
+  score?: string;
+  instructions?: string;
+  accept?: 'any' | 'image' | 'pdf';
+  accept_label?: string;
+  max_files?: number;
+  files?: { name: string; size: number }[];
+  note?: string;
+}
+
+export interface CivicQuizQuestion {
+  id: string;
+  type: 'single' | 'multi' | 'text';
+  title: string;
+  note: string;
+  points: string;
+  options?: { id: string; label: string }[];
+}
+
+export interface CivicQuiz {
+  title: string;
+  window: 'unset' | 'upcoming' | 'open' | 'closed';
+  opens_at: string | null;
+  closes_at: string | null;
+  max_score: string;
+  pass_score: string;
+  questions: CivicQuizQuestion[];
+  registered: boolean;
+  submitted_at: string | null;
+  answers: Record<string, string | string[]>;
+  state: string;
+  state_label: string;
+  score: string;
+}
 
 export interface CivicProgress {
   track: string | null;
@@ -198,6 +244,7 @@ export interface CivicSessionSummary {
 export interface CivicSessionDetail extends CivicSessionSummary {
   description: string;
   slots: CivicSlot[];
+  completion: { methods: CivicMethod[]; items: CivicCompletionItem[] };
 }
 
 export type RequestType = 'enrollment' | 'graduation' | 'deferment' | 'thuong_binh' | 'bank_loan' | 'english_form' | 'conduct_score' | 'other';
