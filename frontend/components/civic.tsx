@@ -11,7 +11,14 @@ export const CIVIC_STATUS_BADGE: Record<CivicStatus, string> = {
   registered: badge.info,
   completed: badge.success,
   absent: badge.danger,
+  failed: badge.danger,
   cancelled: badge.neutral,
+};
+
+/** Trạng thái từng cách ghi nhận (Có mặt / Chờ chấm / Đã duyệt…) → màu badge. */
+export const METHOD_STATE_BADGE: Record<string, string> = {
+  todo: badge.neutral, present: badge.success, absent: badge.danger, grading: badge.warning, passed: badge.success,
+  failed: badge.danger, pending: badge.warning, approved: badge.success, rejected: badge.danger,
 };
 
 export const RESULT_BADGE: Record<CivicProgress['result'], string> = {

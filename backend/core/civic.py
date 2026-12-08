@@ -10,7 +10,10 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
 """
 from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -18,7 +21,10 @@ from django.utils.dateparse import parse_datetime
 
 from students.models import Student
 
+from . import civic_completion as cp
 from . import civic_rules as rules
+from .insurance_contract import WorkflowError
+from .insurance_files import inspect_upload
 from .civic_models import CivicParticipant as P
 from .civic_models import CivicSession as S
 from .civic_models import CivicSessionStudent as Aud
@@ -214,6 +220,7 @@ def serialize(session, part, reason, now=None, detail=False):
         'eligible': not reason, 'reason': reason,
     }
     if detail:
+        out['completion'] = completion_view(session, part, now)
         taken = slot_taken(session)
         out['description'] = session.description or ''
         out['slots'] = [{
@@ -247,7 +254,7 @@ def register(student, session, slot_id, now=None):
         if slot is None:
             raise CivicError('Chọn buổi / ca tham dự.')
         part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
-        if part and part.status in (P.COMPLETED, P.ABSENT):
+        if part and part.status in (P.COMPLETED, P.ABSENT, P.FAILED):
             raise CivicError('Đợt này đã được Phòng CTSV ghi nhận, không đăng ký lại được.', code='closed')
         reason = eligibility(student, session)
         if reason and not (part and part.status == P.REGISTERED):
@@ -287,8 +294,187 @@ def cancel(student, session, now=None):
         part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
         if part is None or part.status != P.REGISTERED:
             raise CivicError('Không có đăng ký để hủy.', code='closed')
+        pr = part.progress or {}
+        if (pr.get(cp.QUIZ) or {}).get('submitted_at') or (pr.get(cp.EVIDENCE) or {}).get('files'):
+            raise CivicError('Đã nộp bài quiz / minh chứng — không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
         part.status, part.cancelled_at = P.CANCELLED, timezone.now()
         part.save(update_fields=['status', 'cancelled_at', 'updated_at'])
+    return part
+
+
+# ── Cách ghi nhận hoàn thành: SV làm quiz, nộp minh chứng (luật ở civic_completion.py) ──────────
+
+EVIDENCE_DIR = 'civic'
+MAX_PDF_BYTES = 10 * 1024 * 1024
+OPEN_STATUSES = (P.REGISTERED, P.COMPLETED, P.FAILED)     # còn được làm quiz / nộp minh chứng
+
+
+def _window_state(cfg, now=None):
+    opens, closes = parse_datetime((cfg or {}).get('opens_at') or ''), parse_datetime((cfg or {}).get('closes_at') or '')
+    if not opens or not closes:
+        return 'unset'
+    now = now or timezone.now()
+    if now < opens:
+        return 'upcoming'
+    return 'closed' if now >= closes else 'open'
+
+
+def completion_view(session, part, now=None):
+    """Phần "Hoàn thành đợt" cho trang chi tiết: các cách đã chọn + tiến độ của chính SV."""
+    config = session.completion or {}
+    methods = cp.methods_of(config)
+    progress = (part.progress if part else None) or {}
+    out = {'methods': methods, 'items': []}
+    for m in methods:
+        state = cp.method_state(config, progress, m)
+        item = {'method': m, 'label': cp.METHOD_LABELS[m], 'state': state, 'state_label': cp.STATE_LABELS[m][state]}
+        if m == cp.QUIZ:
+            quiz = config.get(cp.QUIZ) or {}
+            res = cp.quiz_result(quiz, progress.get(cp.QUIZ))
+            item.update(window=_window_state(quiz, now), opens_at=quiz.get('opens_at'), closes_at=quiz.get('closes_at'),
+                        questions=len(quiz.get('questions') or []), max_score=cp.fmt(quiz.get('max_score')),
+                        pass_score=cp.fmt(quiz.get('pass_score')),
+                        score=cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '')
+        elif m == cp.EVIDENCE:
+            ev = config.get(cp.EVIDENCE) or {}
+            ep = progress.get(cp.EVIDENCE) or {}
+            item.update(window=_window_state(ev, now), opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
+                        instructions=ev.get('instructions', ''), accept=ev.get('accept', 'any'),
+                        accept_label=cp.ACCEPT_LABELS.get(ev.get('accept', 'any'), ''), max_files=ev.get('max_files', 1),
+                        files=[{'name': f.get('name'), 'size': f.get('size')} for f in ep.get('files') or []],
+                        note=ep.get('note', '') if ep.get('state') == cp.REJECTED else '')
+        out['items'].append(item)
+    return out
+
+
+def _apply(part, config):
+    new = cp.next_status(part.status, config, part.progress)
+    if new:
+        part.status = new
+        part.marked_at = timezone.now() if new in (P.COMPLETED, P.ABSENT, P.FAILED) else None
+
+
+def _locked_part(session, student):
+    part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
+    if part is None or part.status not in OPEN_STATUSES:
+        raise CivicError('Sinh viên chưa đăng ký đợt này (hoặc đã hủy / vắng).', code='closed')
+    return part
+
+
+def quiz_for(student, session, part, now=None):
+    """Đề bài cho SV (không có đáp án) + bài đã nộp nếu có."""
+    config = session.completion or {}
+    if cp.QUIZ not in cp.methods_of(config):
+        raise CivicError('Đợt không có bài quiz.', code='closed')
+    quiz = config.get(cp.QUIZ) or {}
+    qp = ((part.progress if part else None) or {}).get(cp.QUIZ) or {}
+    res = cp.quiz_result(quiz, qp)
+    return {
+        'title': session.title, 'window': _window_state(quiz, now), 'opens_at': quiz.get('opens_at'),
+        'closes_at': quiz.get('closes_at'), 'max_score': cp.fmt(quiz.get('max_score')),
+        'pass_score': cp.fmt(quiz.get('pass_score')), 'questions': [{**q, 'points': cp.fmt(q['points'])}
+                                                                     for q in cp.public_questions(quiz)],
+        'registered': bool(part and part.status in OPEN_STATUSES),
+        'submitted_at': qp.get('submitted_at'), 'answers': qp.get('answers') or {},
+        'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
+        'score': cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '',
+    }
+
+
+def submit_quiz(student, session, answers, now=None):
+    """Nộp bài một lần. Câu chọn đáp án chấm ngay; còn tự luận thì chờ người chấm."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        session = S.objects.select_for_update().get(pk=session.pk)
+        config = session.completion or {}
+        quiz = config.get(cp.QUIZ) or {}
+        if cp.QUIZ not in cp.methods_of(config):
+            raise CivicError('Đợt không có bài quiz.', code='closed')
+        if _window_state(quiz, now) != 'open':
+            raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
+        part = _locked_part(session, student)
+        progress = dict(part.progress or {})
+        if (progress.get(cp.QUIZ) or {}).get('submitted_at'):
+            raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
+        clean = cp.clean_answers(quiz, answers)
+        progress[cp.QUIZ] = {'answers': clean, 'submitted_at': now.isoformat(), 'scores': cp.auto_scores(quiz, clean)}
+        part.progress = progress
+        _apply(part, config)
+        part.save(update_fields=['status', 'progress', 'marked_at', 'updated_at'])
+    return part
+
+
+def _check_file(accept, upload):
+    """→ (bytes, ext, mime). Kiểm nội dung thật, không tin đuôi file."""
+    head = upload.read(5)
+    upload.seek(0)
+    if head == b'%PDF-':
+        if accept == 'image':
+            raise CivicError('Chỉ nhận ảnh.')
+        data = upload.read(MAX_PDF_BYTES + 1)
+        if len(data) > MAX_PDF_BYTES:
+            raise CivicError('File PDF tối đa 10 MB.')
+        return data, 'pdf', 'application/pdf'
+    if accept == 'pdf':
+        raise CivicError('Chỉ nhận file PDF.')
+    try:
+        data, ext, mime, _ = inspect_upload(upload)
+    except WorkflowError as exc:
+        raise CivicError(str(exc))
+    return data, ext, mime
+
+
+def upload_evidence(student, session, uploads, now=None):
+    """Nộp (thay) minh chứng — trong thời gian nộp, chưa được duyệt. File cũ bị thay vẫn để trên đĩa."""
+    now = now or timezone.now()
+    written = []
+    try:
+        with transaction.atomic():
+            session = S.objects.select_for_update().get(pk=session.pk)
+            config = session.completion or {}
+            ev = config.get(cp.EVIDENCE) or {}
+            if cp.EVIDENCE not in cp.methods_of(config):
+                raise CivicError('Đợt không yêu cầu minh chứng.', code='closed')
+            if _window_state(ev, now) != 'open':
+                raise CivicError('Không trong thời gian nộp minh chứng.', code='closed')
+            part = _locked_part(session, student)
+            progress = dict(part.progress or {})
+            ep = progress.get(cp.EVIDENCE) or {}
+            if ep.get('state') == cp.APPROVED:
+                raise CivicError('Minh chứng đã được duyệt, không nộp lại.', code='closed')
+            if not uploads:
+                raise CivicError('Chọn file minh chứng.')
+            if len(uploads) > ev.get('max_files', 1):
+                raise CivicError(f'Tối đa {ev.get("max_files", 1)} file.')
+            files = []
+            for up in uploads:
+                try:
+                    blob, ext, mime = _check_file(ev.get('accept', 'any'), up)
+                except CivicError as exc:
+                    raise CivicError(f'{up.name}: {exc}')
+                key = f'{EVIDENCE_DIR}/{session.pk}/{student.pk}/{uuid4().hex}.{ext}'
+                target = Path(settings.MEDIA_ROOT).resolve() / key
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open('xb') as stream:
+                    written.append(target)
+                    stream.write(blob)
+                name = Path((up.name or '').replace('\\', '/')).name[:200] or f'minh-chung.{ext}'
+                files.append({'key': key, 'name': name, 'size': len(blob), 'mime': mime})
+            history = list(ep.get('history') or [])
+            if ep.get('files'):
+                history.append({k: ep.get(k) for k in ('files', 'submitted_at', 'state', 'note')})
+            progress[cp.EVIDENCE] = {'files': files, 'submitted_at': now.isoformat(), 'state': cp.PENDING,
+                                     'history': history[-10:]}
+            part.progress = progress
+            _apply(part, config)
+            part.save(update_fields=['status', 'progress', 'marked_at', 'updated_at'])
+    except Exception:
+        for t in written:
+            try:
+                t.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
     return part
 
 

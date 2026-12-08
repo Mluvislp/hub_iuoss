@@ -21,6 +21,7 @@ class CivicSession(models.Model):
     location = models.CharField(max_length=255, null=True, blank=True)
     held_on = models.DateField(null=True, blank=True)
     slots = models.JSONField(null=True, blank=True)
+    completion = models.JSONField(null=True, blank=True)
     audience_mode = models.CharField(max_length=8, null=True, blank=True)
     audience_filter = models.JSONField(null=True, blank=True)
     registration_opens_at = models.DateTimeField(null=True, blank=True)
@@ -50,10 +51,11 @@ class CivicSessionStudent(models.Model):
 
 
 class CivicParticipant(models.Model):
-    REGISTERED, CANCELLED, COMPLETED, ABSENT = 'registered', 'cancelled', 'completed', 'absent'
+    REGISTERED, CANCELLED, COMPLETED, ABSENT, FAILED = 'registered', 'cancelled', 'completed', 'absent', 'failed'
     # Cùng nhãn Dashboard (civic/models.py).
-    STATUS_LABELS = {REGISTERED: 'Đã đăng ký', CANCELLED: 'Đã hủy', COMPLETED: 'Hoàn thành', ABSENT: 'Vắng'}
-    ACTIVE = (REGISTERED, COMPLETED, ABSENT)
+    STATUS_LABELS = {REGISTERED: 'Đã đăng ký', CANCELLED: 'Đã hủy', COMPLETED: 'Hoàn thành', ABSENT: 'Vắng',
+                     FAILED: 'Không đạt'}
+    ACTIVE = (REGISTERED, COMPLETED, ABSENT, FAILED)
 
     id = models.BigAutoField(primary_key=True)
     session = models.ForeignKey(CivicSession, on_delete=models.DO_NOTHING, related_name='participants')
@@ -63,6 +65,7 @@ class CivicParticipant(models.Model):
     status = models.CharField(max_length=10, default=REGISTERED)
     source = models.CharField(max_length=8, default='hub')
     note = models.CharField(max_length=500, null=True, blank=True)
+    progress = models.JSONField(null=True, blank=True)
     registered_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     marked_by_id = models.IntegerField(null=True, blank=True)

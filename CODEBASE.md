@@ -33,7 +33,7 @@ trước giấy tờ (`core/document_preview.py` → Dashboard `/documents/inter
 | Hỏi đáp | `tickets.py` · `ticket_models.py` · `richtext.py` ⇄ · `templates/emails/ticket_staff.html` |
 | Link rút gọn `/<slug>` | `short_link_models.py` (chỉ đọc + tăng lượt) · API `short-links/<slug>/` · `frontend/app/[slug]` |
 | Sự kiện cộng tác viên | `volunteer_events.py` · `volunteer_models.py` · `volunteer_form.py` ⇄ · `api/volunteer_views.py` |
-| Sinh hoạt công dân | `civic.py` · `civic_models.py` · `civic_rules.py` ⇄ · `api/civic_views.py` |
+| Sinh hoạt công dân | `civic.py` · `civic_models.py` · `civic_rules.py` ⇄ · `civic_completion.py` ⇄ · `api/civic_views.py` |
 | Kho ảnh SV | `student_images.py` · `student_image_models.py` — luồng mới lấy/lưu ảnh ở đây |
 | `students/` | `models.py` (read-only) · `timeline.py` ⇄ (3 luật tính mốc) |
 
@@ -64,7 +64,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `requests` · `/new` · `/[id]` · `/{other,deferment,thuong-binh,bank-loan,english,conduct-score}` | yêu cầu giấy tờ (`FEATURE_DOCUMENT_REQUESTS`) |
 | `nap-giay-to` · `/new` · `/[id]` | nạp giấy tờ trực tiếp (`FEATURE_DIRECT_SUBMISSIONS`) |
 | `su-kien` · `/[id]` | sự kiện cộng tác viên — xem, đăng ký, sửa, hủy (`FEATURE_VOLUNTEER_EVENTS`) |
-| `sinh-hoat-cong-dan` · `/[id]` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy đợt (`FEATURE_CIVIC_ACTIVITIES`) |
+| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm quiz, nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
 
 ## Tra tài liệu
 

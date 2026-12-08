@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from core import civic_completion as cp
 from core import civic_rules as rules
 from core.api.authentication import StudentPrincipal
 from core.civic_models import CivicParticipant as P
@@ -18,12 +19,17 @@ from core.civic_models import CivicSessionStudent as Aud
 from students.models import DegreeLevel, Department, Student, StudentStatus
 
 DASH_RULES = Path(__file__).resolve().parents[3] / 'dashboard_iuoss' / 'civic' / 'rules.py'
+DASH_COMPLETION = DASH_RULES.parent / 'completion.py'
 
 
 class TwinFileTests(TestCase):
     @skipUnless(DASH_RULES.exists(), 'cần repo dashboard_iuoss cạnh hub_iuoss')
     def test_rules_identical_to_dashboard(self):
         self.assertEqual(DASH_RULES.read_text(encoding='utf-8'), Path(rules.__file__).read_text(encoding='utf-8'))
+
+    @skipUnless(DASH_COMPLETION.exists(), 'cần repo dashboard_iuoss cạnh hub_iuoss')
+    def test_completion_identical_to_dashboard(self):
+        self.assertEqual(DASH_COMPLETION.read_text(encoding='utf-8'), Path(cp.__file__).read_text(encoding='utf-8'))
 
 
 @override_settings(FEATURE_CIVIC_ACTIVITIES=True)
@@ -115,3 +121,56 @@ class CivicHubTests(TestCase):
         with override_settings(FEATURE_CIVIC_ACTIVITIES=False):
             self.assertEqual(self.client.get('/api/civic/').status_code, 404)
         self.assertTrue(self.client.get('/api/features/').data['civic_activities'])
+
+
+QUIZ = cp.clean_quiz({'max_score': 10, 'pass_score': 6, 'questions': [
+    {'type': 'single', 'title': 'A?', 'points': 6, 'options': [{'label': 'Đúng', 'correct': True}, {'label': 'Sai'}]},
+    {'type': 'text', 'title': 'Viết cảm nghĩ', 'points': 4}]})
+
+
+@override_settings(FEATURE_CIVIC_ACTIVITIES=True)
+class CivicCompletionHubTests(CivicHubTests):
+    def setUp(self):
+        super().setUp()
+        from tempfile import TemporaryDirectory
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        o = override_settings(MEDIA_ROOT=self.tmp.name)
+        o.enable()
+        self.addCleanup(o.disable)
+        now = timezone.now()
+        win = {'opens_at': (now - timedelta(hours=1)).isoformat(), 'closes_at': (now + timedelta(days=1)).isoformat()}
+        self.session.completion = {'methods': ['quiz', 'evidence'], 'quiz': {**QUIZ, **win},
+                                   'evidence': {'instructions': 'Ảnh giấy', 'accept': 'any', 'max_files': 1, **win}}
+        self.session.save()
+        self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
+
+    def test_quiz_flow(self):
+        d = self.client.get(self.url('quiz/')).data
+        self.assertNotIn('correct', d['questions'][0])
+        q1, q2 = (q['id'] for q in d['questions'])
+        right = d['questions'][0]['options'][0]['id']
+        r = self.client.post(self.url('quiz/'), {'answers': {q1: right, q2: 'Hay'}}, format='json')
+        self.assertEqual((r.status_code, r.data['state']), (200, 'grading'))
+        self.assertEqual(self.client.post(self.url('quiz/'), {'answers': {}}, format='json').status_code, 409)
+        self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)    # đã nộp ⇒ không hủy
+        detail = self.client.get(self.url()).data['completion']
+        self.assertEqual([i['state'] for i in detail['items']], ['grading', 'todo'])
+
+    def test_evidence_upload_and_completion(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        pdf = SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')
+        r = self.client.post(self.url('evidence/'), {'files': [pdf]}, format='multipart')
+        self.assertEqual(r.status_code, 200, r.data)
+        item = next(i for i in r.data['completion']['items'] if i['method'] == 'evidence')
+        self.assertEqual((item['state'], item['files'][0]['name']), ('pending', 'giay.pdf'))
+        bad = SimpleUploadedFile('x.txt', b'hello', content_type='text/plain')
+        self.assertEqual(self.client.post(self.url('evidence/'), {'files': [bad]}, format='multipart').status_code, 400)
+        # Staff duyệt minh chứng + chấm quiz đạt ⇒ Hoàn thành (luật chung)
+        part = P.objects.get(session=self.session, student=self.iu)
+        quiz = self.session.completion['quiz']
+        q1, q2 = (q['id'] for q in quiz['questions'])
+        part.progress = {**part.progress, 'evidence': {**part.progress['evidence'], 'state': 'approved'},
+                         'quiz': {'answers': {q1: quiz['questions'][0]['correct'][0]}, 'submitted_at': 't',
+                                  'scores': {q1: 6, q2: 0}}}
+        self.assertEqual(cp.next_status(part.status, self.session.completion, part.progress), 'completed')
