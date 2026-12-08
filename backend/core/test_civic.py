@@ -161,9 +161,10 @@ class CivicCompletionHubTests(CivicHubBase):
         now = timezone.now()
         win = {'opens_at': (now - timedelta(hours=1)).isoformat(), 'closes_at': (now + timedelta(days=1)).isoformat()}
         self.session.completion = {'methods': ['quiz', 'evidence'],
-                                   'quizzes': [{**QUIZ, 'id': 'z_00000001', **win},
-                                               {**QUIZ, 'id': 'z_00000002', 'title': 'Bài 2', **win}],
-                                   'evidence': {'instructions': 'Ảnh giấy', 'accept': 'any', 'max_files': 1, **win}}
+                                   'quizzes': [{**QUIZ, 'id': 'z_00000001', 'published': True, **win},
+                                               {**QUIZ, 'id': 'z_00000002', 'title': 'Bài 2', 'published': True, **win}],
+                                   'evidence': {'instructions': 'Ảnh giấy', 'accept': 'any', 'max_files': 1,
+                                                'published': True, **win}}
         self.session.save()
         self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
 
@@ -193,6 +194,22 @@ class CivicCompletionHubTests(CivicHubBase):
         summary = P.objects.get(pk=sub.participant_id).progress['quizzes']['z_00000001']
         self.assertEqual((summary['state'], 'answers' in summary), ('grading', False))
         self.assertEqual(self.client.get(self.quiz_url()).data['answers'][q2], 'Hay')
+
+    def test_unpublished_hidden_and_quiz_needs_registration(self):
+        cfg = self.session.completion
+        cfg['quizzes'][1]['published'] = False
+        cfg['evidence']['published'] = False
+        self.session.save()
+        items = {i['method']: i for i in self.client.get(self.url()).data['completion']['items']}
+        self.assertEqual(([z['id'] for z in items['quiz']['quizzes']], items['quiz']['hidden']), (['z_00000001'], 1))
+        self.assertEqual((items['evidence']['published'], 'instructions' in items['evidence']), (False, False))
+        self.assertEqual(self.client.get(self.quiz_url('z_00000002')).status_code, 409)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        pdf = SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')
+        self.assertEqual(self.client.post(self.url('evidence/'), {'files': [pdf]}, format='multipart').status_code, 409)
+        self.client.post(self.url('cancel/'))                                       # hủy ⇒ không xem đề nữa
+        r = self.client.get(self.quiz_url())
+        self.assertEqual((r.status_code, 'Đăng ký' in r.data['detail']), (409, True))
 
     def test_finalized_session_blocks_student_actions(self):
         self.session.completion = {**self.session.completion, 'finalized': {'at': timezone.now().isoformat(), 'by': 1}}

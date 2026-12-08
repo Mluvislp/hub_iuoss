@@ -101,7 +101,8 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
             {it.method === 'quiz' && (
               <div className="space-y-2">
                 {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Phải đạt cả {it.total} bài · đã đạt {it.passed}/{it.total}.</p>}
-                {!it.quizzes?.length && <p className="text-[0.82rem] text-muted">Phòng CTSV đang soạn bài quiz.</p>}
+                {!it.quizzes?.length && <p className="text-[0.82rem] text-muted">Phòng CTSV chưa công khai bài quiz.</p>}
+                {!!it.quizzes?.length && !!it.hidden && <p className="text-[0.82rem] text-muted">Còn {it.hidden} bài Phòng CTSV chưa công khai.</p>}
                 {it.quizzes?.map((z) => (
                   <div key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line2 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
@@ -122,7 +123,9 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
                 ))}
               </div>
             )}
-            {it.method === 'evidence' && <Evidence sessionId={data.id} it={it} canAct={canAct} onDone={onChange} />}
+            {it.method === 'evidence' && (it.published === false
+              ? <p className="text-[0.82rem] text-muted">Phòng CTSV chưa công khai cách nộp minh chứng.</p>
+              : <Evidence sessionId={data.id} it={it} canAct={canAct} onDone={onChange} />)}
           </div>
         ))}
       </div>

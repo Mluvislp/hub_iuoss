@@ -6,8 +6,12 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 Cấu hình đợt (`civic_sessions.completion`):
     {"methods": ["attendance", "quiz", "evidence"],              # chọn 0–3; trống = staff tự đánh dấu
      "quizzes": [{"id": "z_…", "title": "Bài 1", "max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso,
-                  "questions": [câu…]}, …],                     # 1 hoặc nhiều bài — phải ĐẠT TẤT CẢ
-     "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso}}
+                  "published": true, "questions": [câu…]}, …],  # 1 hoặc nhiều bài — phải ĐẠT TẤT CẢ
+     "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso,
+                  "published": true}}
+
+`published`: staff bấm công khai ⇒ Hub mới hiện bài quiz / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
+cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub.
 
 Câu hỏi quiz — 6 loại của form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
 "Danh sách thả xuống":
@@ -131,6 +135,10 @@ def quiz_ready(quiz):
 
 def quizzes_of(config):
     return [z for z in (config or {}).get("quizzes") or [] if isinstance(z, dict) and z.get("id")]
+
+
+def is_published(item):
+    return bool((item or {}).get("published"))
 
 
 def quiz_of(config, zid):
