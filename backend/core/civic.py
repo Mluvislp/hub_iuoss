@@ -306,8 +306,7 @@ def cancel(student, session, now=None):
         if part is None or part.status != P.REGISTERED:
             raise CivicError('Không có đăng ký để hủy.', code='closed')
         pr = part.progress or {}
-        if any((qp or {}).get('submitted_at') for qp in (pr.get('quizzes') or {}).values()) \
-                or (pr.get(cp.EVIDENCE) or {}).get('files'):
+        if Sub.objects.filter(participant_id=part.pk).exists() or (pr.get(cp.EVIDENCE) or {}).get('files'):
             raise CivicError('Đã nộp bài quiz / minh chứng — không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
         part.status, part.cancelled_at = P.CANCELLED, timezone.now()
         part.save(update_fields=['status', 'cancelled_at', 'updated_at'])
