@@ -612,11 +612,11 @@ export const api = {
     cancel(id: number): Promise<import('./types').CivicSessionDetail> {
       return request(`/civic/sessions/${id}/cancel/`, { method: 'POST' });
     },
-    quiz(id: number): Promise<import('./types').CivicQuiz> {
-      return request(`/civic/sessions/${id}/quiz/`);
+    quiz(id: number, zid: string): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`);
     },
-    submitQuiz(id: number, answers: Record<string, string | string[]>): Promise<import('./types').CivicQuiz> {
-      return request(`/civic/sessions/${id}/quiz/`, { method: 'POST', body: JSON.stringify({ answers }) });
+    submitQuiz(id: number, zid: string, answers: Record<string, string | string[]>): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`, { method: 'POST', body: JSON.stringify({ answers }) });
     },
     evidence(id: number, body: FormData): Promise<import('./types').CivicSessionDetail> {
       return requestMultipart(`/civic/sessions/${id}/evidence/`, body);
