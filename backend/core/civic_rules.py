@@ -1,0 +1,147 @@
+"""Luật Sinh hoạt công dân (SHCD): hệ của SV, các đợt bắt buộc, đối tượng theo bộ lọc.
+
+BẢN SONG SINH — giống hệt `hub_iuoss/backend/core/civic_rules.py` (Hub có test so nội dung).
+Không import Django: chỉ nhận giá trị thuần, hai app tự đọc hồ sơ rồi gọi vào đây.
+Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
+
+Luật lấy từ công thức file "Tình trạng SHCD toàn trường" (21/10/2026) của Phòng CTSV:
+- Hệ suy từ mã ngành chi tiết (`students.detailed_major_code`): IU… → IU; AD… → LK-4; WE… có số n ở cuối →
+  LK-n; còn lại → LK-2. Mã không theo luật tiền tố khai ở TRACK_OVERRIDES.
+- Đợt bắt buộc theo hệ × khóa (năm vào học). Một nhóm nhiều loại = chỉ cần MỘT loại trong nhóm
+  (vd LK-2 khóa 2025: Đầu khóa + Giữa khóa 1 hoặc 2). Quy chế đổi ⇒ THÊM mốc khóa, không sửa mốc cũ.
+- Không bắt buộc thứ tự: chưa có Đầu khóa vẫn được học Giữa / Cuối khóa nếu đang thiếu.
+"""
+
+DK, GK1, GK2, CK = "DK", "GK1", "GK2", "CK"
+COMPONENTS = (DK, GK1, GK2, CK)
+COMPONENT_LABELS = {DK: "Đầu khóa", GK1: "Giữa khóa 1", GK2: "Giữa khóa 2", CK: "Cuối khóa"}
+
+IU, LK2, LK3, LK4 = "IU", "LK-2", "LK-3", "LK-4"
+TRACKS = (IU, LK2, LK3, LK4)
+TRACK_LABELS = {IU: "IU", LK2: "Liên kết 2+2", LK3: "Liên kết 3+1", LK4: "Liên kết 4+0"}
+UNKNOWN_TRACK = "UNKNOWN"
+
+# Mã ngành chi tiết không theo luật tiền tố → hệ. Chờ Phòng CTSV xác nhận (UHBA, SYBA, NSBA, WEBA…).
+TRACK_OVERRIDES = {}
+
+_ALL4 = ((DK,), (GK1,), (GK2,), (CK,))
+# hệ → [(từ khóa, nhóm bắt buộc)], mốc tăng dần; khóa SV dùng mốc lớn nhất ≤ khóa.
+REQUIREMENTS = {
+    IU: ((0, _ALL4),),
+    LK2: ((0, ((DK,),)),
+          (2025, ((DK,), (GK1, GK2)))),
+    LK3: ((0, ((DK,),)),
+          (2024, ((DK,), (GK1, GK2))),
+          (2025, ((DK,), (GK1, GK2), (CK,)))),
+    LK4: ((0, ((DK,),)),
+          (2023, ((DK,), (CK,))),
+          (2024, ((DK,), (GK1, GK2), (CK,))),
+          (2025, _ALL4)),
+}
+
+RESULT_DONE, RESULT_MISSING = "done", "missing"
+RESULT_UNKNOWN, RESULT_NA = "unknown", "not_applicable"
+RESULT_LABELS = {
+    RESULT_DONE: "Hoàn thành chương trình", RESULT_MISSING: "Chưa hoàn thành",
+    RESULT_UNKNOWN: "Chưa xác định hệ", RESULT_NA: "Không áp dụng",
+}
+
+BACHELOR = "BACHELOR"
+
+
+def track_for(detailed_major_code):
+    """Hệ SHCD từ mã ngành chi tiết; None nếu chưa có mã."""
+    code = (detailed_major_code or "").strip().upper()
+    if not code:
+        return None
+    if code in TRACK_OVERRIDES:
+        return TRACK_OVERRIDES[code]
+    prefix = code[:2]
+    if prefix == "IU":
+        return IU
+    if prefix == "AD":
+        return LK4
+    if prefix == "WE" and code[-1] in "234":
+        return "LK-" + code[-1]
+    return LK2
+
+
+def required_groups(track, entry_year):
+    """Các nhóm bắt buộc (tuple các tuple loại); None nếu không xác định được."""
+    steps = REQUIREMENTS.get(track)
+    if not steps or not entry_year:
+        return None
+    groups = None
+    for since, g in steps:
+        if entry_year >= since:
+            groups = g
+    return groups
+
+
+def group_label(group):
+    if group == (GK1, GK2):
+        return "Giữa khóa 1 hoặc 2"
+    return " hoặc ".join(COMPONENT_LABELS[c] for c in group)
+
+
+def requirement_text(groups):
+    """'04 đợt: Đầu khóa · Giữa khóa 1 · Giữa khóa 2 · Cuối khóa'."""
+    if not groups:
+        return ""
+    return f"{len(groups):02d} đợt: " + " · ".join(group_label(g) for g in groups)
+
+
+def evaluate(degree_code, detailed_major_code, entry_year, done):
+    """Tình trạng SHCD của một SV.
+
+    `done`: tập loại đã hoàn thành. Trả dict: track, groups, requirement, met (từng nhóm đã đạt chưa),
+    missing (loại còn được học — mọi loại thuộc nhóm chưa đạt), missing_count (số nhóm chưa đạt), result.
+    """
+    done = set(done or ())
+    out = {"track": None, "groups": (), "requirement": "", "met": (), "missing": (), "missing_count": 0}
+    if degree_code != BACHELOR:
+        out["result"] = RESULT_NA
+        return out
+    track = track_for(detailed_major_code)
+    groups = required_groups(track, entry_year) if track else None
+    out["track"] = track
+    if not groups:
+        out["result"] = RESULT_UNKNOWN
+        return out
+    met = tuple(any(c in done for c in g) for g in groups)
+    missing = tuple(c for g, ok in zip(groups, met) if not ok for c in g)
+    out.update(groups=groups, requirement=requirement_text(groups), met=met, missing=missing,
+               missing_count=sum(1 for ok in met if not ok),
+               result=RESULT_DONE if all(met) else RESULT_MISSING)
+    return out
+
+
+# ── Đối tượng theo bộ lọc ───────────────────────────────────────────────────
+# filter = {"status_groups": [...], "years": [...], "department_ids": [...], "tracks": [...]}; khóa trống = mọi giá trị.
+# Luôn chỉ SV bậc đại học.
+
+FILTER_KEYS = ("status_groups", "years", "department_ids", "tracks")
+
+
+def clean_filter(raw):
+    raw = raw or {}
+    out = {}
+    for key in FILTER_KEYS:
+        values = raw.get(key) or []
+        if key in ("years", "department_ids"):
+            values = sorted({int(v) for v in values if str(v).strip().lstrip("-").isdigit()})
+        else:
+            values = sorted({str(v).strip() for v in values if str(v).strip()})
+        out[key] = values
+    return out
+
+
+def matches_filter(flt, degree_code, status_group, entry_year, department_id, track):
+    if degree_code != BACHELOR:
+        return False
+    flt = flt or {}
+    checks = (
+        ("status_groups", status_group), ("years", entry_year),
+        ("department_ids", department_id), ("tracks", track or UNKNOWN_TRACK),
+    )
+    return all(not flt.get(key) or value in flt[key] for key, value in checks)

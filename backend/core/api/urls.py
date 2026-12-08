@@ -1,5 +1,5 @@
 from django.urls import path
-from . import volunteer_views
+from . import civic_views, volunteer_views
 from . import graduation_views as gv
 from . import diploma_views, health_check_views, submission_views, ticket_views, tuition_exemption_views, views
 from .student_image_views import StudentImageFileView, StudentImagesView
@@ -96,6 +96,11 @@ urlpatterns = [
     path("health-check/cancel/", health_check_views.HealthCheckCancelView.as_view(),
          name="api_health_check_cancel"),
 
+    # Sinh hoạt công dân — core/civic.py
+    path("civic/", civic_views.CivicOverviewView.as_view(), name="api_civic"),
+    path("civic/sessions/<int:pk>/", civic_views.CivicSessionDetailView.as_view(), name="api_civic_session"),
+    path("civic/sessions/<int:pk>/register/", civic_views.CivicRegisterView.as_view(), name="api_civic_register"),
+    path("civic/sessions/<int:pk>/cancel/", civic_views.CivicCancelView.as_view(), name="api_civic_cancel"),
     # Sự kiện cộng tác viên — core/volunteer_events.py
     path("volunteer-events/", volunteer_views.VolunteerEventListView.as_view(), name="api_volunteer_events"),
     path("volunteer-events/<int:pk>/", volunteer_views.VolunteerEventDetailView.as_view(), name="api_volunteer_event"),

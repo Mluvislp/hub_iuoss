@@ -1,0 +1,297 @@
+"""Sinh hoạt công dân phía Hub: tiến độ SHCD của SV, đợt SV được đăng ký, đăng ký / hủy.
+
+Dashboard tạo đợt + buổi / ca + đối tượng + ghi nhận hoàn thành (`dashboard_iuoss/civic/`). Hub chỉ ghi
+`civic_participants`. Luật hệ × khóa ở `civic_rules.py` (song sinh Dashboard `civic/rules.py`).
+Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
+
+- SV thấy đợt khi: đã công bố VÀ ((thuộc đối tượng chung VÀ đang thiếu đúng loại SHCD của đợt) HOẶC có trong danh sách
+  chỉ định / bổ sung VÀ chưa hoàn thành loại đó), hoặc SV đã có dòng tham gia ở đợt (để theo dõi kết quả).
+- Đăng ký / hủy chỉ trong thời gian đăng ký. Tự nhận theo sức chứa từng buổi / ca (không cần duyệt).
+- Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
+"""
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from students.models import Student
+
+from . import civic_rules as rules
+from .civic_models import CivicParticipant as P
+from .civic_models import CivicSession as S
+from .civic_models import CivicSessionStudent as Aud
+
+PAST_DAYS = 120          # đợt đã qua vẫn hiện với SV đã tham gia
+
+
+class CivicError(ValueError):
+    def __init__(self, message, *, code=''):
+        self.code = code
+        super().__init__(message)
+
+
+# ── Hồ sơ + tiến độ ──────────────────────────────────────────────────────────
+
+def all_students_q(prefix=''):
+    """SV bậc đại học có trạng thái Đang học. Bản đối ứng: dashboard civic/services.py::all_students_q."""
+    return Q(**{f'{prefix}current_degree_level__code': rules.BACHELOR,
+                f'{prefix}current_status__status_group': 'ACTIVE'})
+
+
+def _facts(student):
+    lvl, st = student.current_degree_level, student.current_status
+    return {'degree': lvl.code if lvl else None, 'status_group': st.status_group if st else None,
+            'year': student.academic_entry_year, 'department_id': student.current_department_id,
+            'major': student.detailed_major_code}
+
+
+def done_components(student):
+    return set(P.objects.filter(student_id=student.pk, status=P.COMPLETED).order_by()
+               .values_list('session__component', flat=True))
+
+
+def evaluate(student, done=None):
+    f = _facts(student)
+    return rules.evaluate(f['degree'], f['major'], f['year'], done_components(student) if done is None else done)
+
+
+def progress(student):
+    """Tiến độ cho trang SHCD: hệ, đợt bắt buộc, từng loại đã đạt ở đợt nào, còn thiếu gì."""
+    parts = list(P.objects.filter(student_id=student.pk, status=P.COMPLETED).select_related('session')
+                 .order_by('created_at'))
+    done = {p.session.component for p in parts}
+    ev = evaluate(student, done)
+    required = {c for g in ev['groups'] for c in g}
+    items = []
+    for comp in rules.COMPONENTS:
+        hits = [p for p in parts if p.session.component == comp]
+        items.append({
+            'component': comp, 'label': rules.COMPONENT_LABELS[comp], 'required': comp in required,
+            'done': bool(hits), 'missing': comp in ev['missing'],
+            'sessions': [{'title': p.session.title, 'date': _completed_date(p)} for p in hits],
+        })
+    return {
+        'track': ev['track'], 'track_label': rules.TRACK_LABELS.get(ev['track'], '') if ev['track'] else '',
+        'requirement': ev['requirement'], 'result': ev['result'], 'result_label': rules.RESULT_LABELS[ev['result']],
+        'missing_groups': [rules.group_label(g) for g, ok in zip(ev['groups'], ev['met']) if not ok],
+        'items': items,
+    }
+
+
+def _completed_date(p):
+    """Ngày tham gia: đợt chỉ ghi nhận ⇒ ngày ghi nhận; đợt đăng ký ⇒ ngày của buổi đã học."""
+    s = p.session
+    if s.kind == S.KIND_RECORD:
+        return s.held_on.isoformat() if s.held_on else None
+    slot = _slot(s, p.slot_id) or (_slots(s)[0] if _slots(s) else None)
+    return timezone.localtime(parse_datetime(slot['starts_at'])).date().isoformat() if slot else None
+
+
+# ── Đợt SV được thấy / đăng ký ───────────────────────────────────────────────
+
+def _slots(session):
+    return list(session.slots or [])
+
+
+def _slot(session, slot_id):
+    return next((s for s in _slots(session) if s.get('id') == slot_id), None) if slot_id else None
+
+
+def _range(session):
+    starts = [parse_datetime(s['starts_at']) for s in _slots(session) if s.get('starts_at')]
+    ends = [parse_datetime(s['ends_at']) for s in _slots(session) if s.get('ends_at')]
+    return (min(starts) if starts else None), (max(ends) if ends else None)
+
+
+# Bản đối ứng: dashboard civic/models.py::CivicSession.registration_state — sửa luật phải sửa cả hai.
+def registration_state(session, now=None):
+    """unset | upcoming | open | closed."""
+    if not session.registration_opens_at or not session.registration_closes_at:
+        return 'unset'
+    now = now or timezone.now()
+    if now < session.registration_opens_at:
+        return 'upcoming'
+    if now >= session.registration_closes_at:
+        return 'closed'
+    return 'open'
+
+
+def in_audience(student, session, listed=None):
+    """(thuộc đối tượng chung, có trong danh sách chỉ định / bổ sung)."""
+    if listed is None:
+        listed = Aud.objects.filter(session_id=session.pk, student_id=student.pk).exists()
+    f = _facts(student)
+    if session.audience_mode == S.MODE_ALL:
+        general = f['degree'] == rules.BACHELOR and f['status_group'] == 'ACTIVE'
+    elif session.audience_mode == S.MODE_FILTER:
+        general = rules.matches_filter(session.audience_filter, f['degree'], f['status_group'], f['year'],
+                                       f['department_id'], rules.track_for(f['major']))
+    else:
+        general = False
+    return general, listed
+
+
+def eligibility(student, session, done=None, listed=None):
+    """'' nếu được đăng ký đợt này (bỏ qua thời gian / sức chứa), ngược lại câu lý do."""
+    done = done_components(student) if done is None else done
+    general, listed = in_audience(student, session, listed)
+    label = rules.COMPONENT_LABELS.get(session.component, session.component)
+    if session.component in done:
+        return f'Sinh viên đã hoàn thành SHCD {label}.'
+    if listed:
+        return ''
+    if not general:
+        return 'Sinh viên không thuộc đối tượng của đợt này.'
+    ev = evaluate(student, done)
+    if ev['result'] == rules.RESULT_UNKNOWN:
+        return 'Chưa xác định được hệ đào tạo của sinh viên — liên hệ Phòng CTSV.'
+    if session.component not in ev['missing']:
+        return f'Sinh viên không cần học SHCD {label}.'
+    return ''
+
+
+def visible_sessions(student, now=None):
+    """[(đợt, dòng tham gia | None, lý do không được đăng ký)] — đợt SV được thấy."""
+    now = now or timezone.now()
+    sessions = list(S.objects.filter(kind=S.KIND_REGISTER, published_at__isnull=False).order_by('-created_at'))
+    parts = {p.session_id: p for p in P.objects.filter(student_id=student.pk, session__in=sessions)}
+    listed = set(Aud.objects.filter(student_id=student.pk, session__in=sessions).values_list('session_id', flat=True))
+    done = done_components(student)
+    out = []
+    for s in sessions:
+        part = parts.get(s.pk)
+        _, end = _range(s)
+        if end and now - end > timedelta(days=PAST_DAYS) and not part:
+            continue
+        reason = eligibility(student, s, done, s.pk in listed)
+        if part or not reason:
+            out.append((s, part, reason))
+    return out
+
+
+def get_session(student, pk):
+    for s, part, reason in visible_sessions(student):
+        if s.pk == pk:
+            return s, part, reason
+    return None
+
+
+def slot_taken(session):
+    out = {}
+    for sid in P.objects.filter(session_id=session.pk, status__in=P.ACTIVE).order_by().values_list('slot_id', flat=True):
+        out[sid] = out.get(sid, 0) + 1
+    return out
+
+
+# ── Trình bày ────────────────────────────────────────────────────────────────
+
+def _iso(dt):
+    return timezone.localtime(dt).isoformat() if dt else None
+
+
+def _my(session, part):
+    if not part:
+        return None
+    slot = _slot(session, part.slot_id)
+    return {'status': part.status, 'status_label': P.STATUS_LABELS.get(part.status, part.status),
+            'slot_id': part.slot_id, 'slot_label': (slot or {}).get('label', ''), 'note': part.note or ''}
+
+
+def serialize(session, part, reason, now=None, detail=False):
+    now = now or timezone.now()
+    start, end = _range(session)
+    state = registration_state(session, now)
+    out = {
+        'id': session.pk, 'title': session.title, 'component': session.component,
+        'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
+        'location': session.location or '', 'starts_at': _iso(start), 'ends_at': _iso(end),
+        'ended': bool(end and now >= end), 'registration_state': state,
+        'registration_opens_at': _iso(session.registration_opens_at),
+        'registration_closes_at': _iso(session.registration_closes_at),
+        'slot_count': len(_slots(session)), 'my': _my(session, part),
+        'eligible': not reason, 'reason': reason,
+    }
+    if detail:
+        taken = slot_taken(session)
+        out['description'] = session.description or ''
+        out['slots'] = [{
+            'id': s['id'], 'label': s.get('label') or '', 'starts_at': _iso(parse_datetime(s['starts_at'])),
+            'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or '',
+            'capacity': s.get('capacity'), 'taken': taken.get(s['id'], 0),
+            'full': bool(s.get('capacity')) and taken.get(s['id'], 0) >= s['capacity'],
+        } for s in _slots(session)]
+    return out
+
+
+def overview(student):
+    now = timezone.now()
+    return {'progress': progress(student),
+            'sessions': [serialize(s, p, r, now) for s, p, r in visible_sessions(student, now)]}
+
+
+# ── Đăng ký / hủy ────────────────────────────────────────────────────────────
+
+def register(student, session, slot_id, now=None):
+    """Đăng ký mới / đổi buổi / đăng ký lại sau khi hủy. Lỗi ⇒ CivicError."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        session = S.objects.select_for_update().get(pk=session.pk)     # khoá dòng đợt: đếm chỗ không vượt
+        if registration_state(session, now) != 'open':
+            raise CivicError('Đợt không trong thời gian nhận đăng ký.', code='closed')
+        slots = _slots(session)
+        if not slot_id and len(slots) == 1:
+            slot_id = slots[0]['id']
+        slot = _slot(session, slot_id)
+        if slot is None:
+            raise CivicError('Chọn buổi / ca tham dự.')
+        part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
+        if part and part.status in (P.COMPLETED, P.ABSENT):
+            raise CivicError('Đợt này đã được Phòng CTSV ghi nhận, không đăng ký lại được.', code='closed')
+        reason = eligibility(student, session)
+        if reason and not (part and part.status == P.REGISTERED):
+            raise CivicError(reason, code='closed')
+        other = (P.objects.filter(student_id=student.pk, status=P.REGISTERED, session__component=session.component)
+                 .exclude(session_id=session.pk).select_related('session').first())
+        if other:
+            raise CivicError(f'Sinh viên đang đăng ký đợt "{other.session.title}" cùng loại — hủy đăng ký đó trước.',
+                             code='conflict')
+        cap = slot.get('capacity')
+        if cap:
+            taken = (P.objects.filter(session_id=session.pk, slot_id=slot_id, status__in=P.ACTIVE)
+                     .exclude(student_id=student.pk).count())
+            if taken >= cap:
+                raise CivicError('Buổi / ca này đã đủ chỗ. Chọn buổi khác.', code='full')
+        if part is None:
+            try:
+                with transaction.atomic():
+                    part = P.objects.create(session_id=session.pk, student_id=student.pk,
+                                            student_code=student.current_student_code, slot_id=slot_id,
+                                            status=P.REGISTERED, source='hub', registered_at=now)
+            except IntegrityError:
+                raise CivicError('Đăng ký vừa được gửi ở nơi khác. Hãy tải lại trang.', code='conflict')
+        else:
+            if part.status == P.CANCELLED:
+                part.registered_at, part.cancelled_at = now, None
+            part.status, part.slot_id = P.REGISTERED, slot_id
+            part.student_code = student.current_student_code
+            part.save(update_fields=['status', 'slot_id', 'registered_at', 'cancelled_at', 'student_code', 'updated_at'])
+    return part
+
+
+def cancel(student, session, now=None):
+    if registration_state(session, now) != 'open':
+        raise CivicError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
+    with transaction.atomic():
+        part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
+        if part is None or part.status != P.REGISTERED:
+            raise CivicError('Không có đăng ký để hủy.', code='closed')
+        part.status, part.cancelled_at = P.CANCELLED, timezone.now()
+        part.save(update_fields=['status', 'cancelled_at', 'updated_at'])
+    return part
+
+
+def load_student(student_id):
+    return (Student.objects.select_related('current_degree_level', 'current_status', 'current_department')
+            .filter(pk=student_id).first() if student_id else None)

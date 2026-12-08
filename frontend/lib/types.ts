@@ -145,6 +145,61 @@ export interface InsurancePeriodConfig extends InsurancePeriod {
   bank_account_name: string;
 }
 
+// ── Sinh hoạt công dân (core/civic.py) ──
+export type CivicComponent = 'DK' | 'GK1' | 'GK2' | 'CK';
+export type CivicStatus = 'registered' | 'cancelled' | 'completed' | 'absent';
+
+export interface CivicProgress {
+  track: string | null;
+  track_label: string;
+  requirement: string;
+  result: 'done' | 'missing' | 'unknown' | 'not_applicable';
+  result_label: string;
+  missing_groups: string[];
+  items: {
+    component: CivicComponent;
+    label: string;
+    required: boolean;
+    done: boolean;
+    missing: boolean;
+    sessions: { title: string; date: string | null }[];
+  }[];
+}
+
+export interface CivicSlot {
+  id: string;
+  label: string;
+  starts_at: string;
+  ends_at: string;
+  location: string;
+  capacity: number | null;
+  taken: number;
+  full: boolean;
+}
+
+export interface CivicSessionSummary {
+  id: number;
+  title: string;
+  component: CivicComponent;
+  component_label: string;
+  location: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  ended: boolean;
+  registration_state: 'unset' | 'upcoming' | 'open' | 'closed';
+  registration_opens_at: string | null;
+  registration_closes_at: string | null;
+  slot_count: number;
+  my: { status: CivicStatus; status_label: string; slot_id: string | null; slot_label: string; note: string } | null;
+  eligible: boolean;
+  reason: string;
+}
+
+export interface CivicSessionDetail extends CivicSessionSummary {
+  description: string;
+  slots: CivicSlot[];
+}
+
 export type RequestType = 'enrollment' | 'graduation' | 'deferment' | 'thuong_binh' | 'bank_loan' | 'english_form' | 'conduct_score' | 'other';
 export type RequestStatus = 'pending' | 'processing' | 'awaiting_info' | 'done' | 'returned' | 'rejected';
 
@@ -436,6 +491,7 @@ export interface OffCampusResult {
 // trên production. Xem lib/features.ts.
 export interface FeatureFlags {
   document_requests: boolean;
+  civic_activities: boolean;
   health_check: boolean;
   tuition_waiver: boolean;
   support_tickets: boolean;

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Plus, AlertCircle, Loader2, UserRound, ShieldCheck, FileText, ChevronRight,
-  History, MessageSquare,
+  History, MessageSquare, Flag,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { getSession } from '@/lib/auth';
@@ -12,6 +12,8 @@ import { useFeatures } from '@/lib/features';
 import { formatDate, formatDateTime, cn } from '@/lib/utils';
 import { ui, badge, accentIcon, notice, noticeIcon } from '@/lib/ui';
 import { HealthValidityBadge } from '@/components/health-insurance';
+import { ProgressGrid, RESULT_BADGE } from '@/components/civic';
+import type { CivicProgress } from '@/lib/types';
 import type { DashboardData, StudentSession } from '@/lib/types';
 import {
   REQUEST_TYPE_LABELS as TYPE_LABELS,
@@ -43,6 +45,33 @@ function Panel({
       </div>
       <div className={bodyClassName ?? 'px-5 py-4'}>{children}</div>
     </section>
+  );
+}
+
+// ── Sinh hoạt công dân: tiến độ gọn + số đợt đang mở cho SV ─────────────────
+function CivicPanel() {
+  const [data, setData] = useState<{ progress: CivicProgress; open: number } | null>(null);
+  useEffect(() => {
+    api.civic.overview()
+      .then((d) => setData({
+        progress: d.progress,
+        open: d.sessions.filter((s) => !s.ended && s.registration_state === 'open' && s.eligible && !s.my).length,
+      }))
+      .catch(() => setData(null));
+  }, []);
+  if (!data || data.progress.result === 'not_applicable') return null;
+  const p = data.progress;
+  return (
+    <Panel title="Sinh hoạt công dân" icon={Flag}
+      action={<span className={cn(badge.base, RESULT_BADGE[p.result])}>{p.result_label}</span>}>
+      <ProgressGrid p={p} compact />
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {data.open > 0 && <span className="text-[0.82rem] text-[#b45309]">{data.open} đợt đang nhận đăng ký</span>}
+        <Link href="/dashboard/sinh-hoat-cong-dan" className="inline-flex items-center gap-1 text-[0.82rem] font-medium text-primary-text hover:underline">
+          Xem chi tiết<ChevronRight size={14} />
+        </Link>
+      </div>
+    </Panel>
   );
 }
 
@@ -188,6 +217,8 @@ export default function DashboardPage() {
           <p className="py-6 text-center text-sm text-muted">Chưa có thông tin bảo hiểm y tế.</p>
         )}
       </Panel>
+
+      {features.civic_activities && <CivicPanel />}
 
       {/* ── Yêu cầu giấy tờ gần đây ────────────────────────── */}
       {features.document_requests && (

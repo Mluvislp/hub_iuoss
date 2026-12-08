@@ -45,6 +45,8 @@ FEATURE_DIRECT_SUBMISSIONS = env_bool("FEATURE_DIRECT_SUBMISSIONS", default=not 
 FEATURE_OFFCAMPUS = env_bool("FEATURE_OFFCAMPUS", default=False)
 # Sự kiện cộng tác viên (core/volunteer_events.py) — production bật bằng FEATURE_VOLUNTEER_EVENTS=1.
 FEATURE_VOLUNTEER_EVENTS = env_bool("FEATURE_VOLUNTEER_EVENTS", default=not IS_PRODUCTION)
+# Sinh hoạt công dân (core/civic.py) — production bật bằng FEATURE_CIVIC_ACTIVITIES=1.
+FEATURE_CIVIC_ACTIVITIES = env_bool("FEATURE_CIVIC_ACTIVITIES", default=not IS_PRODUCTION)
 
 # Địa chỉ Dashboard — link "mở ticket" trong thư gửi người phụ trách.
 # Sandbox khai `DASHBOARD_PUBLIC_URL=https://dashboard-sandbox.iuoss.com`.
