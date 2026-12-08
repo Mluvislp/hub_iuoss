@@ -14,6 +14,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Bảng thông tin',
   '/dashboard/bao-hiem-y-te': 'Bảo hiểm y tế',
   '/dashboard/bao-hiem-y-te/doi-noi-kcb': 'Bảo hiểm y tế',
+  '/dashboard/sinh-hoat-cong-dan': 'Sinh hoạt công dân',
   '/dashboard/khai-bao-ngoai-tru': 'Khai báo ngoại trú',
   '/dashboard/khai-bao-dia-chi': 'Khai báo địa chỉ',
   '/dashboard/kham-suc-khoe': 'Khám sức khỏe',
@@ -34,6 +35,7 @@ function titleFor(pathname: string): string {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
   if (pathname.startsWith('/dashboard/hoi-dap/')) return 'Hỏi đáp';
   if (pathname.startsWith('/dashboard/su-kien/')) return 'Sự kiện cộng tác viên';
+  if (pathname.startsWith('/dashboard/sinh-hoat-cong-dan/')) return 'Sinh hoạt công dân';
   return 'IUOSS Hub';
 }
 

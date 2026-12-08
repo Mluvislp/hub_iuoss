@@ -543,6 +543,20 @@ export const api = {
       return `${API_BASE}${path.slice(4)}`;   // path dạng /api/public/… — ảnh công khai, dùng thẳng trong <img>
     },
   },
+  civic: {
+    overview(): Promise<{ progress: import('./types').CivicProgress; sessions: import('./types').CivicSessionSummary[] }> {
+      return request('/civic/');
+    },
+    detail(id: number): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/`);
+    },
+    register(id: number, slotId: string): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/register/`, { method: 'POST', body: JSON.stringify({ slot_id: slotId }) });
+    },
+    cancel(id: number): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/cancel/`, { method: 'POST' });
+    },
+  },
   volunteer: {
     list(): Promise<{ events: import('./types').VolunteerEventSummary[] }> {
       return request('/volunteer-events/');
