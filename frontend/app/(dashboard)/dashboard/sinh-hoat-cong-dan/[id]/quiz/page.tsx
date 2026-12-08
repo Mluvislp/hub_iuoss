@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Bài quiz của một đợt SHCD — 8 loại câu như form Sự kiện CTV (không có tải file). Nộp MỘT lần; câu có đáp án chấm
+ * Bài quiz của một đợt SHCD — 6 loại câu của form Sự kiện CTV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
  * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ xem lại bài (chỉ đọc) + điểm khi chấm xong.
  * Câu trả lời đang làm được giữ tạm trong trình duyệt (localStorage) để lỡ tải lại trang không mất.
  */
@@ -119,15 +119,7 @@ export default function CivicQuizPage() {
     if (q.type === 'long_text') return <textarea className={ui.textarea} rows={4} maxLength={5000} disabled={!editable} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)} placeholder="Câu trả lời" />;
     if (q.type === 'date') return <input type="date" className={cn(ui.input, 'max-w-[13rem]')} disabled={!editable} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)} />;
     if (q.type === 'number') return <input type="number" inputMode="decimal" className={cn(ui.input, 'max-w-[13rem]')} disabled={!editable} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)} />;
-    if (q.type === 'dropdown') {
-      return (
-        <select className={cn(ui.input, 'max-w-md')} disabled={!editable} value={String(v ?? '')} onChange={(e) => set(q.id, e.target.value)}>
-          <option value="">Chọn…</option>
-          {q.options?.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
-      );
-    }
-    const opts = q.type === 'yes_no' ? [{ id: 'yes', label: 'Có' }, { id: 'no', label: 'Không' }] : q.options ?? [];
+    const opts = q.options ?? [];
     const multi = q.type === 'multi';
     return (
       <div className="space-y-1.5">

@@ -8,14 +8,15 @@ Cấu hình đợt (`civic_sessions.completion`):
      "quiz": {"max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso, "questions": [câu…]},
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso}}
 
-Câu hỏi quiz — cùng 8 loại với form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên":
-    {"id": "q_…", "type": "short_text|long_text|yes_no|single|multi|dropdown|date|number", "title": "…",
+Câu hỏi quiz — 6 loại của form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
+"Danh sách thả xuống":
+    {"id": "q_…", "type": "short_text|long_text|single|multi|date|number", "title": "…",
      "required": true, "note": "…", "note_image": "civic/<đợt>/note-<uuid>.jpg", "points": 2,
-     "options": [{"id": "o_…", "label": "…"}],                    # single / multi / dropdown
+     "options": [{"id": "o_…", "label": "…"}],                    # single / multi
      "min": 1, "max": 2, "integer": true,                          # multi: số lựa chọn · number: khoảng giá trị
      "correct": [...]}                                             # đáp án (xem bên dưới)
 
-`correct` theo loại: single / dropdown = [id lựa chọn đúng] · multi = [mọi id đúng] · yes_no = ["yes"|"no"] ·
+`correct` theo loại: single = [id lựa chọn đúng] · multi = [mọi id đúng] ·
 short_text = [các đáp án chấp nhận, không phân biệt hoa thường] · date = ["YYYY-MM-DD"] · number = ["12.5"].
 Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / bỏ trống = 0). short_text / date / number để trống
 `correct` và long_text ⇒ NGƯỜI CHẤM cho 0..điểm câu.
@@ -38,16 +39,12 @@ ATTENDANCE, QUIZ, EVIDENCE = "attendance", "quiz", "evidence"
 METHODS = (ATTENDANCE, QUIZ, EVIDENCE)
 METHOD_LABELS = {ATTENDANCE: "Điểm danh", QUIZ: "Bài quiz", EVIDENCE: "Minh chứng"}
 
-SHORT, LONG, YES_NO, SINGLE, MULTI, DROPDOWN, DATE, NUMBER = (
-    "short_text", "long_text", "yes_no", "single", "multi", "dropdown", "date", "number")
+SHORT, LONG, SINGLE, MULTI, DATE, NUMBER = "short_text", "long_text", "single", "multi", "date", "number"
 QUESTION_TYPES = {
-    SHORT: "Trả lời ngắn", LONG: "Đoạn văn", YES_NO: "Có / Không", SINGLE: "Chọn một", MULTI: "Chọn nhiều",
-    DROPDOWN: "Danh sách thả xuống", DATE: "Ngày", NUMBER: "Số",
+    SHORT: "Trả lời ngắn", LONG: "Đoạn văn", SINGLE: "Chọn một", MULTI: "Chọn nhiều", DATE: "Ngày", NUMBER: "Số",
 }
-CHOICE_TYPES = (SINGLE, MULTI, DROPDOWN)
-ALWAYS_AUTO = (YES_NO, SINGLE, MULTI, DROPDOWN)          # luôn có đáp án ⇒ luôn tự chấm
-YES, NO = "yes", "no"
-YES_NO_LABELS = {YES: "Có", NO: "Không"}
+CHOICE_TYPES = (SINGLE, MULTI)
+ALWAYS_AUTO = CHOICE_TYPES                              # luôn có đáp án ⇒ luôn tự chấm
 ACCEPT_LABELS = {"any": "Ảnh hoặc PDF", "image": "Ảnh", "pdf": "PDF"}
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ACCEPTED, MAX_FILES = 100, 60, 20, 5
 MAX_TITLE, MAX_NOTE, MAX_OPTION, MAX_SHORT, MAX_LONG = 300, 2000, 200, 500, 5000
@@ -116,7 +113,7 @@ def methods_of(config):
 
 
 def is_auto(q):
-    """Câu tự chấm: loại có lựa chọn / Có-Không, hoặc trả lời ngắn / ngày / số đã nhập đáp án."""
+    """Câu tự chấm: loại có lựa chọn, hoặc trả lời ngắn / ngày / số đã nhập đáp án."""
     return q.get("type") in ALWAYS_AUTO or (q.get("type") in (SHORT, DATE, NUMBER) and bool(q.get("correct")))
 
 
@@ -180,10 +177,6 @@ def _clean_question(raw, i, used, old_q):
                 q["min"] = lo
             if hi:
                 q["max"] = hi
-    elif kind == YES_NO:
-        if correct[:1] not in ([YES], [NO]):
-            raise ValueError(f"Câu {i}: chọn đáp án đúng (Có hoặc Không).")
-        q["correct"] = correct[:1]
     elif kind == SHORT:
         accepted = []
         for a in correct:
@@ -267,10 +260,8 @@ def clean_answers(quiz, raw):
         qid, kind, v = q["id"], q["type"], raw.get(q["id"])
         ids = [o["id"] for o in q.get("options") or []]
         value = None
-        if kind in (SINGLE, DROPDOWN):
+        if kind == SINGLE:
             value = v if isinstance(v, str) and v in ids else None
-        elif kind == YES_NO:
-            value = v if v in (YES, NO) else None
         elif kind == MULTI:
             picked = [x for x in dict.fromkeys(v if isinstance(v, list) else []) if x in ids]
             if picked and q.get("min") and len(picked) < q["min"]:
@@ -373,10 +364,8 @@ def answer_text(q, a):
     labels = {o["id"]: o["label"] for o in q.get("options") or []}
     if q["type"] == MULTI:
         return "; ".join(labels.get(x, "") for x in a)
-    if q["type"] in (SINGLE, DROPDOWN):
+    if q["type"] == SINGLE:
         return labels.get(a, "")
-    if q["type"] == YES_NO:
-        return YES_NO_LABELS.get(a, "")
     if q["type"] == DATE:
         y, m, d = a.split("-")
         return f"{d}/{m}/{y}"
@@ -387,8 +376,6 @@ def correct_text(q):
     c = q.get("correct") or []
     if q["type"] in CHOICE_TYPES:
         return "; ".join(o["label"] for o in q.get("options") or [] if o["id"] in c)
-    if q["type"] == YES_NO:
-        return YES_NO_LABELS.get(c[0], "") if c else ""
     if q["type"] == DATE and c:
         return answer_text(q, c[0])
     return " / ".join(c)
