@@ -355,16 +355,19 @@ def auto_scores(quiz, answers):
     return out
 
 
-def rescore(quiz, qp):
-    """Chấm lại bài đã nộp sau khi sửa đáp án / điểm: câu tự chấm tính lại; câu người chấm giữ điểm (kẹp ≤ điểm câu)."""
+def rescore(quiz, qp, old_quiz=None):
+    """Chấm lại bài đã nộp sau khi sửa đáp án / điểm: câu tự chấm tính lại; câu người chấm giữ điểm (kẹp ≤ điểm câu).
+
+    Câu TRƯỚC tự chấm nay bỏ đáp án (thành người chấm) ⇒ bỏ điểm tự chấm cũ để câu về "Chờ chấm" (`old_quiz` = đề cũ)."""
     answers = (qp or {}).get("answers") or {}
     old = (qp or {}).get("scores") or {}
+    was_auto = {q["id"] for q in (old_quiz or {}).get("questions") or [] if is_auto(q)}
     auto = auto_scores(quiz, answers)
     out = {}
     for q in (quiz or {}).get("questions") or []:
         if q["id"] in auto:
             out[q["id"]] = auto[q["id"]]
-        elif q["id"] in old:
+        elif q["id"] in old and q["id"] not in was_auto:
             out[q["id"]] = min(old[q["id"]], q["points"])
     return out
 
@@ -379,7 +382,7 @@ def clean_grade(quiz, scores):
     """Điểm người chấm nhập cho câu không tự chấm → {qid: điểm}; ngoài khoảng 0..điểm câu ⇒ ValueError."""
     out = {}
     by_id = {q["id"]: q for q in (quiz or {}).get("questions") or []}
-    for qid, raw in (scores or {}).items():
+    for qid, raw in (scores if isinstance(scores, dict) else {}).items():
         q = by_id.get(qid)
         if q is None or is_auto(q) or raw in ("", None):
             continue
