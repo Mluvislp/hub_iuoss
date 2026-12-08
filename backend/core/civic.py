@@ -33,8 +33,9 @@ PAST_DAYS = 120          # đợt đã qua vẫn hiện với SV đã tham gia
 
 
 class CivicError(ValueError):
-    def __init__(self, message, *, code=''):
+    def __init__(self, message, *, code='', errors=None):
         self.code = code
+        self.errors = errors or {}
         super().__init__(message)
 
 
@@ -331,7 +332,7 @@ def completion_view(session, part, now=None):
         if m == cp.QUIZ:
             quiz = config.get(cp.QUIZ) or {}
             res = cp.quiz_result(quiz, progress.get(cp.QUIZ))
-            item.update(window=_window_state(quiz, now), opens_at=quiz.get('opens_at'), closes_at=quiz.get('closes_at'),
+            item.update(window=_window_state(quiz, now) if cp.quiz_ready(quiz) else 'unset', ready=cp.quiz_ready(quiz), opens_at=quiz.get('opens_at'), closes_at=quiz.get('closes_at'),
                         questions=len(quiz.get('questions') or []), max_score=cp.fmt(quiz.get('max_score')),
                         pass_score=cp.fmt(quiz.get('pass_score')),
                         score=cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '')
@@ -372,8 +373,13 @@ def quiz_for(student, session, part, now=None):
     return {
         'title': session.title, 'window': _window_state(quiz, now), 'opens_at': quiz.get('opens_at'),
         'closes_at': quiz.get('closes_at'), 'max_score': cp.fmt(quiz.get('max_score')),
-        'pass_score': cp.fmt(quiz.get('pass_score')), 'questions': [{**q, 'points': cp.fmt(q['points'])}
-                                                                     for q in cp.public_questions(quiz)],
+        'pass_score': cp.fmt(quiz.get('pass_score')), 'ready': cp.quiz_ready(quiz),
+        'questions': [{**q, 'points': cp.fmt(q['points']),
+                       'min': cp.fmt(q['min']) if q.get('min') is not None else None,
+                       'max': cp.fmt(q['max']) if q.get('max') is not None else None,
+                       'note_image_url': f'/api/civic/sessions/{session.pk}/media/?key={q["note_image"]}'
+                       if q.get('note_image') else None}
+                      for q in cp.public_questions(quiz)],
         'registered': bool(part and part.status in OPEN_STATUSES),
         'submitted_at': qp.get('submitted_at'), 'answers': qp.get('answers') or {},
         'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
@@ -390,13 +396,15 @@ def submit_quiz(student, session, answers, now=None):
         quiz = config.get(cp.QUIZ) or {}
         if cp.QUIZ not in cp.methods_of(config):
             raise CivicError('Đợt không có bài quiz.', code='closed')
-        if _window_state(quiz, now) != 'open':
+        if not cp.quiz_ready(quiz) or _window_state(quiz, now) != 'open':
             raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         part = _locked_part(session, student)
         progress = dict(part.progress or {})
         if (progress.get(cp.QUIZ) or {}).get('submitted_at'):
             raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
-        clean = cp.clean_answers(quiz, answers)
+        clean, errors = cp.clean_answers(quiz, answers)
+        if errors:
+            raise CivicError('Bài làm chưa hợp lệ, kiểm tra các câu được đánh dấu đỏ.', errors=errors)
         progress[cp.QUIZ] = {'answers': clean, 'submitted_at': now.isoformat(), 'scores': cp.auto_scores(quiz, clean)}
         part.progress = progress
         _apply(part, config)
@@ -481,3 +489,12 @@ def upload_evidence(student, session, uploads, now=None):
 def load_student(student_id):
     return (Student.objects.select_related('current_degree_level', 'current_status', 'current_department')
             .filter(pk=student_id).first() if student_id else None)
+
+
+def note_image_path(session, key):
+    """Ảnh minh hoạ ghi chú của câu quiz trong đợt này → đường dẫn; còn lại None."""
+    quiz = (session.completion or {}).get(cp.QUIZ) or {}
+    if not key or key not in {q.get('note_image') for q in quiz.get('questions') or []}:
+        return None
+    from .insurance_contract import safe_path
+    return safe_path(settings.MEDIA_ROOT, key)

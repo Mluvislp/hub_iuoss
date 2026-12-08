@@ -125,7 +125,7 @@ class CivicHubTests(TestCase):
 
 QUIZ = cp.clean_quiz({'max_score': 10, 'pass_score': 6, 'questions': [
     {'type': 'single', 'title': 'A?', 'points': 6, 'options': [{'label': 'Đúng', 'correct': True}, {'label': 'Sai'}]},
-    {'type': 'text', 'title': 'Viết cảm nghĩ', 'points': 4}]})
+    {'type': 'long_text', 'title': 'Viết cảm nghĩ', 'points': 4, 'required': True}]})
 
 
 @override_settings(FEATURE_CIVIC_ACTIVITIES=True)
@@ -150,12 +150,31 @@ class CivicCompletionHubTests(CivicHubTests):
         self.assertNotIn('correct', d['questions'][0])
         q1, q2 = (q['id'] for q in d['questions'])
         right = d['questions'][0]['options'][0]['id']
+        r = self.client.post(self.url('quiz/'), {'answers': {q1: right}}, format='json')
+        self.assertEqual((r.status_code, list(r.data['errors'])), (400, [q2]))         # câu bắt buộc bỏ trống
         r = self.client.post(self.url('quiz/'), {'answers': {q1: right, q2: 'Hay'}}, format='json')
         self.assertEqual((r.status_code, r.data['state']), (200, 'grading'))
         self.assertEqual(self.client.post(self.url('quiz/'), {'answers': {}}, format='json').status_code, 409)
         self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)    # đã nộp ⇒ không hủy
         detail = self.client.get(self.url()).data['completion']
         self.assertEqual([i['state'] for i in detail['items']], ['grading', 'todo'])
+
+    def test_note_image_and_unready_quiz(self):
+        from pathlib import Path
+        key = f'civic/{self.session.pk}/note-abc.jpg'
+        (Path(self.tmp.name) / key).parent.mkdir(parents=True, exist_ok=True)
+        (Path(self.tmp.name) / key).write_bytes(b'jpeg-bytes')
+        quiz = self.session.completion['quiz']
+        quiz['questions'][0]['note_image'] = key
+        self.session.save()
+        d = self.client.get(self.url('quiz/')).data
+        self.assertEqual(self.client.get(d['questions'][0]['note_image_url'][4:].replace('/civic', '/api/civic', 1)).status_code, 200)
+        self.assertEqual(self.client.get(self.url('media/') + '?key=civic/1/khac.jpg').status_code, 404)
+        self.session.completion = {**self.session.completion, 'quiz': {**quiz, 'questions': []}}
+        self.session.save()
+        item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
+        self.assertFalse(item['ready'])
+        self.assertEqual(self.client.post(self.url('quiz/'), {'answers': {}}, format='json').status_code, 409)
 
     def test_evidence_upload_and_completion(self):
         from django.core.files.uploadedfile import SimpleUploadedFile

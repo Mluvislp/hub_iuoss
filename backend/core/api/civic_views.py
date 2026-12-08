@@ -41,7 +41,10 @@ class CivicRequiredMixin:
 
 def _error(exc):
     code = status.HTTP_409_CONFLICT if exc.code in ('closed', 'conflict', 'full') else status.HTTP_400_BAD_REQUEST
-    return Response({'detail': str(exc), 'code': exc.code}, status=code)
+    body = {'detail': str(exc), 'code': exc.code}
+    if exc.errors:
+        body['errors'] = exc.errors
+    return Response(body, status=code)
 
 
 class CivicOverviewView(CivicRequiredMixin, APIView):
@@ -126,3 +129,20 @@ class CivicEvidenceView(CivicRequiredMixin, APIView):
         logger.info('CIVIC_EVIDENCE | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
         s, part, reason = self.session(student, pk)
         return Response(civic.serialize(s, part, reason, detail=True))
+
+
+class CivicMediaView(CivicRequiredMixin, APIView):
+    """Ảnh minh hoạ ghi chú câu quiz — chỉ của đợt SV được thấy."""
+
+    def get(self, request, pk):
+        import mimetypes
+        from django.http import FileResponse
+        student = self.student(request)
+        s, _, _ = self.session(student, pk)
+        path = civic.note_image_path(s, request.query_params.get('key', ''))
+        if path is None or not path.exists():
+            raise Http404
+        response = FileResponse(path.open('rb'), content_type=mimetypes.guess_type(path.name)[0] or 'image/jpeg')
+        response['Cache-Control'] = 'private, max-age=3600'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response

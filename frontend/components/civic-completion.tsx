@@ -98,7 +98,10 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
               {it.method !== 'attendance' && windowText(it) && <span className="text-[0.78rem] text-muted">{windowText(it)}</span>}
             </div>
             {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Có mặt đúng buổi đã chọn — Phòng CTSV điểm danh tại chỗ.</p>}
-            {it.method === 'quiz' && (
+            {it.method === 'quiz' && !it.ready && (
+              <p className="text-[0.82rem] text-muted">Phòng CTSV đang soạn bài quiz — thời gian làm bài sẽ hiện tại đây.</p>
+            )}
+            {it.method === 'quiz' && it.ready && (
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-[0.82rem] text-muted">{it.questions} câu · thang {it.max_score} điểm · đạt từ {it.pass_score} · nộp một lần</p>
                 {canAct && (it.window === 'open' || it.state !== 'todo') && (
