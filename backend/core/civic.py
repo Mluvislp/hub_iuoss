@@ -9,6 +9,8 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Đăng ký / hủy chỉ trong thời gian đăng ký. Tự nhận theo sức chứa từng buổi / ca (không cần duyệt).
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
 - Đợt đã CHỐT KẾT QUẢ (`completion.finalized`, Dashboard) ⇒ không đăng ký / hủy / nộp quiz / nộp minh chứng được nữa.
+- Bài quiz / nơi nộp minh chứng chỉ hiện khi Phòng CTSV bấm CÔNG KHAI (`published`); đề quiz chỉ cho SV đã đăng ký.
+  Bài SV đã nộp vẫn hiện cho chính SV đó dù sau đó bị ẩn.
 """
 from datetime import timedelta
 from pathlib import Path
@@ -337,24 +339,30 @@ def completion_view(session, part, now=None):
     config = session.completion or {}
     methods = cp.methods_of(config)
     progress = (part.progress if part else None) or {}
+    mine = set(Sub.objects.filter(participant_id=part.pk).values_list('quiz_id', flat=True)) if part else set()
     out = {'methods': methods, 'items': []}
     for m in methods:
         state = cp.method_state(config, progress, m)
         item = {'method': m, 'label': cp.METHOD_LABELS[m], 'state': state, 'state_label': cp.STATE_LABELS[m][state]}
         if m == cp.QUIZ:
             agg = cp.quizzes_result(config, progress)
-            item.update(passed=agg['passed'], total=agg['total'], quizzes=[{
+            shown = [(z, r) for z, r in agg['items'] if cp.is_published(z) or z['id'] in mine]
+            item.update(passed=agg['passed'], total=agg['total'], hidden=len(agg['items']) - len(shown), quizzes=[{
                 'id': z['id'], 'title': z['title'], 'ready': cp.quiz_ready(z),
                 'window': _window_state(z, now, session) if cp.quiz_ready(z) else 'unset',
                 'opens_at': z.get('opens_at'), 'closes_at': z.get('closes_at'), 'questions': len(z.get('questions') or []),
                 'max_score': cp.fmt(z.get('max_score')), 'pass_score': cp.fmt(z.get('pass_score')),
                 'state': r['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][r['state']],
                 'score': cp.fmt(r['score']) if r['state'] in (cp.PASSED, cp.FAILED) else '',
-            } for z, r in agg['items']])
+            } for z, r in shown])
         elif m == cp.EVIDENCE:
             ev = config.get(cp.EVIDENCE) or {}
             ep = progress.get(cp.EVIDENCE) or {}
-            item.update(window=_window_state(ev, now, session), opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
+            if not (cp.is_published(ev) or ep.get('files')):
+                item.update(published=False, window='unset')
+                out['items'].append(item)
+                continue
+            item.update(published=True, window=_window_state(ev, now, session) if cp.is_published(ev) else 'closed', opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
                         instructions=ev.get('instructions', ''), accept=ev.get('accept', 'any'),
                         accept_label=cp.ACCEPT_LABELS.get(ev.get('accept', 'any'), ''), max_files=ev.get('max_files', 1),
                         files=[{'name': f.get('name'), 'size': f.get('size')} for f in ep.get('files') or []],
@@ -387,10 +395,15 @@ def _quiz(config, zid):
 
 
 def quiz_for(student, session, part, zid, now=None):
-    """Đề một bài quiz cho SV (không có đáp án) + bài đã nộp nếu có."""
+    """Đề một bài quiz cho SV đã đăng ký (không có đáp án) + bài đã nộp nếu có. Bài chưa công khai ⇒ chỉ SV đã nộp xem."""
     config = session.completion or {}
     quiz = _quiz(config, zid)
     mine = Sub.objects.filter(participant_id=part.pk, quiz_id=zid).first() if part else None
+    if mine is None:
+        if not (part and part.status in OPEN_STATUSES):
+            raise CivicError('Đăng ký đợt để xem và làm bài quiz.', code='closed')
+        if not cp.is_published(quiz):
+            raise CivicError('Bài quiz chưa được Phòng CTSV công khai.', code='closed')
     res = cp.quiz_result(quiz, {'submitted_at': mine.submitted_at, 'scores': mine.scores} if mine else {})
     return {
         'id': quiz['id'], 'title': quiz['title'], 'session_title': session.title,
@@ -418,7 +431,7 @@ def submit_quiz(student, session, zid, answers, now=None):
         session = S.objects.select_for_update().get(pk=session.pk)
         config = session.completion or {}
         quiz = _quiz(config, zid)
-        if not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
+        if not cp.is_published(quiz) or not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
             raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         part = _locked_part(session, student)
         if Sub.objects.filter(participant_id=part.pk, quiz_id=zid).exists():
@@ -471,8 +484,8 @@ def upload_evidence(student, session, uploads, now=None):
             session = S.objects.select_for_update().get(pk=session.pk)
             config = session.completion or {}
             ev = config.get(cp.EVIDENCE) or {}
-            if cp.EVIDENCE not in cp.methods_of(config):
-                raise CivicError('Đợt không yêu cầu minh chứng.', code='closed')
+            if cp.EVIDENCE not in cp.methods_of(config) or not cp.is_published(ev):
+                raise CivicError('Đợt không yêu cầu minh chứng (hoặc Phòng CTSV chưa công khai nơi nộp).', code='closed')
             if _window_state(ev, now, session) != 'open':
                 raise CivicError('Không trong thời gian nộp minh chứng.', code='closed')
             part = _locked_part(session, student)
@@ -521,10 +534,17 @@ def load_student(student_id):
             .filter(pk=student_id).first() if student_id else None)
 
 
-def note_image_path(session, key):
-    """Ảnh minh hoạ ghi chú của câu quiz trong đợt này → đường dẫn; còn lại None."""
-    keys = {q.get('note_image') for z in cp.quizzes_of(session.completion) for q in z.get('questions') or []}
+def note_image_path(session, key, extra_zids=()):
+    """Ảnh minh hoạ ghi chú của câu quiz đã công khai (hoặc bài SV đã nộp — `extra_zids`) → đường dẫn; còn lại None."""
+    keys = {q.get('note_image') for z in cp.quizzes_of(session.completion)
+            if cp.is_published(z) or z['id'] in extra_zids for q in z.get('questions') or []}
     if not key or key not in keys:
         return None
     from .insurance_contract import safe_path
     return safe_path(settings.MEDIA_ROOT, key)
+
+
+def my_quiz_ids(part):
+    """id các bài quiz SV đã nộp ở đợt (dòng tham gia `part`)."""
+    return set(Sub.objects.filter(participant_id=part.pk).values_list('quiz_id', flat=True)) if part else set()
+

@@ -139,8 +139,9 @@ class CivicMediaView(CivicRequiredMixin, APIView):
         import mimetypes
         from django.http import FileResponse
         student = self.student(request)
-        s, _, _ = self.session(student, pk)
-        path = civic.note_image_path(s, request.query_params.get('key', ''))
+        s, part, _ = self.session(student, pk)
+        mine = civic.my_quiz_ids(part)
+        path = civic.note_image_path(s, request.query_params.get('key', ''), mine)
         if path is None or not path.exists():
             raise Http404
         response = FileResponse(path.open('rb'), content_type=mimetypes.guess_type(path.name)[0] or 'image/jpeg')

@@ -171,6 +171,10 @@ export interface CivicCompletionItem {
   note?: string;
   passed?: number;
   total?: number;
+  /** Số bài quiz Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
+  hidden?: number;
+  /** Minh chứng: false = chưa công khai nơi nộp. */
+  published?: boolean;
   quizzes?: CivicQuizSummary[];
 }
 
