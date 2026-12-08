@@ -32,8 +32,9 @@ class TwinFileTests(TestCase):
         self.assertEqual(DASH_COMPLETION.read_text(encoding='utf-8'), Path(cp.__file__).read_text(encoding='utf-8'))
 
 
-@override_settings(FEATURE_CIVIC_ACTIVITIES=True)
-class CivicHubTests(TestCase):
+class CivicHubBase(TestCase):
+    """Dữ liệu chung: 3 SV (IU BA 2025, LK-2 BA 2022, IU IT 2025) + một đợt GK1 lọc theo khoa BA, 2 ca."""
+
     def setUp(self):
         bach = DegreeLevel.objects.create(code='BACHELOR', name='Bachelor')
         active = StudentStatus.objects.create(code='ACTIVE', name_vi='Đang học', status_group='ACTIVE')
@@ -66,6 +67,10 @@ class CivicHubTests(TestCase):
 
     def url(self, suffix=''):
         return f'/api/civic/sessions/{self.session.pk}/{suffix}'
+
+
+@override_settings(FEATURE_CIVIC_ACTIVITIES=True)
+class CivicHubTests(CivicHubBase):
 
     def test_visibility_by_filter_and_missing_component(self):
         self.assertEqual([x['id'] for x in self.client.get('/api/civic/').data['sessions']], [self.session.pk])
@@ -114,6 +119,21 @@ class CivicHubTests(TestCase):
         self.assertEqual([x['id'] for x in r['sessions']], [self.session.pk])
         self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)
 
+    def test_already_completed_component_cannot_register(self):
+        """Đã có ghi nhận Hoàn thành loại SHCD này (đợt khác, kể cả đợt chỉ ghi nhận) ⇒ không thấy, không đăng ký được."""
+        rec = S.objects.create(title='GK1 quy đổi', component='GK1', kind='record', created_by_id=1)
+        P.objects.create(session=rec, student=self.iu, student_code=self.iu.current_student_code, status='completed')
+        self.assertEqual(self.client.get('/api/civic/').data['sessions'], [])
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 404)
+        # Có trong danh sách chỉ định / bổ sung cũng không qua được
+        Aud.objects.create(session=self.session, student=self.iu, student_code=self.iu.current_student_code)
+        self.assertEqual(self.client.get('/api/civic/').data['sessions'], [])
+        # Ghi nhận bị gỡ (về Đã đăng ký / Vắng) ⇒ lại đăng ký được
+        P.objects.filter(session=rec, student=self.iu).update(status='absent')
+        self.assertEqual(len(self.client.get('/api/civic/').data['sessions']), 1)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 200)
+
     def test_closed_window_and_flag(self):
         self.session.registration_closes_at = timezone.now() - timedelta(minutes=1)
         self.session.save()
@@ -129,7 +149,7 @@ QUIZ = cp.clean_quiz({'title': 'Bài 1', 'max_score': 10, 'pass_score': 6, 'ques
 
 
 @override_settings(FEATURE_CIVIC_ACTIVITIES=True)
-class CivicCompletionHubTests(CivicHubTests):
+class CivicCompletionHubTests(CivicHubBase):
     def setUp(self):
         super().setUp()
         from tempfile import TemporaryDirectory
@@ -176,7 +196,9 @@ class CivicCompletionHubTests(CivicHubTests):
         cfg['quizzes'][1]['questions'][0]['note_image'] = key
         self.session.save()
         d = self.client.get(self.quiz_url('z_00000002')).data
-        self.assertEqual(self.client.get(d['questions'][0]['note_image_url'][4:].replace('/civic', '/api/civic', 1)).status_code, 200)
+        r = self.client.get(d['questions'][0]['note_image_url'][4:].replace('/civic', '/api/civic', 1))
+        self.assertEqual(r.status_code, 200)
+        r.close()                                  # Windows: đóng file trước khi xoá thư mục tạm
         self.assertEqual(self.client.get(self.url('media/') + '?key=civic/1/khac.jpg').status_code, 404)
         cfg['quizzes'][1] = {**cfg['quizzes'][1], 'questions': []}
         self.session.save()
