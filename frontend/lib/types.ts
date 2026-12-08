@@ -173,7 +173,7 @@ export interface CivicCompletionItem {
 
 export interface CivicQuizQuestion {
   id: string;
-  type: 'short_text' | 'long_text' | 'yes_no' | 'single' | 'multi' | 'dropdown' | 'date' | 'number';
+  type: 'short_text' | 'long_text' | 'single' | 'multi' | 'date' | 'number';
   title: string;
   required: boolean;
   note: string;
