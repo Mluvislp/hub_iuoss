@@ -6,12 +6,17 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 Cấu hình đợt (`civic_sessions.completion`):
     {"methods": ["attendance", "quiz", "evidence"],              # chọn 0–3; trống = staff tự đánh dấu
      "quizzes": [{"id": "z_…", "title": "Bài 1", "max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso,
-                  "published": true, "questions": [câu…]}, …],  # 1 hoặc nhiều bài — phải ĐẠT TẤT CẢ
+                  "time_limit": 30, "published": true, "questions": [câu…]}, …],  # 1 hoặc nhiều bài — ĐẠT TẤT CẢ
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso,
                   "published": true}}
 
 `published`: staff bấm công khai ⇒ Hub mới hiện bài quiz / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
-cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub.
+cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub (Hub không lộ gì: tên, số bài).
+
+`time_limit` (phút, trống = không giới hạn): SV bấm "Bắt đầu" thì Hub mới trả đề và ghi giờ bắt đầu vào
+`progress.quiz_starts[zid] = {"at": iso, "until": iso}` (một lần, không đặt lại). Hạn nộp `attempt_deadline` = bắt đầu +
+số phút nhưng không quá giờ đóng bài; Hub nhận bài tới hạn + `SUBMIT_GRACE` giây (trễ mạng), quá nữa thì từ chối. Hết
+giờ trình duyệt tự nộp phần đã làm (`partial` — bỏ qua câu bắt buộc chưa trả lời). Đổi số phút chỉ áp lượt bắt đầu sau.
 
 Câu hỏi quiz — 6 loại của form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
 "Danh sách thả xuống":
@@ -44,7 +49,7 @@ Bài quiz chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt c
 """
 import re
 import secrets
-from datetime import date
+from datetime import date, datetime, timedelta
 
 ATTENDANCE, QUIZ, EVIDENCE = "attendance", "quiz", "evidence"
 METHODS = (ATTENDANCE, QUIZ, EVIDENCE)
@@ -77,6 +82,10 @@ REGISTERED, CANCELLED, COMPLETED, ST_ABSENT, ST_FAILED = "registered", "cancelle
 
 _ID = re.compile(r"^[qo]_[0-9a-f]{8}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+MAX_TIME_LIMIT = 600           # phút
+SUBMIT_GRACE = 60              # giây — bài tự nộp lúc hết giờ có thể tới máy chủ trễ vài giây
 
 
 def new_id(prefix):
@@ -260,7 +269,27 @@ def clean_quiz(raw, old=None, locked=False):
         raise ValueError(f"{title}: {exc}")
 
 
+def _time_limit(raw):
+    v = str(raw.get("time_limit") if raw.get("time_limit") is not None else "").strip()
+    if not v:
+        return None
+    if not v.isdigit() or not 1 <= int(v) <= MAX_TIME_LIMIT:
+        raise ValueError(f"thời gian làm bài là số phút nguyên từ 1 đến {MAX_TIME_LIMIT} (để trống = không giới hạn).")
+    return int(v)
+
+
+def attempt_deadline(quiz, started_at):
+    """Hạn nộp của một lượt làm (ISO): bắt đầu + `time_limit` phút, không quá giờ đóng bài."""
+    start = datetime.fromisoformat(started_at) if isinstance(started_at, str) else started_at
+    until = start + timedelta(minutes=(quiz or {}).get("time_limit") or 0)
+    closes = (quiz or {}).get("closes_at")
+    if closes:
+        until = min(until, datetime.fromisoformat(closes))
+    return until.isoformat()
+
+
 def _clean_quiz_body(raw, old, locked, title):
+    tl = _time_limit(raw)
     max_score, pass_score = _num(raw.get("max_score")), _num(raw.get("pass_score"))
     if not max_score or max_score <= 0:
         raise ValueError("nhập thang điểm tối đa.")
@@ -270,7 +299,7 @@ def _clean_quiz_body(raw, old, locked, title):
     if not items:
         if locked:
             raise ValueError("đã có bài nộp — không xoá hết câu hỏi.")
-        return {"title": title, "max_score": max_score, "pass_score": pass_score, "questions": []}
+        return {"title": title, "max_score": max_score, "pass_score": pass_score, "time_limit": tl, "questions": []}
     if len(items) > MAX_QUESTIONS:
         raise ValueError(f"Tối đa {MAX_QUESTIONS} câu hỏi.")
     old_ids = {q.get("id") for q in (old or {}).get("questions") or []}
@@ -286,7 +315,7 @@ def _clean_quiz_body(raw, old, locked, title):
     total = round(sum(q["points"] for q in questions), 2)
     if abs(total - max_score) > 0.001:
         raise ValueError(f"Tổng điểm các câu ({fmt(total)}) phải bằng thang điểm tối đa ({fmt(max_score)}).")
-    return {"title": title, "max_score": max_score, "pass_score": pass_score, "questions": questions}
+    return {"title": title, "max_score": max_score, "pass_score": pass_score, "time_limit": tl, "questions": questions}
 
 
 def public_questions(quiz):
@@ -296,8 +325,10 @@ def public_questions(quiz):
 
 # ── Làm bài + chấm ───────────────────────────────────────────────────────────
 
-def clean_answers(quiz, raw):
-    """Bài SV nộp → ({qid: giá trị hợp lệ}, {qid: lỗi}). Câu bắt buộc bỏ trống / giá trị sai ⇒ lỗi theo câu."""
+def clean_answers(quiz, raw, partial=False):
+    """Bài SV nộp → ({qid: giá trị hợp lệ}, {qid: lỗi}). Câu bắt buộc bỏ trống / giá trị sai ⇒ lỗi theo câu.
+
+    `partial` (hết giờ, tự nộp): không báo lỗi — giữ câu hợp lệ, bỏ câu trống / sai (0 điểm)."""
     raw = raw if isinstance(raw, dict) else {}
     out, errors = {}, {}
     for q in (quiz or {}).get("questions") or []:
@@ -337,7 +368,7 @@ def clean_answers(quiz, raw):
             errors[qid] = "Câu này bắt buộc trả lời."
         if value is not None and qid not in errors:
             out[qid] = value
-    return out, errors
+    return (out, {}) if partial else (out, errors)
 
 
 def is_correct(q, a):

@@ -13,7 +13,11 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
 - Đợt đã CHỐT KẾT QUẢ (`completion.finalized`, Dashboard) ⇒ không đăng ký / hủy / nộp quiz / nộp minh chứng được nữa.
 - Bài quiz / nơi nộp minh chứng chỉ hiện khi Phòng CTSV bấm CÔNG KHAI (`published`); đề quiz chỉ cho SV đã đăng ký.
-  Bài SV đã nộp vẫn hiện cho chính SV đó dù sau đó bị ẩn.
+  Bài quiz chưa công khai: KHÔNG lộ gì (tên, số bài, dòng "chưa công khai"); gọi thẳng ⇒ 404. Bài SV đã nộp vẫn hiện
+  cho chính SV đó dù sau đó bị ẩn.
+- Bài quiz có giới hạn thời gian (`time_limit` phút): đề chỉ trả sau khi SV bấm Bắt đầu (`start_quiz` ghi giờ máy chủ
+  một lần vào `progress.quiz_starts`); nộp tới hạn + `cp.SUBMIT_GRACE` giây, quá thì từ chối. Đồng hồ trên Hub đếm theo
+  giờ máy chủ (`server_now`) — đổi giờ máy, tải lại, đổi thiết bị đều không kéo dài được.
 """
 from datetime import timedelta
 from pathlib import Path
@@ -454,11 +458,14 @@ def completion_view(session, part, now=None):
         if m == cp.QUIZ:
             agg = cp.quizzes_result(config, progress)
             shown = [(z, r) for z, r in agg['items'] if cp.is_published(z) or z['id'] in mine]
-            item.update(passed=agg['passed'], total=agg['total'], hidden=len(agg['items']) - len(shown), quizzes=[{
+            if not shown:
+                continue                                   # chưa công khai bài nào ⇒ không lộ gì về bài quiz
+            item.update(passed=sum(r['state'] == cp.PASSED for _, r in shown), total=len(shown), quizzes=[{
                 'id': z['id'], 'title': z['title'], 'ready': cp.quiz_ready(z),
                 'window': _window_state(z, now, session) if cp.quiz_ready(z) else 'unset',
                 'opens_at': z.get('opens_at'), 'closes_at': z.get('closes_at'), 'questions': len(z.get('questions') or []),
                 'max_score': cp.fmt(z.get('max_score')), 'pass_score': cp.fmt(z.get('pass_score')),
+                'time_limit': z.get('time_limit'), **_attempt_state(z, progress, z['id'] in mine, now),
                 'state': r['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][r['state']],
                 'score': cp.fmt(r['score']) if r['state'] in (cp.PASSED, cp.FAILED) else '',
             } for z, r in shown])
@@ -475,7 +482,28 @@ def completion_view(session, part, now=None):
                         files=[{'name': f.get('name'), 'size': f.get('size')} for f in ep.get('files') or []],
                         note=ep.get('note', '') if ep.get('state') == cp.REJECTED else '')
         out['items'].append(item)
+    out['methods'] = [i['method'] for i in out['items']]
     return out
+
+
+def _attempt(progress, zid):
+    return ((progress or {}).get('quiz_starts') or {}).get(zid) or {}
+
+
+def _deadline(quiz, att):
+    """Hạn nộp của lượt đã bắt đầu — giữ hạn lúc bắt đầu, nhưng staff dời giờ đóng sớm hơn thì theo giờ đóng."""
+    until = parse_datetime(att['until'])
+    closes = parse_datetime(quiz.get('closes_at') or '')
+    return min(until, closes) if closes else until
+
+
+def _attempt_state(quiz, progress, submitted, now):
+    """{started, expired} của lượt làm bài có giới hạn thời gian (bài không giới hạn ⇒ cả hai False)."""
+    att = _attempt(progress, quiz['id']) if quiz.get('time_limit') else {}
+    if not att:
+        return {'started': False, 'expired': False}
+    late = now > _deadline(quiz, att) + timedelta(seconds=cp.SUBMIT_GRACE)
+    return {'started': True, 'expired': late and not submitted}
 
 
 def _apply(part, config):
@@ -492,38 +520,43 @@ def _locked_part(session, student):
     return part
 
 
-def _quiz(config, zid):
-    if cp.QUIZ not in cp.methods_of(config):
-        raise CivicError('Đợt không có bài quiz.', code='closed')
-    quiz = cp.quiz_of(config, zid)
-    if quiz is None:
-        raise CivicError('Không tìm thấy bài quiz.', code='closed')
+def _quiz(config, zid, mine=False):
+    """Bài quiz SV được biết tới: đã công khai, hoặc chính SV đã nộp (`mine`). Không có / chưa công khai ⇒ 404 như nhau."""
+    quiz = cp.quiz_of(config, zid) if cp.QUIZ in cp.methods_of(config) else None
+    if quiz is None or not (cp.is_published(quiz) or mine):
+        raise CivicError('Không tìm thấy bài quiz.', code='not_found')
     return quiz
 
 
 def quiz_for(student, session, part, zid, now=None):
     """Đề một bài quiz cho SV đã đăng ký (không có đáp án) + bài đã nộp nếu có. Bài chưa công khai ⇒ chỉ SV đã nộp xem."""
+    now = now or timezone.now()
     config = session.completion or {}
-    quiz = _quiz(config, zid)
     mine = Sub.objects.filter(participant_id=part.pk, quiz_id=zid).first() if part else None
-    if mine is None:
-        if not (part and part.status in OPEN_STATUSES):
-            raise CivicError('Đăng ký đợt để xem và làm bài quiz.', code='closed')
-        if not cp.is_published(quiz):
-            raise CivicError('Bài quiz chưa được Phòng CTSV công khai.', code='closed')
+    quiz = _quiz(config, zid, mine=mine is not None)
+    if mine is None and not (part and part.status in OPEN_STATUSES):
+        raise CivicError('Đăng ký đợt để xem và làm bài quiz.', code='closed')
     res = cp.quiz_result(quiz, {'submitted_at': mine.submitted_at, 'scores': mine.scores} if mine else {})
+    progress = (part.progress if part else None) or {}
+    att = _attempt(progress, zid) if quiz.get('time_limit') else {}
+    timing = _attempt_state(quiz, progress, mine is not None, now)
+    # Có giới hạn thời gian: đề chỉ trả khi đã bấm Bắt đầu và còn giờ (hoặc đã nộp — xem lại bài).
+    show = mine is not None or not quiz.get('time_limit') or (timing['started'] and not timing['expired'])
     return {
+        'time_limit': quiz.get('time_limit'), **timing, 'started_at': att.get('at'),
+        'deadline': _iso(_deadline(quiz, att)) if att else None, 'server_now': _iso(now),
+        'question_count': len(quiz.get('questions') or []),
         'id': quiz['id'], 'title': quiz['title'], 'session_title': session.title,
         'window': _window_state(quiz, now, session), 'opens_at': quiz.get('opens_at'),
         'closes_at': quiz.get('closes_at'), 'max_score': cp.fmt(quiz.get('max_score')),
         'pass_score': cp.fmt(quiz.get('pass_score')), 'ready': cp.quiz_ready(quiz),
-        'quiz_count': len(cp.quizzes_of(config)),
+        'quiz_count': sum(cp.is_published(z) for z in cp.quizzes_of(config)),     # không đếm bài chưa công khai
         'questions': [{**q, 'points': cp.fmt(q['points']),
                        'min': cp.fmt(q['min']) if q.get('min') is not None else None,
                        'max': cp.fmt(q['max']) if q.get('max') is not None else None,
                        'note_image_url': f'/api/civic/sessions/{session.pk}/media/?key={q["note_image"]}'
                        if q.get('note_image') else None}
-                      for q in cp.public_questions(quiz)],
+                      for q in (cp.public_questions(quiz) if show else [])],
         'registered': bool(part and part.status in OPEN_STATUSES),
         'submitted_at': _iso(mine.submitted_at) if mine else None, 'answers': (mine.answers or {}) if mine else {},
         'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
@@ -531,19 +564,50 @@ def quiz_for(student, session, part, zid, now=None):
     }
 
 
-def submit_quiz(student, session, zid, answers, now=None):
-    """Nộp một bài quiz, một lần. Câu tự chấm có điểm ngay; câu còn lại chờ người chấm."""
+def start_quiz(student, session, zid, now=None):
+    """Bắt đầu lượt làm bài có giới hạn thời gian: ghi giờ máy chủ MỘT lần (bấm lại / tải lại không đặt lại)."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        session = S.objects.select_for_update().get(pk=session.pk)
+        quiz = _quiz(session.completion or {}, zid)
+        if not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
+            raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
+        part = _locked_part(session, student)
+        if Sub.objects.filter(participant_id=part.pk, quiz_id=zid).exists():
+            raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
+        starts = dict((part.progress or {}).get('quiz_starts') or {})
+        if quiz.get('time_limit') and zid not in starts:
+            starts[zid] = {'at': now.isoformat(), 'until': cp.attempt_deadline(quiz, now)}
+            part.progress = {**(part.progress or {}), 'quiz_starts': starts}
+            part.save(update_fields=['progress', 'updated_at'])
+    return part
+
+
+def submit_quiz(student, session, zid, answers, now=None, auto=False):
+    """Nộp một bài quiz, một lần. Câu tự chấm có điểm ngay; câu còn lại chờ người chấm.
+
+    Bài có giới hạn thời gian: phải đã bắt đầu; nhận tới hạn + SUBMIT_GRACE giây. `auto` (trình duyệt tự nộp lúc hết
+    giờ) hoặc nộp trong khoảng ân hạn ⇒ nhận phần đã làm, bỏ qua câu bắt buộc còn trống."""
     now = now or timezone.now()
     with transaction.atomic():
         session = S.objects.select_for_update().get(pk=session.pk)
         config = session.completion or {}
         quiz = _quiz(config, zid)
-        if not cp.is_published(quiz) or not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
-            raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         part = _locked_part(session, student)
+        partial = False
+        if quiz.get('time_limit'):
+            att = _attempt(part.progress, zid)
+            if not att:
+                raise CivicError('Bấm "Bắt đầu làm bài" trước khi nộp.', code='closed')
+            deadline = _deadline(quiz, att)
+            if finalized(session) or now > deadline + timedelta(seconds=cp.SUBMIT_GRACE):
+                raise CivicError('Đã hết giờ làm bài — bài không được nhận.', code='closed')
+            partial = now > deadline or (auto and now >= deadline - timedelta(seconds=10))
+        elif not cp.quiz_ready(quiz) or _window_state(quiz, now, session) != 'open':
+            raise CivicError('Bài quiz không trong thời gian làm bài.', code='closed')
         if Sub.objects.filter(participant_id=part.pk, quiz_id=zid).exists():
             raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
-        clean, errors = cp.clean_answers(quiz, answers)
+        clean, errors = cp.clean_answers(quiz, answers, partial=partial)
         if errors:
             raise CivicError('Bài làm chưa hợp lệ, kiểm tra các câu được đánh dấu đỏ.', errors=errors)
         scores = cp.auto_scores(quiz, clean)

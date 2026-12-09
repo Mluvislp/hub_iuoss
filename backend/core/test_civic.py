@@ -252,7 +252,7 @@ class CivicCompletionHubTests(CivicHubBase):
         r = self.client.post(self.quiz_url(), {'answers': {q1: right, q2: 'Hay'}}, format='json')
         self.assertEqual((r.status_code, r.data['state']), (200, 'grading'))
         self.assertEqual(self.client.post(self.quiz_url(), {'answers': {}}, format='json').status_code, 409)
-        self.assertEqual(self.client.get(self.quiz_url('z_khongco')).status_code, 409)
+        self.assertEqual(self.client.get(self.quiz_url('z_khongco')).status_code, 404)
         self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)    # đã nộp ⇒ không hủy
         item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
         self.assertEqual((item['state'], item['total']), ('todo', 2))                # còn Bài 2 chưa làm
@@ -271,15 +271,70 @@ class CivicCompletionHubTests(CivicHubBase):
         cfg['evidence']['published'] = False
         self.session.save()
         items = {i['method']: i for i in self.client.get(self.url()).data['completion']['items']}
-        self.assertEqual(([z['id'] for z in items['quiz']['quizzes']], items['quiz']['hidden']), (['z_00000001'], 1))
+        self.assertEqual(([z['id'] for z in items['quiz']['quizzes']], items['quiz']['total']), (['z_00000001'], 1))
+        self.assertNotIn('hidden', items['quiz'])                                     # không lộ số bài chưa công khai
         self.assertEqual((items['evidence']['published'], 'instructions' in items['evidence']), (False, False))
-        self.assertEqual(self.client.get(self.quiz_url('z_00000002')).status_code, 409)
+        self.assertEqual(self.client.get(self.quiz_url('z_00000002')).status_code, 404)
+        self.assertEqual(self.client.get(self.quiz_url()).data['quiz_count'], 1)
+        cfg['quizzes'][0]['published'] = False                                         # không bài nào công khai
+        self.session.save()
+        d = self.client.get(self.url()).data['completion']
+        self.assertEqual(('quiz' in d['methods'], [i['method'] for i in d['items']]), (False, ['evidence']))
+        self.assertEqual(self.client.get(self.quiz_url()).status_code, 404)
+        cfg['quizzes'][0]['published'] = True
+        self.session.save()
         from django.core.files.uploadedfile import SimpleUploadedFile
         pdf = SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')
         self.assertEqual(self.client.post(self.url('evidence/'), {'files': [pdf]}, format='multipart').status_code, 409)
         self.client.post(self.url('cancel/'))                                       # hủy ⇒ không xem đề nữa
         r = self.client.get(self.quiz_url())
         self.assertEqual((r.status_code, 'Đăng ký' in r.data['detail']), (409, True))
+
+    def timed(self, minutes=30, closes_in=None):
+        cfg = self.session.completion
+        cfg['quizzes'][0]['time_limit'] = minutes
+        if closes_in is not None:
+            cfg['quizzes'][0]['closes_at'] = (timezone.now() + timedelta(minutes=closes_in)).isoformat()
+        self.session.save()
+
+    def test_timed_quiz_start_deadline_and_late_submit(self):
+        """Có giới hạn thời gian: đề chỉ trả sau khi bắt đầu; giờ bắt đầu ghi một lần; quá hạn + ân hạn thì từ chối."""
+        self.timed(30)
+        d = self.client.get(self.quiz_url()).data
+        self.assertEqual((d['time_limit'], d['started'], d['questions'], d['question_count']), (30, False, [], 2))
+        q = self.client.post(self.quiz_url(), {'answers': {}}, format='json')
+        self.assertEqual((q.status_code, 'Bắt đầu' in q.data['detail']), (409, True))     # chưa bắt đầu ⇒ không nộp
+        d = self.client.post(self.url('quiz/z_00000001/start/')).data
+        self.assertEqual((d['started'], len(d['questions'])), (True, 2))
+        part = P.objects.get(session=self.session, student=self.iu)
+        start = part.progress['quiz_starts']['z_00000001']
+        self.assertAlmostEqual((parse_datetime(start['until']) - parse_datetime(start['at'])).total_seconds(), 1800, delta=1)
+        self.client.post(self.url('quiz/z_00000001/start/'))                                          # bấm lại ⇒ giữ giờ cũ
+        self.assertEqual(P.objects.get(pk=part.pk).progress['quiz_starts']['z_00000001'], start)
+        # Quá hạn + ân hạn (giả lập bằng cách lùi giờ bắt đầu) ⇒ từ chối, đề không còn trả
+        past = timezone.now() - timedelta(minutes=40)
+        part.progress['quiz_starts']['z_00000001'] = {'at': past.isoformat(), 'until': (past + timedelta(minutes=30)).isoformat()}
+        part.save()
+        d = self.client.get(self.quiz_url()).data
+        self.assertEqual((d['expired'], d['questions']), (True, []))
+        r = self.client.post(self.quiz_url(), {'answers': {}, 'auto': True}, format='json')
+        self.assertEqual((r.status_code, 'hết giờ' in r.data['detail']), (409, True))
+        item = next(i for i in self.client.get(self.url()).data['completion']['items'] if i['method'] == 'quiz')
+        self.assertEqual((item['quizzes'][0]['started'], item['quizzes'][0]['expired']), (True, True))
+
+    def test_timed_quiz_auto_submit_in_grace_and_closes_cap(self):
+        """Hết giờ: tự nộp trong ân hạn được nhận dù câu bắt buộc còn trống; hạn không vượt giờ đóng bài."""
+        self.timed(30, closes_in=10)
+        d = self.client.post(self.url('quiz/z_00000001/start/')).data
+        self.assertLessEqual((parse_datetime(d['deadline']) - timezone.now()).total_seconds(), 600)  # đóng sau 10 phút
+        part = P.objects.get(session=self.session, student=self.iu)
+        past = timezone.now() - timedelta(minutes=30, seconds=20)                          # hết giờ 20 giây trước
+        part.progress['quiz_starts']['z_00000001'] = {'at': past.isoformat(), 'until': (past + timedelta(minutes=30)).isoformat()}
+        part.save()
+        q1 = d['questions'][0]['id']
+        r = self.client.post(self.quiz_url(), {'answers': {q1: d['questions'][0]['options'][0]['id']}, 'auto': True}, format='json')
+        self.assertEqual((r.status_code, r.data['state']), (200, 'passed'))               # 6/10 (đạt từ 6), tự luận trống = 0
+        self.assertEqual(r.data['score'], '6')
 
     def test_finalized_session_blocks_student_actions(self):
         self.session.completion = {**self.session.completion, 'finalized': {'at': timezone.now().isoformat(), 'by': 1}}

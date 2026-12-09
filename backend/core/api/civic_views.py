@@ -41,6 +41,8 @@ class CivicRequiredMixin:
 
 
 def _error(exc):
+    if exc.code == 'not_found':
+        raise Http404
     code = status.HTTP_409_CONFLICT if exc.code in ('closed', 'conflict', 'full') else status.HTTP_400_BAD_REQUEST
     body = {'detail': str(exc), 'code': exc.code}
     if exc.errors:
@@ -105,7 +107,7 @@ class CivicCancelView(CivicRequiredMixin, APIView):
 
 
 class CivicQuizView(CivicRequiredMixin, APIView):
-    """GET đề một bài quiz (không đáp án) · POST {answers} nộp bài một lần."""
+    """GET đề một bài quiz (không đáp án) · POST {answers, auto} nộp bài một lần (`auto` = tự nộp lúc hết giờ)."""
 
     throttle_scope = 'create_request'
 
@@ -121,10 +123,28 @@ class CivicQuizView(CivicRequiredMixin, APIView):
         student = self.student(request)
         s, _, _ = self.session(student, pk)
         try:
-            civic.submit_quiz(student, s, zid, request.data.get('answers') or {})
+            civic.submit_quiz(student, s, zid, request.data.get('answers') or {}, auto=request.data.get('auto') is True)
         except civic.CivicError as exc:
             return _error(exc)
         logger.info('CIVIC_QUIZ_SUBMIT | uid=%s | student_id=%s | session=%s | quiz=%s',
+                    request.user.ldap_uid, student.pk, s.pk, zid)
+        s, part, _ = self.session(student, pk)
+        return Response(civic.quiz_for(student, s, part, zid))
+
+
+class CivicQuizStartView(CivicRequiredMixin, APIView):
+    """POST — bắt đầu lượt làm bài có giới hạn thời gian (ghi giờ máy chủ một lần) → đề + hạn nộp."""
+
+    throttle_scope = 'create_request'
+
+    def post(self, request, pk, zid):
+        student = self.student(request)
+        s, _, _ = self.session(student, pk)
+        try:
+            civic.start_quiz(student, s, zid)
+        except civic.CivicError as exc:
+            return _error(exc)
+        logger.info('CIVIC_QUIZ_START | uid=%s | student_id=%s | session=%s | quiz=%s',
                     request.user.ldap_uid, student.pk, s.pk, zid)
         s, part, _ = self.session(student, pk)
         return Response(civic.quiz_for(student, s, part, zid))

@@ -101,22 +101,21 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
             {it.method === 'quiz' && (
               <div className="space-y-2">
                 {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Phải đạt cả {it.total} bài · đã đạt {it.passed}/{it.total}.</p>}
-                {!it.quizzes?.length && <p className="text-[0.82rem] text-muted">Phòng CTSV chưa công khai bài quiz.</p>}
-                {!!it.quizzes?.length && !!it.hidden && <p className="text-[0.82rem] text-muted">Còn {it.hidden} bài Phòng CTSV chưa công khai.</p>}
                 {it.quizzes?.map((z) => (
                   <div key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line2 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{z.title}
                         <span className={cn(badge.base, METHOD_STATE_BADGE[z.state] ?? badge.neutral)}>{z.state_label}{z.score ? ` · ${z.score}/${z.max_score}` : ''}</span></p>
                       <p className="text-[0.78rem] text-muted">
-                        {z.ready ? `${z.questions} câu · thang ${z.max_score} · đạt từ ${z.pass_score} · ${z.window === 'upcoming' ? `mở ${hmdmy(z.opens_at)}` : z.window === 'open' ? `hạn ${hmdmy(z.closes_at)}` : 'đã hết hạn'}`
+                        {z.ready ? `${z.questions} câu · thang ${z.max_score} · đạt từ ${z.pass_score}${z.time_limit ? ` · làm trong ${z.time_limit} phút` : ''} · ${z.window === 'upcoming' ? `mở ${hmdmy(z.opens_at)}` : z.window === 'open' ? `hạn ${hmdmy(z.closes_at)}` : 'đã hết hạn'}`
                           : 'Phòng CTSV đang soạn bài này.'}
+                        {z.expired && z.state === 'todo' && <span className="block text-danger-text">Đã hết giờ làm bài — bài không được nộp.</span>}
                       </p>
                     </div>
-                    {canAct && z.ready && (z.window === 'open' || z.state !== 'todo') && (
+                    {canAct && z.ready && !(z.expired && z.state === 'todo') && (z.window === 'open' || z.state !== 'todo' || z.started) && (
                       <Link href={`/dashboard/sinh-hoat-cong-dan/${data.id}/quiz/${z.id}`}
                         className={cn(z.state === 'todo' ? ui.btnPrimary : ui.btnSecondary, 'h-9')}>
-                        {z.state === 'todo' ? 'Làm bài' : 'Xem bài đã nộp'}
+                        {z.state !== 'todo' ? 'Xem bài đã nộp' : z.started ? 'Tiếp tục làm bài' : 'Làm bài'}
                       </Link>
                     )}
                   </div>

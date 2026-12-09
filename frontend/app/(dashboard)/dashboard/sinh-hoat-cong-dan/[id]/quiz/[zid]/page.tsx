@@ -4,12 +4,16 @@
  * Bài quiz của một đợt SHCD — 6 loại câu của form Sự kiện CTV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
  * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ xem lại bài (chỉ đọc) + điểm khi chấm xong.
  * Câu trả lời đang làm được giữ tạm trong trình duyệt (localStorage) để lỡ tải lại trang không mất.
+ *
+ * Bài có giới hạn thời gian (`time_limit`): đề chỉ hiện sau khi bấm "Bắt đầu" (máy chủ ghi giờ bắt đầu một lần).
+ * Đồng hồ đếm theo GIỜ MÁY CHỦ (`server_now` → độ lệch so với máy SV) nên đổi giờ máy không kéo dài được; tải lại /
+ * đổi thiết bị vẫn đúng hạn cũ. Hết giờ ⇒ tự nộp phần đã làm (`auto`), máy chủ chỉ nhận tới hạn + 60 giây.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Loader2, Timer } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -31,6 +35,10 @@ function NoteImage({ path }: { path: string }) {
 }
 
 const empty = (v: string | string[] | undefined) => (Array.isArray(v) ? !v.length : !String(v ?? '').trim());
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(sec).padStart(2, '0');
+};
 
 export default function CivicQuizPage() {
   const { id, zid } = useParams<{ id: string; zid: string }>();
@@ -42,16 +50,63 @@ export default function CivicQuizPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Giờ máy chủ = Date.now() + skew (tính lại mỗi lần nhận dữ liệu) — đồng hồ không phụ thuộc giờ máy SV.
+  const skew = useRef(0);
+  const [tick, setTick] = useState(0);
+  const autoSent = useRef(false);
+  const answersRef = useRef<Answers>({});
+  answersRef.current = answers;
+
+  function receive(q: CivicQuiz) {
+    skew.current = Date.parse(q.server_now) - Date.now();
+    setQuiz(q);
+  }
 
   useEffect(() => {
     api.civic.quiz(sessionId, zid)
       .then((q) => {
-        setQuiz(q);
+        receive(q);
         if (q.submitted_at) { setAnswers(q.answers); return; }
         try { setAnswers(JSON.parse(localStorage.getItem(draftKey) || '{}')); } catch { /* bỏ qua bản nháp hỏng */ }
       })
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được bài quiz.'));
+      .catch((err) => setLoadError(err instanceof ApiError && err.status === 404 ? 'Không tìm thấy bài quiz.'
+        : err instanceof ApiError ? err.message : 'Không tải được bài quiz.'));
   }, [sessionId, zid, draftKey]);
+
+  const running = !!quiz && !!quiz.time_limit && quiz.started && !quiz.expired && !quiz.submitted_at;
+  const left = running && quiz?.deadline ? Date.parse(quiz.deadline) - (Date.now() + skew.current) : null;
+
+  useEffect(() => {
+    if (!running) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [running]);
+
+  // Hết giờ ⇒ tự nộp một lần (thử lại vài lần nếu mạng lỗi, trong 60 giây ân hạn của máy chủ).
+  useEffect(() => {
+    if (left === null || left > 0 || autoSent.current) return;
+    autoSent.current = true;
+    (async () => {
+      setBusy(true); setError(null);
+      for (let i = 0; i < 6; i++) {
+        try {
+          const q = await api.civic.submitQuiz(sessionId, zid, answersRef.current, true);
+          receive(q); setAnswers(q.answers); setErrors({});
+          try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
+          setBusy(false); window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        } catch (err) {
+          if (err instanceof ApiError && err.status !== 0 && err.status < 500) {
+            setError(err.message); break;
+          }
+          await new Promise((r) => setTimeout(r, 5000));
+        }
+      }
+      setBusy(false);
+      api.civic.quiz(sessionId, zid).then(receive).catch(() => {});
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left !== null && left <= 0, tick]);
 
   const back = (
     <Link href={`/dashboard/sinh-hoat-cong-dan/${sessionId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
@@ -62,7 +117,22 @@ export default function CivicQuizPage() {
   if (!quiz) return <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted"><Loader2 size={16} className="animate-spin" />Đang tải…</div>;
 
   const done = !!quiz.submitted_at;
-  const editable = !done && quiz.ready && quiz.registered && quiz.window === 'open';
+  const timed = !!quiz.time_limit;
+  const editable = !done && quiz.ready && quiz.registered
+    && (timed ? running && (left ?? 0) > 0 : quiz.window === 'open');
+  const canStart = timed && !done && !quiz.started && quiz.ready && quiz.registered && quiz.window === 'open';
+  // Còn ít thời gian trước giờ đóng bài hơn số phút làm ⇒ báo trước khi bấm Bắt đầu.
+  const untilClose = quiz.closes_at ? Date.parse(quiz.closes_at) - (Date.now() + skew.current) : null;
+  const short = canStart && untilClose !== null && untilClose < (quiz.time_limit ?? 0) * 60000;
+
+  async function start() {
+    if (!window.confirm(`Bắt đầu làm bài? Bạn có ${short ? clock(untilClose!) + ' (tới giờ đóng bài)' : quiz!.time_limit + ' phút'}; `
+      + 'đồng hồ chạy liên tục kể cả khi thoát trang hoặc tải lại, hết giờ bài tự nộp.')) return;
+    setBusy(true); setError(null);
+    try { receive(await api.civic.startQuiz(sessionId, zid)); }
+    catch (err) { setError(err instanceof ApiError ? err.message : 'Không bắt đầu được, vui lòng thử lại.'); }
+    finally { setBusy(false); }
+  }
   const set = (qid: string, v: string | string[]) => {
     const next = { ...answers, [qid]: v };
     setAnswers(next); setErrors((e) => ({ ...e, [qid]: '' }));
@@ -102,7 +172,7 @@ export default function CivicQuizPage() {
     setBusy(true); setError(null);
     try {
       const q = await api.civic.submitQuiz(sessionId, zid, answers);
-      setQuiz(q); setAnswers(q.answers); setErrors({});
+      receive(q); setAnswers(q.answers); setErrors({});
       try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -158,8 +228,41 @@ export default function CivicQuizPage() {
       </div>
       <p className="-mt-2 text-sm text-muted">{quiz.session_title}{quiz.quiz_count > 1 && ` · một trong ${quiz.quiz_count} bài quiz, phải đạt tất cả`}</p>
       {quiz.ready && (
-        <p className="text-sm text-muted">{quiz.questions.length} câu · thang {quiz.max_score} điểm · đạt từ {quiz.pass_score} điểm · hạn {hmdmy(quiz.closes_at)}
-          {quiz.window === 'open' && !done && <span className="text-[#b45309]"> · {timeLeft(quiz.closes_at)}</span>}</p>
+        <p className="text-sm text-muted">{quiz.question_count} câu · thang {quiz.max_score} điểm · đạt từ {quiz.pass_score} điểm
+          {timed && ` · làm trong ${quiz.time_limit} phút`} · hạn {hmdmy(quiz.closes_at)}
+          {quiz.window === 'open' && !done && !running && <span className="text-[#b45309]"> · {timeLeft(quiz.closes_at)}</span>}</p>
+      )}
+
+      {running && left !== null && (
+        <div className={cn('sticky top-2 z-20 flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-card',
+          left <= 60000 ? 'border-danger-line bg-[#fef2f2] text-danger-text' : left <= 300000 ? 'border-[#fcd34d] bg-[#fffbeb] text-[#b45309]'
+            : 'border-line bg-white text-ink')}>
+          <Timer size={16} />
+          {left > 0 ? <>Còn <span className="tabular-nums">{clock(left)}</span> · hạn nộp {hmdmy(quiz.deadline)}</> : <>Hết giờ — đang nộp bài…</>}
+          <span className="ml-auto hidden text-[0.75rem] font-normal text-muted sm:inline">Hết giờ bài tự nộp</span>
+        </div>
+      )}
+
+      {canStart && (
+        <section className={ui.card}>
+          <div className="space-y-3 px-5 py-5">
+            <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Timer size={16} className="text-slate-500" />
+              Bài làm trong {quiz.time_limit} phút</p>
+            <ul className="list-disc space-y-1 pl-5 text-[0.85rem] text-muted">
+              <li>Đề hiện sau khi bấm <b>Bắt đầu làm bài</b>; đồng hồ chạy liên tục, không dừng khi thoát trang, tải lại hay đổi thiết bị.</li>
+              <li>Hết giờ bài <b>tự nộp</b> phần đã làm; câu chưa trả lời tính 0 điểm. Mỗi sinh viên chỉ làm một lần.</li>
+              {short && <li className="text-[#b45309]">Bài đóng lúc {hmdmy(quiz.closes_at)} — chỉ còn khoảng {clock(untilClose!)} để làm.</li>}
+            </ul>
+            {error && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{error}</p></div>}
+            <button type="button" className={cn(ui.btnPrimary, 'w-full sm:w-auto')} disabled={busy} onClick={start}>
+              {busy && <Loader2 size={15} className="animate-spin" />}Bắt đầu làm bài
+            </button>
+          </div>
+        </section>
+      )}
+      {timed && quiz.expired && !done && (
+        <div className={cn(notice.base, notice.warning)}><Info className={noticeIcon.warning} />
+          <p>Đã hết giờ làm bài (hạn {hmdmy(quiz.deadline)}) — bài không được nộp kịp nên không được ghi nhận.</p></div>
       )}
 
       {done && (
@@ -171,7 +274,7 @@ export default function CivicQuizPage() {
       )}
       {!done && !quiz.ready && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Phòng CTSV đang soạn bài quiz.</p></div>}
       {!done && quiz.ready && !quiz.registered && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Đăng ký đợt trước khi làm bài.</p></div>}
-      {!done && quiz.ready && quiz.window !== 'open' && (
+      {!done && quiz.ready && quiz.window !== 'open' && !running && !(timed && quiz.expired) && (
         <div className={cn(notice.base, notice.neutral)}><Clock className={noticeIcon.neutral} />
           <p>{quiz.window === 'upcoming' ? `Mở làm bài lúc ${hmdmy(quiz.opens_at)}.` : 'Đã hết thời gian làm bài.'}</p></div>
       )}
