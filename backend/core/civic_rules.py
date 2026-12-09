@@ -10,7 +10,9 @@ Luật lấy từ công thức file "Tình trạng SHCD toàn trường" (21/10/
 - Đợt bắt buộc theo hệ × khóa (năm vào học). Một nhóm nhiều loại = chỉ cần MỘT loại trong nhóm
   (vd LK-2 khóa 2025: Đầu khóa + Giữa khóa 1 hoặc 2). Quy chế đổi ⇒ THÊM mốc khóa, không sửa mốc cũ.
 - Không bắt buộc thứ tự: chưa có Đầu khóa vẫn được học Giữa / Cuối khóa nếu đang thiếu.
+- SV trao đổi (MSSV dạng BA26EX023) không phải học SHCD ⇒ "Không áp dụng" (người dùng chốt 09/12/2026).
 """
+import re
 
 DK, GK1, GK2, CK = "DK", "GK1", "GK2", "CK"
 COMPONENTS = (DK, GK1, GK2, CK)
@@ -47,6 +49,12 @@ RESULT_LABELS = {
 }
 
 BACHELOR = "BACHELOR"
+# MSSV SV trao đổi: <2–4 chữ><2 số khóa>EX<số> (BA26EX023, BABA10EX01). Dùng cả ở SQL (`__regex`) nên chỉ cú pháp chung.
+EXCHANGE_CODE_RE = r"^[A-Z]{2,4}[0-9]{2}EX[0-9]+$"
+
+
+def is_exchange(student_code):
+    return bool(re.match(EXCHANGE_CODE_RE, (student_code or "").strip().upper()))
 
 
 def track_for(detailed_major_code):
@@ -91,15 +99,15 @@ def requirement_text(groups):
     return f"{len(groups):02d} đợt: " + " · ".join(group_label(g) for g in groups)
 
 
-def evaluate(degree_code, detailed_major_code, entry_year, done):
-    """Tình trạng SHCD của một SV.
+def evaluate(degree_code, detailed_major_code, entry_year, done, student_code=None):
+    """Tình trạng SHCD của một SV. Bậc khác đại học hoặc SV trao đổi (`student_code`) ⇒ Không áp dụng.
 
     `done`: tập loại đã hoàn thành. Trả dict: track, groups, requirement, met (từng nhóm đã đạt chưa),
     missing (loại còn được học — mọi loại thuộc nhóm chưa đạt), missing_count (số nhóm chưa đạt), result.
     """
     done = set(done or ())
     out = {"track": None, "groups": (), "requirement": "", "met": (), "missing": (), "missing_count": 0}
-    if degree_code != BACHELOR:
+    if degree_code != BACHELOR or is_exchange(student_code):
         out["result"] = RESULT_NA
         return out
     track = track_for(detailed_major_code)

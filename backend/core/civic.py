@@ -57,9 +57,10 @@ class CivicError(ValueError):
 # ── Hồ sơ + tiến độ ──────────────────────────────────────────────────────────
 
 def all_students_q(prefix=''):
-    """SV bậc đại học có trạng thái Đang học. Bản đối ứng: dashboard civic/services.py::all_students_q."""
+    """SV bậc đại học có trạng thái Đang học, trừ SV trao đổi. Bản đối ứng: dashboard civic/services.py::all_students_q."""
     return Q(**{f'{prefix}current_degree_level__code': rules.BACHELOR,
-                f'{prefix}current_status__status_group': 'ACTIVE'})
+                f'{prefix}current_status__status_group': 'ACTIVE'}) & ~Q(
+        **{f'{prefix}current_student_code__regex': rules.EXCHANGE_CODE_RE})
 
 
 def _facts(student):
@@ -76,7 +77,8 @@ def done_components(student):
 
 def evaluate(student, done=None):
     f = _facts(student)
-    return rules.evaluate(f['degree'], f['major'], f['year'], done_components(student) if done is None else done)
+    return rules.evaluate(f['degree'], f['major'], f['year'], done_components(student) if done is None else done,
+                          student.current_student_code)
 
 
 def progress(student):
