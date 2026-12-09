@@ -97,15 +97,14 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
               </span>
               {it.method !== 'attendance' && windowText(it) && <span className="text-[0.78rem] text-muted">{windowText(it)}</span>}
             </div>
-            {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Có mặt đúng buổi đã chọn — Phòng CTSV điểm danh tại chỗ.
-              {c.items.length > 1 && ' Bắt buộc: có mặt rồi mới làm được các phần còn lại.'}</p>}
+            {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Phòng CTSV điểm danh tại buổi.</p>}
             {it.locked && canAct && (
               <div className={cn(notice.base, notice.neutral)}><Lock className={noticeIcon.neutral} />
-                <p>Mở sau khi Phòng CTSV điểm danh sinh viên <b>có mặt</b>.</p></div>
+                <p>Mở sau khi được điểm danh có mặt.</p></div>
             )}
             {it.method === 'quiz' && (
               <div className="space-y-2">
-                {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Phải đạt cả {it.total} bài · đã đạt {it.passed}/{it.total}.</p>}
+                {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Đã đạt {it.passed}/{it.total} bài.</p>}
                 {it.quizzes?.map((z) => (
                   <div key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line2 px-3 py-2.5">
                     <div className="min-w-0 flex-1">

@@ -95,7 +95,7 @@ export default function CivicSessionPage() {
                 <div><p className="text-[0.75rem] text-muted">Loại SHCD</p><p className="font-medium text-ink">{data.component_label}</p></div></div>
               <div className="flex gap-3"><CalendarDays size={16} className="mt-0.5 shrink-0 text-slate-400" />
                 <div><p className="text-[0.75rem] text-muted">Thời gian</p><p className="font-medium text-ink">{civicRange(data.starts_at, data.ends_at)}</p>
-                  {data.slots.length > 1 && <p className="text-[0.78rem] text-muted">{data.slots.length} buổi / ca — chọn một</p>}</div></div>
+                  {data.slots.length > 1 && <p className="text-[0.78rem] text-muted">{data.slots.length} buổi / ca</p>}</div></div>
               {data.location && <div className="flex gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" />
                 <div><p className="text-[0.75rem] text-muted">Địa điểm</p><p className="font-medium text-ink">{data.location}</p></div></div>}
               {data.group && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />

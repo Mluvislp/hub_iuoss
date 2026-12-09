@@ -59,7 +59,7 @@ export default function CivicPage() {
           )}
           {p.result !== 'not_applicable' && <ProgressGrid p={p} />}
           {p.result === 'missing' && p.missing_groups.length > 0 && (
-            <p className="text-[0.8rem] text-muted">Còn thiếu: <span className="font-medium text-ink">{p.missing_groups.join(' · ')}</span>. Đăng ký đợt phù hợp ở danh sách dưới khi Phòng CTSV mở đăng ký.</p>
+            <p className="text-[0.8rem] text-muted">Còn thiếu: <span className="font-medium text-ink">{p.missing_groups.join(' · ')}</span></p>
           )}
         </div>
       </section>

@@ -66,20 +66,17 @@ export default function PublicCivicSessionPage() {
         <div className="space-y-3 px-5 py-5">
           {open && (
             <>
-              {grouped
-                ? <p className="text-sm text-ink">Đang nhận đăng ký — mỗi nhóm có thời gian riêng, xem mục <b>Đối tượng</b>.</p>
-                : <p className="text-sm text-ink">Đang nhận đăng ký tới <b>{hmdmy(data.registration_closes_at)}</b>
-                    <span className="text-[#b45309]"> · {timeLeft(data.registration_closes_at)}</span></p>}
+              {!grouped && <p className="text-sm text-ink">Đang nhận đăng ký tới <b>{hmdmy(data.registration_closes_at)}</b>
+                <span className="text-[#b45309]"> · {timeLeft(data.registration_closes_at)}</span></p>}
               <Link href={loggedIn ? hubPath : loginHref} className={cn(ui.btnPrimary, 'w-full')}>
                 {loggedIn ? 'Đăng ký tham dự' : <><LogIn size={16} />Đăng nhập để đăng ký</>}
               </Link>
-              {!loggedIn && <p className="text-center text-[0.75rem] text-muted">Đăng nhập bằng tài khoản sinh viên, sau đó chọn buổi tham dự.</p>}
             </>
           )}
           {upcoming && (
             <>
               <div className={cn(notice.base, notice.info)}><Clock className={noticeIcon.info} />
-                <p>Mở nhận đăng ký lúc <b>{hmdmy(nextOpen)}</b>{grouped && ' (nhóm sớm nhất)'}.</p></div>
+                <p>Mở nhận đăng ký lúc <b>{hmdmy(nextOpen)}</b>.</p></div>
               <Link href={loggedIn ? hubPath : loginHref} className={cn(ui.btnOutline, 'w-full')}>
                 {loggedIn ? 'Xem trong Hub' : <><LogIn size={16} />Đăng nhập Hub</>}
               </Link>
@@ -94,8 +91,6 @@ export default function PublicCivicSessionPage() {
               </Link>
             </>
           )}
-          <p className="text-[0.75rem] text-muted">Chỉ sinh viên thuộc đối tượng và đang thiếu SHCD {data.component_label} theo chương trình
-            đào tạo mới đăng ký được — Hub tự kiểm tra sau khi đăng nhập.</p>
         </div>
       </section>
     );
@@ -131,7 +126,7 @@ export default function PublicCivicSessionPage() {
                       <div><p className="text-[0.75rem] text-muted">Loại SHCD</p><p className="font-medium text-ink">{data.component_label}</p></div></div>
                     <div className="flex gap-3"><CalendarDays size={16} className="mt-0.5 shrink-0 text-slate-400" />
                       <div><p className="text-[0.75rem] text-muted">Thời gian</p><p className="font-medium text-ink">{civicRange(data.starts_at, data.ends_at)}</p>
-                        {data.slots.length > 1 && <p className="text-[0.78rem] text-muted">{data.slots.length} buổi / ca — chọn một khi đăng ký</p>}</div></div>
+                        {data.slots.length > 1 && <p className="text-[0.78rem] text-muted">{data.slots.length} buổi / ca</p>}</div></div>
                     {data.location && <div className="flex gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" />
                       <div><p className="text-[0.75rem] text-muted">Địa điểm</p><p className="font-medium text-ink">{data.location}</p></div></div>}
                     {!data.groups.length && (
