@@ -7,6 +7,9 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - SV thấy đợt khi: đã công bố VÀ ((thuộc đối tượng chung VÀ đang thiếu đúng loại SHCD của đợt) HOẶC có trong danh sách
   chỉ định / bổ sung VÀ chưa hoàn thành loại đó), hoặc SV đã có dòng tham gia ở đợt (để theo dõi kết quả).
 - Đăng ký / hủy chỉ trong thời gian đăng ký. Tự nhận theo sức chứa từng buổi / ca (không cần duyệt).
+- Đối tượng Theo bộ lọc chia NHÓM ĐĂNG KÝ (luật ở civic_rules.py): SV thuộc nhóm nào thì đăng ký / đổi buổi / hủy trong
+  thời gian của nhóm đó và tính vào số lượng của nhóm (`progress.group`, ghi lúc đăng ký). SV chỉ có trong danh sách bổ
+  sung dùng thời gian chung của đợt.
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
 - Đợt đã CHỐT KẾT QUẢ (`completion.finalized`, Dashboard) ⇒ không đăng ký / hủy / nộp quiz / nộp minh chứng được nữa.
 - Bài quiz / nơi nộp minh chứng chỉ hiện khi Phòng CTSV bấm CÔNG KHAI (`published`); đề quiz chỉ cho SV đã đăng ký.
@@ -122,17 +125,48 @@ def finalized(session):
 
 
 def registration_state(session, now=None):
-    """unset | upcoming | open | closed (đợt đã chốt kết quả ⇒ closed)."""
+    """unset | upcoming | open | closed của CẢ ĐỢT (đợt đã chốt kết quả ⇒ closed); gộp thời gian chung + các nhóm."""
     if finalized(session):
         return 'closed'
-    if not session.registration_opens_at or not session.registration_closes_at:
-        return 'unset'
     now = now or timezone.now()
-    if now < session.registration_opens_at:
-        return 'upcoming'
-    if now >= session.registration_closes_at:
-        return 'closed'
-    return 'open'
+    states = [rules.window_state(session.registration_opens_at, session.registration_closes_at, now)]
+    states += [rules.window_state(g.get('opens_at'), g.get('closes_at'), now)
+               for g in groups_of(session) if g.get('opens_at')]
+    return rules.combined_state(states)
+
+
+def groups_of(session):
+    return rules.audience_groups(session.audience_filter) if session.audience_mode == S.MODE_FILTER else []
+
+
+def placement(student, session, part=None):
+    """Nhóm đăng ký áp cho SV (None = thời gian chung): dòng đang hiệu lực giữ nhóm đã ghi lúc đăng ký; chưa đăng ký /
+    đã hủy thì xét theo hồ sơ hiện tại."""
+    if part is not None and part.status != P.CANCELLED:
+        return rules.group_by_id(session.audience_filter, (part.progress or {}).get('group')) \
+            if session.audience_mode == S.MODE_FILTER else None
+    if session.audience_mode != S.MODE_FILTER:
+        return None
+    f = _facts(student)
+    return rules.group_for(session.audience_filter, f['degree'], f['status_group'], f['year'], f['department_id'],
+                           rules.track_for(f['major']))
+
+
+def student_window(session, group, now=None):
+    """(trạng thái, mở, đóng) thời gian đăng ký / hủy áp cho SV — của nhóm nếu nhóm có thời gian riêng."""
+    if group and group.get('opens_at'):
+        opens, closes = parse_datetime(group['opens_at']), parse_datetime(group['closes_at'])
+    else:
+        opens, closes = session.registration_opens_at, session.registration_closes_at
+    state = 'closed' if finalized(session) else rules.window_state(opens, closes, now or timezone.now())
+    return state, opens, closes
+
+
+def group_taken(session, gid, exclude_student=None):
+    qs = P.objects.filter(session_id=session.pk, status__in=P.ACTIVE, progress__group=gid)
+    if exclude_student is not None:
+        qs = qs.exclude(student_id=exclude_student)
+    return qs.count()
 
 
 def in_audience(student, session, listed=None):
@@ -216,21 +250,27 @@ def _my(session, part):
             'slot_id': part.slot_id, 'slot_label': (slot or {}).get('label', ''), 'note': part.note or ''}
 
 
-def serialize(session, part, reason, now=None, detail=False):
+def serialize(student, session, part, reason, now=None, detail=False):
     now = now or timezone.now()
     start, end = _range(session)
-    state = registration_state(session, now)
+    group = placement(student, session, part)
+    state, opens, closes = student_window(session, group, now)
     out = {
         'id': session.pk, 'title': session.title, 'component': session.component,
         'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
         'location': session.location or '', 'starts_at': _iso(start), 'ends_at': _iso(end),
         'ended': bool(end and now >= end), 'registration_state': state,
-        'registration_opens_at': _iso(session.registration_opens_at),
-        'registration_closes_at': _iso(session.registration_closes_at),
+        'registration_opens_at': _iso(opens), 'registration_closes_at': _iso(closes),
         'slot_count': len(_slots(session)), 'my': _my(session, part),
         'eligible': not reason, 'reason': reason,
     }
     if detail:
+        out['group'] = None
+        if group and group.get('label'):
+            taken, cap = group_taken(session, group['id']), group.get('capacity')
+            mine = bool(part and part.status != P.CANCELLED)
+            out['group'] = {'label': group['label'], 'capacity': cap, 'taken': taken,
+                            'full': bool(cap) and taken >= cap and not mine}
         out['completion'] = completion_view(session, part, now)
         taken = slot_taken(session)
         out['description'] = session.description or ''
@@ -246,7 +286,7 @@ def serialize(session, part, reason, now=None, detail=False):
 def overview(student):
     now = timezone.now()
     return {'progress': progress(student),
-            'sessions': [serialize(s, p, r, now) for s, p, r in visible_sessions(student, now)]}
+            'sessions': [serialize(student, s, p, r, now) for s, p, r in visible_sessions(student, now)]}
 
 
 # ── Đăng ký / hủy ────────────────────────────────────────────────────────────
@@ -256,15 +296,17 @@ def register(student, session, slot_id, now=None):
     now = now or timezone.now()
     with transaction.atomic():
         session = S.objects.select_for_update().get(pk=session.pk)     # khoá dòng đợt: đếm chỗ không vượt
-        if registration_state(session, now) != 'open':
-            raise CivicError('Đợt không trong thời gian nhận đăng ký.', code='closed')
+        part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
+        group = placement(student, session, part)
+        if student_window(session, group, now)[0] != 'open':
+            raise CivicError('Đợt không trong thời gian nhận đăng ký'
+                             + (f' của {group["label"]}.' if group and group.get('label') else '.'), code='closed')
         slots = _slots(session)
         if not slot_id and len(slots) == 1:
             slot_id = slots[0]['id']
         slot = _slot(session, slot_id)
         if slot is None:
             raise CivicError('Chọn buổi / ca tham dự.')
-        part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
         if part and part.status in (P.COMPLETED, P.ABSENT, P.FAILED):
             raise CivicError('Đợt này đã được Phòng CTSV ghi nhận, không đăng ký lại được.', code='closed')
         reason = eligibility(student, session)
@@ -281,32 +323,40 @@ def register(student, session, slot_id, now=None):
                      .exclude(student_id=student.pk).count())
             if taken >= cap:
                 raise CivicError('Buổi / ca này đã đủ chỗ. Chọn buổi khác.', code='full')
+        renew = part is None or part.status == P.CANCELLED
+        if renew and group and group.get('capacity') and group_taken(session, group['id'], student.pk) >= group['capacity']:
+            raise CivicError(f'{group.get("label") or "Nhóm"} đã đủ số lượng đăng ký.', code='full')
+        gid = group['id'] if group else None
         if part is None:
             try:
                 with transaction.atomic():
                     part = P.objects.create(session_id=session.pk, student_id=student.pk,
                                             student_code=student.current_student_code, slot_id=slot_id,
-                                            status=P.REGISTERED, source='hub', registered_at=now)
+                                            status=P.REGISTERED, source='hub', registered_at=now,
+                                            progress={'group': gid} if gid else {})
             except IntegrityError:
                 raise CivicError('Đăng ký vừa được gửi ở nơi khác. Hãy tải lại trang.', code='conflict')
         else:
             if part.status == P.CANCELLED:
                 part.registered_at, part.cancelled_at = now, None
+                progress = {k: v for k, v in (part.progress or {}).items() if k != 'group'}
+                part.progress = {**progress, 'group': gid} if gid else progress
             part.status, part.slot_id = P.REGISTERED, slot_id
             part.student_code = student.current_student_code
-            part.save(update_fields=['status', 'slot_id', 'registered_at', 'cancelled_at', 'student_code', 'updated_at'])
+            part.save(update_fields=['status', 'slot_id', 'registered_at', 'cancelled_at', 'student_code', 'progress',
+                                     'updated_at'])
     return part
 
 
 def cancel(student, session, now=None):
     if finalized(session):
         raise CivicError('Đợt đã chốt kết quả, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
-    if registration_state(session, now) != 'open':
-        raise CivicError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
     with transaction.atomic():
         part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
         if part is None or part.status != P.REGISTERED:
             raise CivicError('Không có đăng ký để hủy.', code='closed')
+        if student_window(session, placement(student, session, part), now)[0] != 'open':
+            raise CivicError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
         pr = part.progress or {}
         if Sub.objects.filter(participant_id=part.pk).exists() or (pr.get(cp.EVIDENCE) or {}).get('files'):
             raise CivicError('Đã nộp bài quiz / minh chứng — không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')

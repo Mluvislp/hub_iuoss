@@ -8,6 +8,7 @@ from unittest import skipUnless
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
 from core import civic_completion as cp
@@ -133,6 +134,47 @@ class CivicHubTests(CivicHubBase):
         P.objects.filter(session=rec, student=self.iu).update(status='absent')
         self.assertEqual(len(self.client.get('/api/civic/').data['sessions']), 1)
         self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 200)
+
+    def groups(self, ba=(-1, 24), it=(24, 48), ba_cap=1):
+        """Hai nhóm đăng ký: BA (đang mở, 1 suất) và IT (mở sau); mốc tính bằng giờ so với bây giờ."""
+        now = timezone.now()
+        at = lambda h: (now + timedelta(hours=h)).isoformat()  # noqa: E731
+        g = lambda gid, label, dept, win, cap: {  # noqa: E731
+            'id': gid, 'label': label, 'status_groups': ['ACTIVE'], 'years': [], 'department_ids': [dept], 'tracks': [],
+            'opens_at': at(win[0]), 'closes_at': at(win[1]), 'capacity': cap}
+        self.session.audience_filter = {'groups': [g('g_ba', 'Nhóm BA', self.ba.pk, ba, ba_cap),
+                                                   g('g_it', 'Nhóm IT', self.it.pk, it, None)]}
+        self.session.save()
+
+    def test_registration_groups_window_and_capacity(self):
+        self.groups()
+        r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(P.objects.get(session=self.session, student=self.iu).progress['group'], 'g_ba')
+        self.assertEqual((r.data['group']['label'], r.data['group']['taken'], r.data['group']['full']), ('Nhóm BA', 1, False))
+        # SV BA khác: nhóm hết suất (buổi chiều vẫn còn chỗ)
+        other = Student.objects.create(current_student_code='BABAIU25004', full_name='x', current_degree_level=self.iu.current_degree_level,
+                                       current_status=self.iu.current_status, current_department=self.ba,
+                                       detailed_major_code='IUBA', academic_entry_year=2025)
+        self.login(other)
+        self.assertTrue(self.client.get(self.url()).data['group']['full'])
+        r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
+        self.assertEqual((r.status_code, r.data['code']), (409, 'full'))
+        # SV IT: thấy đợt, nhưng nhóm IT chưa mở ⇒ thời gian hiện là của nhóm IT
+        self.login(self.it25)
+        d = self.client.get(self.url()).data
+        self.assertEqual((d['registration_state'], d['group']['label']), ('upcoming', 'Nhóm IT'))
+        self.assertEqual(d['registration_opens_at'][:16], timezone.localtime(
+            parse_datetime(self.session.audience_filter['groups'][1]['opens_at'])).isoformat()[:16])
+        r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
+        self.assertEqual((r.status_code, r.data['code']), (409, 'closed'))
+        # Nhóm BA hết hạn ⇒ không đổi buổi / hủy được dù thời gian chung còn mở
+        self.groups(ba=(-5, -1))
+        self.login(self.iu)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0001'}, format='json').status_code, 409)
+        self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)
+        self.groups(ba=(-1, 24))
+        self.assertEqual(self.client.post(self.url('cancel/')).data['my']['status'], 'cancelled')
 
     def test_closed_window_and_flag(self):
         self.session.registration_closes_at = timezone.now() - timedelta(minutes=1)

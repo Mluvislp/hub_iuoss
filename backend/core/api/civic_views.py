@@ -56,7 +56,7 @@ class CivicSessionDetailView(CivicRequiredMixin, APIView):
     def get(self, request, pk):
         student = self.student(request)
         s, part, reason = self.session(student, pk)
-        return Response(civic.serialize(s, part, reason, detail=True))
+        return Response(civic.serialize(student, s, part, reason, detail=True))
 
 
 class CivicRegisterView(CivicRequiredMixin, APIView):
@@ -72,7 +72,7 @@ class CivicRegisterView(CivicRequiredMixin, APIView):
         logger.info('CIVIC_REGISTER | uid=%s | student_id=%s | session=%s | slot=%s',
                     request.user.ldap_uid, student.pk, s.pk, part.slot_id)
         s, part, reason = self.session(student, pk)
-        return Response(civic.serialize(s, part, reason, detail=True))
+        return Response(civic.serialize(student, s, part, reason, detail=True))
 
 
 class CivicCancelView(CivicRequiredMixin, APIView):
@@ -85,7 +85,7 @@ class CivicCancelView(CivicRequiredMixin, APIView):
             return _error(exc)
         logger.info('CIVIC_CANCEL | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
         s, part, reason = self.session(student, pk)
-        return Response(civic.serialize(s, part, reason, detail=True))
+        return Response(civic.serialize(student, s, part, reason, detail=True))
 
 
 class CivicQuizView(CivicRequiredMixin, APIView):
@@ -129,7 +129,7 @@ class CivicEvidenceView(CivicRequiredMixin, APIView):
             return _error(exc)
         logger.info('CIVIC_EVIDENCE | uid=%s | student_id=%s | session=%s', request.user.ldap_uid, student.pk, s.pk)
         s, part, reason = self.session(student, pk)
-        return Response(civic.serialize(s, part, reason, detail=True))
+        return Response(civic.serialize(student, s, part, reason, detail=True))
 
 
 class CivicMediaView(CivicRequiredMixin, APIView):
