@@ -543,6 +543,15 @@ export const api = {
       return `${API_BASE}${path.slice(4)}`;   // path dạng /api/public/… — ảnh công khai, dùng thẳng trong <img>
     },
   },
+  /** Trang công khai của đợt SHCD (link / QR chia sẻ) — KHÔNG gửi token, không chuyển về /login. */
+  civicPublic: {
+    async get(id: number): Promise<import('./types').CivicSessionPublic> {
+      const res = await fetch(`${API_BASE}/public/civic-sessions/${id}/`);
+      const data = res.headers.get('Content-Type')?.includes('application/json') ? await res.json() : {};
+      if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);
+      return data as import('./types').CivicSessionPublic;
+    },
+  },
   civic: {
     overview(): Promise<{ progress: import('./types').CivicProgress; sessions: import('./types').CivicSessionSummary[] }> {
       return request('/civic/');
