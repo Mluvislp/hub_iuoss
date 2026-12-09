@@ -4,7 +4,7 @@ BẢN SONG SINH — giống hệt `hub_iuoss/backend/core/civic_completion.py` (
 Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 
 Cấu hình đợt (`civic_sessions.completion`):
-    {"methods": ["attendance", "quiz", "evidence"],              # chọn 0–3; trống = staff tự đánh dấu
+    {"methods": ["attendance", "quiz", "evidence"],              # đợt đăng ký: Điểm danh BẮT BUỘC + 0–2 cách còn lại
      "quizzes": [{"id": "z_…", "title": "Bài 1", "max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso,
                   "time_limit": 30, "published": true, "questions": [câu…]}, …],  # 1 hoặc nhiều bài — ĐẠT TẤT CẢ
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso,
@@ -12,6 +12,9 @@ Cấu hình đợt (`civic_sessions.completion`):
 
 `published`: staff bấm công khai ⇒ Hub mới hiện bài quiz / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
 cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub (Hub không lộ gì: tên, số bài).
+
+Điểm danh bắt buộc (người dùng chốt 09/12/2026): SV chỉ làm quiz / nộp minh chứng SAU KHI được điểm danh Có mặt
+(`needs_attendance`). Cấu hình cũ chưa có "attendance" vẫn được xét như có (`methods_of` luôn thêm khi có cách khác).
 
 `time_limit` (phút, trống = không giới hạn): SV bấm "Bắt đầu" thì Hub mới trả đề và ghi giờ bắt đầu vào
 `progress.quiz_starts[zid] = {"at": iso, "until": iso}` (một lần, không đặt lại). Hạn nộp `attempt_deadline` = bắt đầu +
@@ -129,7 +132,21 @@ def _date(value):
 
 
 def methods_of(config):
-    return [m for m in (config or {}).get("methods") or [] if m in METHODS]
+    """Các cách ghi nhận, theo thứ tự chuẩn. Có quiz / minh chứng mà cấu hình cũ thiếu điểm danh ⇒ vẫn có điểm danh
+    (bắt buộc). Không cách nào (đợt chỉ ghi nhận) ⇒ []."""
+    chosen = set((config or {}).get("methods") or [])
+    if chosen & {QUIZ, EVIDENCE}:
+        chosen.add(ATTENDANCE)
+    return [m for m in METHODS if m in chosen]
+
+
+def attended(progress):
+    return ((progress or {}).get(ATTENDANCE) or {}).get("state") == PRESENT
+
+
+def needs_attendance(config, progress):
+    """SV chưa được điểm danh Có mặt ⇒ chưa được làm quiz / nộp minh chứng."""
+    return ATTENDANCE in methods_of(config) and not attended(progress)
 
 
 def is_auto(q):

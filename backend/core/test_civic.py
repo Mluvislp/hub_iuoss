@@ -237,6 +237,8 @@ class CivicCompletionHubTests(CivicHubBase):
                                                 'published': True, **win}}
         self.session.save()
         self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
+        # Điểm danh bắt buộc: có mặt rồi mới làm quiz / nộp minh chứng
+        P.objects.filter(session=self.session, student=self.iu).update(progress={'attendance': {'state': 'present'}})
 
     def quiz_url(self, zid='z_00000001'):
         return self.url(f'quiz/{zid}/')
@@ -279,7 +281,7 @@ class CivicCompletionHubTests(CivicHubBase):
         cfg['quizzes'][0]['published'] = False                                         # không bài nào công khai
         self.session.save()
         d = self.client.get(self.url()).data['completion']
-        self.assertEqual(('quiz' in d['methods'], [i['method'] for i in d['items']]), (False, ['evidence']))
+        self.assertEqual(('quiz' in d['methods'], [i['method'] for i in d['items']]), (False, ['attendance', 'evidence']))
         self.assertEqual(self.client.get(self.quiz_url()).status_code, 404)
         cfg['quizzes'][0]['published'] = True
         self.session.save()
@@ -289,6 +291,36 @@ class CivicCompletionHubTests(CivicHubBase):
         self.client.post(self.url('cancel/'))                                       # hủy ⇒ không xem đề nữa
         r = self.client.get(self.quiz_url())
         self.assertEqual((r.status_code, 'Đăng ký' in r.data['detail']), (409, True))
+
+    def test_quiz_and_evidence_need_attendance(self):
+        """Điểm danh bắt buộc: chưa có mặt ⇒ không có đề, không nộp quiz / minh chứng; có mặt rồi mới làm."""
+        part = P.objects.get(session=self.session, student=self.iu)
+        part.progress = {}
+        part.save()
+        d = self.client.get(self.quiz_url()).data
+        self.assertEqual((d['need_attendance'], d['questions']), (True, []))
+        self.assertEqual(self.client.post(self.quiz_url(), {'answers': {}}, format='json').status_code, 409)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        pdf = SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')
+        r = self.client.post(self.url('evidence/'), {'files': [pdf]}, format='multipart')
+        self.assertEqual((r.status_code, 'điểm danh' in r.data['detail']), (409, True))
+        items = {i['method']: i for i in self.client.get(self.url()).data['completion']['items']}
+        self.assertEqual((items['attendance']['locked'], items['quiz']['locked'], items['evidence']['locked']), (False, True, True))
+        part.progress = {'attendance': {'state': 'present'}}
+        part.save()
+        self.assertEqual(len(self.client.get(self.quiz_url()).data['questions']), 2)
+
+    def test_description_is_sanitized_html(self):
+        self.session.description = '<p><b>Đậm</b> <script>x()</script><a href="javascript:x()">l</a></p>'
+        self.session.save()
+        d = self.client.get(self.url()).data['description']
+        self.assertIn('<b>Đậm</b>', d)
+        self.assertNotIn('script', d)
+        self.assertNotIn('javascript', d)
+        self.session.description = 'Dòng 1\nDòng 2'                                   # mô tả chữ trơn cũ
+        self.session.save()
+        self.assertEqual(self.client.get(f'/api/public/civic-sessions/{self.session.pk}/').data['description'],
+                         '<p>Dòng 1<br>Dòng 2</p>')
 
     def timed(self, minutes=30, closes_in=None):
         cfg = self.session.completion

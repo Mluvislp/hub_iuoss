@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { hmdmy, timeLeft } from '@/components/volunteer';
 import { civicRange } from '@/components/civic';
 import { PublicBrand } from '@/components/public-brand';
+import { RichText } from '@/components/rich-text';
 import type { CivicSessionPublic } from '@/lib/types';
 
 const AUDIENCE: Record<string, string> = {
@@ -149,7 +150,7 @@ export default function PublicCivicSessionPage() {
 
               <div className="min-w-0 space-y-4 lg:order-1">
                 {data.description && (
-                  <section className={ui.card}><div className="whitespace-pre-line px-5 py-4 text-[0.9rem] leading-relaxed text-ink">{data.description}</div></section>
+                  <section className={ui.card}><div className="px-5 py-4"><RichText html={data.description} /></div></section>
                 )}
 
                 {data.groups.length > 0 && (

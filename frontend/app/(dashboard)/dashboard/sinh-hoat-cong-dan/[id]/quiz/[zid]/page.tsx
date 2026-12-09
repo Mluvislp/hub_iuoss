@@ -118,9 +118,9 @@ export default function CivicQuizPage() {
 
   const done = !!quiz.submitted_at;
   const timed = !!quiz.time_limit;
-  const editable = !done && quiz.ready && quiz.registered
+  const editable = !done && quiz.ready && quiz.registered && !quiz.need_attendance
     && (timed ? running && (left ?? 0) > 0 : quiz.window === 'open');
-  const canStart = timed && !done && !quiz.started && quiz.ready && quiz.registered && quiz.window === 'open';
+  const canStart = timed && !done && !quiz.started && quiz.ready && quiz.registered && !quiz.need_attendance && quiz.window === 'open';
   // Còn ít thời gian trước giờ đóng bài hơn số phút làm ⇒ báo trước khi bấm Bắt đầu.
   const untilClose = quiz.closes_at ? Date.parse(quiz.closes_at) - (Date.now() + skew.current) : null;
   const short = canStart && untilClose !== null && untilClose < (quiz.time_limit ?? 0) * 60000;
@@ -274,6 +274,10 @@ export default function CivicQuizPage() {
       )}
       {!done && !quiz.ready && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Phòng CTSV đang soạn bài quiz.</p></div>}
       {!done && quiz.ready && !quiz.registered && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Đăng ký đợt trước khi làm bài.</p></div>}
+      {!done && quiz.registered && quiz.need_attendance && (
+        <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} />
+          <p>Bài quiz mở sau khi Phòng CTSV điểm danh sinh viên <b>có mặt</b> ở buổi đã đăng ký.</p></div>
+      )}
       {!done && quiz.ready && quiz.window !== 'open' && !running && !(timed && quiz.expired) && (
         <div className={cn(notice.base, notice.neutral)}><Clock className={noticeIcon.neutral} />
           <p>{quiz.window === 'upcoming' ? `Mở làm bài lúc ${hmdmy(quiz.opens_at)}.` : 'Đã hết thời gian làm bài.'}</p></div>

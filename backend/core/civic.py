@@ -15,6 +15,9 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Bài quiz / nơi nộp minh chứng chỉ hiện khi Phòng CTSV bấm CÔNG KHAI (`published`); đề quiz chỉ cho SV đã đăng ký.
   Bài quiz chưa công khai: KHÔNG lộ gì (tên, số bài, dòng "chưa công khai"); gọi thẳng ⇒ 404. Bài SV đã nộp vẫn hiện
   cho chính SV đó dù sau đó bị ẩn.
+- Điểm danh bắt buộc: SV chỉ làm quiz / nộp minh chứng sau khi Phòng CTSV điểm danh Có mặt (`cp.needs_attendance`).
+- Mô tả đợt là HTML từ CKEditor (Dashboard) — luôn lọc lại (`richtext.sanitize`) trước khi trả; mô tả chữ trơn cũ ⇒
+  đoạn văn + xuống dòng.
 - Bài quiz có giới hạn thời gian (`time_limit` phút): đề chỉ trả sau khi SV bấm Bắt đầu (`start_quiz` ghi giờ máy chủ
   một lần vào `progress.quiz_starts`); nộp tới hạn + `cp.SUBMIT_GRACE` giây, quá thì từ chối. Đồng hồ trên Hub đếm theo
   giờ máy chủ (`server_now`) — đổi giờ máy, tải lại, đổi thiết bị đều không kéo dài được.
@@ -35,6 +38,7 @@ from . import civic_completion as cp
 from . import civic_rules as rules
 from .insurance_contract import WorkflowError
 from .insurance_files import inspect_upload
+from .richtext import sanitize
 from .civic_models import CivicParticipant as P
 from .civic_models import CivicQuizSubmission as Sub
 from .civic_models import CivicSession as S
@@ -281,7 +285,7 @@ def serialize(student, session, part, reason, now=None, detail=False):
                             'full': bool(cap) and taken >= cap and not mine}
         out['completion'] = completion_view(session, part, now)
         taken = slot_taken(session)
-        out['description'] = session.description or ''
+        out['description'] = sanitize(session.description or '')
         out['slots'] = [{
             'id': s['id'], 'label': s.get('label') or '', 'starts_at': _iso(parse_datetime(s['starts_at'])),
             'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or '',
@@ -338,7 +342,7 @@ def serialize_public(session, now=None):
     return {
         'id': session.pk, 'title': session.title, 'component': session.component,
         'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
-        'description': session.description or '', 'location': session.location or '',
+        'description': sanitize(session.description or ''), 'location': session.location or '',
         'starts_at': _iso(start), 'ends_at': _iso(end), 'ended': bool(end and now >= end),
         'registration_state': registration_state(session, now),
         'registration_opens_at': _iso(session.registration_opens_at),
@@ -452,9 +456,11 @@ def completion_view(session, part, now=None):
     progress = (part.progress if part else None) or {}
     mine = set(Sub.objects.filter(participant_id=part.pk).values_list('quiz_id', flat=True)) if part else set()
     out = {'methods': methods, 'items': []}
+    locked = cp.needs_attendance(config, progress)          # chưa điểm danh Có mặt ⇒ chưa làm quiz / nộp minh chứng
     for m in methods:
         state = cp.method_state(config, progress, m)
-        item = {'method': m, 'label': cp.METHOD_LABELS[m], 'state': state, 'state_label': cp.STATE_LABELS[m][state]}
+        item = {'method': m, 'label': cp.METHOD_LABELS[m], 'state': state, 'state_label': cp.STATE_LABELS[m][state],
+                'locked': locked and m != cp.ATTENDANCE}
         if m == cp.QUIZ:
             agg = cp.quizzes_result(config, progress)
             shown = [(z, r) for z, r in agg['items'] if cp.is_published(z) or z['id'] in mine]
@@ -484,6 +490,11 @@ def completion_view(session, part, now=None):
         out['items'].append(item)
     out['methods'] = [i['method'] for i in out['items']]
     return out
+
+
+def _check_attended(session, part):
+    if cp.needs_attendance(session.completion or {}, part.progress):
+        raise CivicError('Làm bài quiz / nộp minh chứng sau khi Phòng CTSV điểm danh sinh viên có mặt.', code='closed')
 
 
 def _attempt(progress, zid):
@@ -540,9 +551,11 @@ def quiz_for(student, session, part, zid, now=None):
     progress = (part.progress if part else None) or {}
     att = _attempt(progress, zid) if quiz.get('time_limit') else {}
     timing = _attempt_state(quiz, progress, mine is not None, now)
-    # Có giới hạn thời gian: đề chỉ trả khi đã bấm Bắt đầu và còn giờ (hoặc đã nộp — xem lại bài).
-    show = mine is not None or not quiz.get('time_limit') or (timing['started'] and not timing['expired'])
+    need = mine is None and cp.needs_attendance(config, progress)
+    # Đề chỉ trả khi: đã nộp (xem lại) hoặc (đã điểm danh Có mặt và (không giới hạn giờ hoặc đã Bắt đầu, còn giờ)).
+    show = mine is not None or (not need and (not quiz.get('time_limit') or (timing['started'] and not timing['expired'])))
     return {
+        'need_attendance': need,
         'time_limit': quiz.get('time_limit'), **timing, 'started_at': att.get('at'),
         'deadline': _iso(_deadline(quiz, att)) if att else None, 'server_now': _iso(now),
         'question_count': len(quiz.get('questions') or []),
@@ -575,6 +588,7 @@ def start_quiz(student, session, zid, now=None):
         part = _locked_part(session, student)
         if Sub.objects.filter(participant_id=part.pk, quiz_id=zid).exists():
             raise CivicError('Sinh viên đã nộp bài quiz này.', code='conflict')
+        _check_attended(session, part)
         starts = dict((part.progress or {}).get('quiz_starts') or {})
         if quiz.get('time_limit') and zid not in starts:
             starts[zid] = {'at': now.isoformat(), 'until': cp.attempt_deadline(quiz, now)}
@@ -594,6 +608,7 @@ def submit_quiz(student, session, zid, answers, now=None, auto=False):
         config = session.completion or {}
         quiz = _quiz(config, zid)
         part = _locked_part(session, student)
+        _check_attended(session, part)
         partial = False
         if quiz.get('time_limit'):
             att = _attempt(part.progress, zid)
@@ -660,6 +675,7 @@ def upload_evidence(student, session, uploads, now=None):
             if _window_state(ev, now, session) != 'open':
                 raise CivicError('Không trong thời gian nộp minh chứng.', code='closed')
             part = _locked_part(session, student)
+            _check_attended(session, part)
             progress = dict(part.progress or {})
             ep = progress.get(cp.EVIDENCE) or {}
             if ep.get('state') == cp.APPROVED:

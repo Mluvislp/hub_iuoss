@@ -155,6 +155,8 @@ export interface CivicCompletionItem {
   label: string;
   state: string;
   state_label: string;
+  /** Quiz / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
+  locked?: boolean;
   window?: 'unset' | 'upcoming' | 'open' | 'closed';
   ready?: boolean;
   opens_at?: string | null;
@@ -221,6 +223,8 @@ export interface CivicQuiz {
   max_score: string;
   pass_score: string;
   ready: boolean;
+  /** Chưa được điểm danh Có mặt ⇒ chưa có đề, chưa làm được. */
+  need_attendance: boolean;
   /** Có giới hạn thời gian: đề (`questions`) chỉ có sau khi bắt đầu và còn giờ. Giờ tính theo máy chủ (`server_now`). */
   time_limit: number | null;
   started: boolean;
