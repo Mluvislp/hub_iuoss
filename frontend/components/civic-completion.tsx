@@ -8,7 +8,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Loader2, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Loader2, Lock, Upload } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -97,7 +97,12 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
               </span>
               {it.method !== 'attendance' && windowText(it) && <span className="text-[0.78rem] text-muted">{windowText(it)}</span>}
             </div>
-            {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Có mặt đúng buổi đã chọn — Phòng CTSV điểm danh tại chỗ.</p>}
+            {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Có mặt đúng buổi đã chọn — Phòng CTSV điểm danh tại chỗ.
+              {c.items.length > 1 && ' Bắt buộc: có mặt rồi mới làm được các phần còn lại.'}</p>}
+            {it.locked && canAct && (
+              <div className={cn(notice.base, notice.neutral)}><Lock className={noticeIcon.neutral} />
+                <p>Mở sau khi Phòng CTSV điểm danh sinh viên <b>có mặt</b>.</p></div>
+            )}
             {it.method === 'quiz' && (
               <div className="space-y-2">
                 {(it.total ?? 0) > 1 && <p className="text-[0.82rem] text-muted">Phải đạt cả {it.total} bài · đã đạt {it.passed}/{it.total}.</p>}
@@ -112,7 +117,7 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
                         {z.expired && z.state === 'todo' && <span className="block text-danger-text">Đã hết giờ làm bài — bài không được nộp.</span>}
                       </p>
                     </div>
-                    {canAct && z.ready && !(z.expired && z.state === 'todo') && (z.window === 'open' || z.state !== 'todo' || z.started) && (
+                    {canAct && !it.locked && z.ready && !(z.expired && z.state === 'todo') && (z.window === 'open' || z.state !== 'todo' || z.started) && (
                       <Link href={`/dashboard/sinh-hoat-cong-dan/${data.id}/quiz/${z.id}`}
                         className={cn(z.state === 'todo' ? ui.btnPrimary : ui.btnSecondary, 'h-9')}>
                         {z.state !== 'todo' ? 'Xem bài đã nộp' : z.started ? 'Tiếp tục làm bài' : 'Làm bài'}
@@ -124,7 +129,7 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
             )}
             {it.method === 'evidence' && (it.published === false
               ? <p className="text-[0.82rem] text-muted">Phòng CTSV chưa công khai cách nộp minh chứng.</p>
-              : <Evidence sessionId={data.id} it={it} canAct={canAct} onDone={onChange} />)}
+              : <Evidence sessionId={data.id} it={it} canAct={canAct && !it.locked} onDone={onChange} />)}
           </div>
         ))}
       </div>
