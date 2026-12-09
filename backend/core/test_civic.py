@@ -275,13 +275,13 @@ class CivicCompletionHubTests(CivicHubBase):
         items = {i['method']: i for i in self.client.get(self.url()).data['completion']['items']}
         self.assertEqual(([z['id'] for z in items['quiz']['quizzes']], items['quiz']['total']), (['z_00000001'], 1))
         self.assertNotIn('hidden', items['quiz'])                                     # không lộ số bài chưa công khai
-        self.assertEqual((items['evidence']['published'], 'instructions' in items['evidence']), (False, False))
+        self.assertNotIn('evidence', items)                                          # minh chứng chưa công khai ⇒ ẩn hẳn
         self.assertEqual(self.client.get(self.quiz_url('z_00000002')).status_code, 404)
         self.assertEqual(self.client.get(self.quiz_url()).data['quiz_count'], 1)
         cfg['quizzes'][0]['published'] = False                                         # không bài nào công khai
         self.session.save()
         d = self.client.get(self.url()).data['completion']
-        self.assertEqual(('quiz' in d['methods'], [i['method'] for i in d['items']]), (False, ['attendance', 'evidence']))
+        self.assertEqual(('quiz' in d['methods'], [i['method'] for i in d['items']]), (False, ['attendance']))
         self.assertEqual(self.client.get(self.quiz_url()).status_code, 404)
         cfg['quizzes'][0]['published'] = True
         self.session.save()
@@ -304,10 +304,11 @@ class CivicCompletionHubTests(CivicHubBase):
         pdf = SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')
         r = self.client.post(self.url('evidence/'), {'files': [pdf]}, format='multipart')
         self.assertEqual((r.status_code, 'điểm danh' in r.data['detail']), (409, True))
-        items = {i['method']: i for i in self.client.get(self.url()).data['completion']['items']}
-        self.assertEqual((items['attendance']['locked'], items['quiz']['locked'], items['evidence']['locked']), (False, True, True))
+        self.assertEqual(self.client.get(self.url()).data['completion'], {'methods': [], 'items': []})  # chưa điểm danh ⇒ ẩn
         part.progress = {'attendance': {'state': 'present'}}
         part.save()
+        d = self.client.get(self.url()).data['completion']
+        self.assertEqual((d['methods'], d['items'][0]['state']), (['attendance', 'quiz', 'evidence'], 'present'))
         self.assertEqual(len(self.client.get(self.quiz_url()).data['questions']), 2)
 
     def test_description_is_sanitized_html(self):

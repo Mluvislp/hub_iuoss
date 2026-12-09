@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Khối "Hoàn thành đợt" ở trang chi tiết đợt SHCD: các cách Phòng CTSV chọn (điểm danh · bài quiz · minh chứng)
- * và tiến độ của chính sinh viên; làm quiz (trang riêng) và nộp / nộp lại minh chứng ngay tại đây.
+ * Khối "Hoàn thành đợt" ở trang chi tiết đợt SHCD — chỉ hiện SAU KHI sinh viên được điểm danh có mặt (máy chủ không trả
+ * gì trước đó): kết quả điểm danh + bài quiz / minh chứng Phòng CTSV đã công khai; làm quiz (trang riêng) và nộp / nộp lại minh chứng ngay tại đây.
  * Sinh viên hoàn thành khi đạt TẤT CẢ các cách — hệ thống tự ghi nhận.
  */
 
@@ -83,10 +83,6 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
         <h2 className={ui.sectionTitle}><ClipboardCheck size={16} className="text-slate-500" />Hoàn thành đợt</h2>
         {st === 'completed' && <span className={cn(badge.base, badge.success)}><CheckCircle2 size={12} />Đã hoàn thành</span>}
       </div>
-      <div className="space-y-1 px-5 pt-3 text-[0.82rem] text-muted">
-        Hoàn thành khi đạt đủ: <span className="font-medium text-ink">{c.items.map((i) => i.label).join(' + ')}</span>.
-        {!canAct && ' Đăng ký đợt để làm bài / nộp minh chứng.'}
-      </div>
       <div className="divide-y divide-line2 px-5 pb-2">
         {c.items.map((it) => (
           <div key={it.method} className="space-y-2 py-3.5">
@@ -97,7 +93,6 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
               </span>
               {it.method !== 'attendance' && windowText(it) && <span className="text-[0.78rem] text-muted">{windowText(it)}</span>}
             </div>
-            {it.method === 'attendance' && <p className="text-[0.82rem] text-muted">Phòng CTSV điểm danh tại buổi.</p>}
             {it.locked && canAct && (
               <div className={cn(notice.base, notice.neutral)}><Lock className={noticeIcon.neutral} />
                 <p>Mở sau khi được điểm danh có mặt.</p></div>
@@ -126,9 +121,7 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
                 ))}
               </div>
             )}
-            {it.method === 'evidence' && (it.published === false
-              ? <p className="text-[0.82rem] text-muted">Phòng CTSV chưa công khai cách nộp minh chứng.</p>
-              : <Evidence sessionId={data.id} it={it} canAct={canAct && !it.locked} onDone={onChange} />)}
+            {it.method === 'evidence' && <Evidence sessionId={data.id} it={it} canAct={canAct && !it.locked} onDone={onChange} />}
           </div>
         ))}
       </div>
