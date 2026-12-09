@@ -119,6 +119,12 @@ def evaluate(degree_code, detailed_major_code, entry_year, done):
 # ── Đối tượng theo bộ lọc ───────────────────────────────────────────────────
 # filter = {"status_groups": [...], "years": [...], "department_ids": [...], "tracks": [...]}; khóa trống = mọi giá trị.
 # Luôn chỉ SV bậc đại học.
+#
+# Chế độ Theo bộ lọc chia NHÓM ĐĂNG KÝ (`civic_sessions.audience_filter`):
+#   {"groups": [{"id": "g_…", "label": "Nhóm 1", <4 khóa lọc>, "opens_at": iso, "closes_at": iso, "capacity": 120|null}]}
+# Mỗi nhóm có thời gian đăng ký / hủy + số lượng riêng; các nhóm KHÔNG được trùng SV (kiểm theo tiêu chí, `groups_overlap`).
+# SV thuộc nhóm nào lưu ở `civic_participants.progress.group` lúc đăng ký. Danh sách bổ sung dùng thời gian chung của đợt.
+# Bộ lọc kiểu cũ (một bộ lọc, chưa có "groups") = một nhóm `LEGACY_GROUP` dùng thời gian chung, không giới hạn số lượng.
 
 FILTER_KEYS = ("status_groups", "years", "department_ids", "tracks")
 
@@ -145,3 +151,67 @@ def matches_filter(flt, degree_code, status_group, entry_year, department_id, tr
         ("department_ids", department_id), ("tracks", track or UNKNOWN_TRACK),
     )
     return all(not flt.get(key) or value in flt[key] for key, value in checks)
+
+
+LEGACY_GROUP = "g_all"
+MAX_GROUPS = 20
+
+
+def audience_groups(audience_filter):
+    """Các nhóm đăng ký của chế độ Theo bộ lọc (xem chú thích đầu mục)."""
+    af = audience_filter or {}
+    if "groups" in af:
+        return [dict(g) for g in af.get("groups") or []]
+    flt = clean_filter(af)
+    if not any(flt.values()):
+        return []
+    return [{"id": LEGACY_GROUP, "label": "", **flt, "opens_at": None, "closes_at": None, "capacity": None}]
+
+
+def group_by_id(audience_filter, gid):
+    return next((g for g in audience_groups(audience_filter) if g["id"] == gid), None) if gid else None
+
+
+def group_for(audience_filter, degree_code, status_group, entry_year, department_id, track):
+    """Nhóm SV thuộc về (các nhóm không trùng nhau ⇒ tối đa một), None nếu không thuộc nhóm nào."""
+    return next((g for g in audience_groups(audience_filter)
+                 if matches_filter(g, degree_code, status_group, entry_year, department_id, track)), None)
+
+
+def groups_overlap(a, b):
+    """Hai nhóm CÓ THỂ cùng chứa một SV: mọi tiêu chí đều giao nhau (để trống = mọi giá trị).
+
+    Xét theo tiêu chí chứ không theo dữ liệu hiện tại ⇒ SV nhập sau / đổi khoa cũng không rơi vào hai nhóm."""
+    for key in FILTER_KEYS:
+        va, vb = a.get(key) or [], b.get(key) or []
+        if va and vb and not set(va) & set(vb):
+            return False
+    return True
+
+
+def _as_dt(value):
+    from datetime import datetime
+    if not value:
+        return None
+    return value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+
+
+def window_state(opens_at, closes_at, now):
+    """unset | upcoming | open | closed — mốc là datetime có múi giờ hoặc chuỗi ISO có múi giờ."""
+    opens, closes = _as_dt(opens_at), _as_dt(closes_at)
+    if not opens or not closes:
+        return "unset"
+    if now < opens:
+        return "upcoming"
+    if now >= closes:
+        return "closed"
+    return "open"
+
+
+def combined_state(states):
+    """Trạng thái chung của đợt từ trạng thái các khung giờ: có khung đang mở ⇒ open, rồi upcoming, closed, unset."""
+    states = set(states)
+    for st in ("open", "upcoming", "closed"):
+        if st in states:
+            return st
+    return "unset"

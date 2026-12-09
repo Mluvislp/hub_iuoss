@@ -276,6 +276,8 @@ export interface CivicSessionSummary {
 export interface CivicSessionDetail extends CivicSessionSummary {
   description: string;
   slots: CivicSlot[];
+  /** Nhóm đăng ký của SV (đối tượng Theo bộ lọc): thời gian ở registration_* là của nhóm; `full` = nhóm hết suất. */
+  group: { label: string; capacity: number | null; taken: number; full: boolean } | null;
   completion: { methods: CivicMethod[]; items: CivicCompletionItem[] };
 }
 

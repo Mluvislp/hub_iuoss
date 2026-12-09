@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Clock, Flag, Info, Loader2, MapPin } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Clock, Flag, Info, Loader2, MapPin, Users } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -58,7 +58,8 @@ export default function CivicSessionPage() {
   const decided = my?.status === 'completed' || my?.status === 'absent' || my?.status === 'failed';
   const hasMethods = !!data.completion?.methods.length;
   const open = data.registration_state === 'open' && !data.ended;
-  const canAct = open && !decided && (data.eligible || registered);
+  const groupFull = !!data.group?.full && !registered;
+  const canAct = open && !decided && (data.eligible || registered) && !groupFull;
   const changed = registered && slot !== my?.slot_id;
 
   async function run(action: 'register' | 'cancel') {
@@ -96,8 +97,12 @@ export default function CivicSessionPage() {
                   {data.slots.length > 1 && <p className="text-[0.78rem] text-muted">{data.slots.length} buổi / ca — chọn một</p>}</div></div>
               {data.location && <div className="flex gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" />
                 <div><p className="text-[0.75rem] text-muted">Địa điểm</p><p className="font-medium text-ink">{data.location}</p></div></div>}
+              {data.group && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />
+                <div><p className="text-[0.75rem] text-muted">Nhóm đăng ký</p><p className="font-medium text-ink">{data.group.label}</p>
+                  {data.group.capacity != null && <p className="text-[0.78rem] text-muted">
+                    {data.group.full ? 'Đã đủ số lượng' : `Còn ${data.group.capacity - data.group.taken} / ${data.group.capacity} suất`}</p>}</div></div>}
               <div className="flex gap-3"><Clock size={16} className="mt-0.5 shrink-0 text-slate-400" />
-                <div><p className="text-[0.75rem] text-muted">Nhận đăng ký</p>
+                <div><p className="text-[0.75rem] text-muted">{data.group ? 'Đăng ký / hủy (theo nhóm)' : 'Nhận đăng ký'}</p>
                   <p className="font-medium text-ink">{hmdmy(data.registration_opens_at)} – {hmdmy(data.registration_closes_at)}</p>
                   {open && <p className="text-[0.78rem] text-[#b45309]">{timeLeft(data.registration_closes_at)}</p>}</div></div>
             </div>
@@ -146,6 +151,10 @@ export default function CivicSessionPage() {
 
               {!data.eligible && !registered && !decided && (
                 <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{data.reason}</p></div>
+              )}
+              {open && groupFull && !decided && (
+                <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} />
+                  <p>{data.group?.label} đã đủ số lượng đăng ký.</p></div>
               )}
               {!open && !decided && (
                 <div className={cn(notice.base, notice.neutral)}><Clock className={noticeIcon.neutral} />
