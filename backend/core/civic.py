@@ -285,7 +285,7 @@ def serialize(student, session, part, reason, now=None, detail=False):
                             'full': bool(cap) and taken >= cap and not mine}
         out['completion'] = completion_view(session, part, now)
         taken = slot_taken(session)
-        out['description'] = sanitize(session.description or '')
+        out['description'] = sanitize(session.description or '', rich=True)
         out['slots'] = [{
             'id': s['id'], 'label': s.get('label') or '', 'starts_at': _iso(parse_datetime(s['starts_at'])),
             'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or '',
@@ -342,7 +342,7 @@ def serialize_public(session, now=None):
     return {
         'id': session.pk, 'title': session.title, 'component': session.component,
         'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
-        'description': sanitize(session.description or ''), 'location': session.location or '',
+        'description': sanitize(session.description or '', rich=True), 'location': session.location or '',
         'starts_at': _iso(start), 'ends_at': _iso(end), 'ended': bool(end and now >= end),
         'registration_state': registration_state(session, now),
         'registration_opens_at': _iso(session.registration_opens_at),

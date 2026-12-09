@@ -311,10 +311,13 @@ class CivicCompletionHubTests(CivicHubBase):
         self.assertEqual(len(self.client.get(self.quiz_url()).data['questions']), 2)
 
     def test_description_is_sanitized_html(self):
-        self.session.description = '<p><b>Đậm</b> <script>x()</script><a href="javascript:x()">l</a></p>'
+        self.session.description = ('<h3>Lưu ý</h3><p><b>Đậm</b> <script>x()</script><a href="javascript:x()">l</a>'
+                                    '<span style="color:#dc2626">đỏ</span><mark class="marker-green">xanh</mark></p>')
         self.session.save()
         d = self.client.get(self.url()).data['description']
         self.assertIn('<b>Đậm</b>', d)
+        self.assertIn('<h3>Lưu ý</h3>', d)
+        self.assertIn('<span style="color:#dc2626">đỏ</span><mark class="marker-green">xanh</mark>', d)
         self.assertNotIn('script', d)
         self.assertNotIn('javascript', d)
         self.session.description = 'Dòng 1\nDòng 2'                                   # mô tả chữ trơn cũ
