@@ -273,6 +273,27 @@ export interface CivicSessionSummary {
   reason: string;
 }
 
+/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */
+export interface CivicSessionPublic {
+  id: number;
+  title: string;
+  component: string;
+  component_label: string;
+  description: string;
+  location: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  ended: boolean;
+  registration_state: 'unset' | 'upcoming' | 'open' | 'closed';
+  registration_opens_at: string | null;
+  registration_closes_at: string | null;
+  audience: 'all' | 'filter' | 'list' | null;
+  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng. */
+  groups: { label: string; criteria: string; registration_opens_at: string | null; registration_closes_at: string | null;
+    registration_state: 'unset' | 'upcoming' | 'open' | 'closed' }[];
+  slots: { label: string; starts_at: string; ends_at: string; location: string }[];
+}
+
 export interface CivicSessionDetail extends CivicSessionSummary {
   description: string;
   slots: CivicSlot[];

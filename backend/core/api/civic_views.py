@@ -6,6 +6,7 @@ from django.http import Http404
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.exceptions import NotFound
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -45,6 +46,21 @@ def _error(exc):
     if exc.errors:
         body['errors'] = exc.errors
     return Response(body, status=code)
+
+
+class PublicCivicSessionView(APIView):
+    """Trang công khai của link / QR chia sẻ: không cần đăng nhập, không đọc token (token hỏng không làm 401)."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        if not settings.FEATURE_CIVIC_ACTIVITIES:
+            raise NotFound('Không tìm thấy đợt sinh hoạt công dân.')
+        s = civic.public_session(pk)
+        if s is None:
+            raise Http404
+        return Response(civic.serialize_public(s))
 
 
 class CivicOverviewView(CivicRequiredMixin, APIView):

@@ -188,6 +188,22 @@ class CivicHubTests(CivicHubBase):
         self.groups(ba=(-1, 24))
         self.assertEqual(self.client.post(self.url('cancel/')).data['my']['status'], 'cancelled')
 
+    def test_public_page_without_login(self):
+        """Link / QR chia sẻ: chưa đăng nhập vẫn xem thông tin chung; không lộ kết quả / số đã đăng ký."""
+        self.groups()
+        self.client.force_authenticate(None)
+        d = self.client.get(f'/api/public/civic-sessions/{self.session.pk}/').data
+        self.assertEqual((d['title'], d['component_label'], len(d['slots'])), ('GK1 tháng 12', 'Giữa khóa 1', 2))
+        self.assertEqual([(g['label'], g['registration_state']) for g in d['groups']], [('Nhóm BA', 'open'), ('Nhóm IT', 'upcoming')])
+        self.assertIn('Quản trị Kinh doanh', d['groups'][0]['criteria'])
+        self.assertNotIn('completion', d)
+        self.assertNotIn('taken', d['slots'][0])
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer hong')                # token hỏng không làm 401
+        self.assertEqual(self.client.get(f'/api/public/civic-sessions/{self.session.pk}/').status_code, 200)
+        self.client.credentials()
+        S.objects.filter(pk=self.session.pk).update(published_at=None)
+        self.assertEqual(self.client.get(f'/api/public/civic-sessions/{self.session.pk}/').status_code, 404)
+
     def test_closed_window_and_flag(self):
         self.session.registration_closes_at = timezone.now() - timedelta(minutes=1)
         self.session.save()

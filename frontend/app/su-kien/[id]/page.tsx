@@ -18,6 +18,7 @@ import { getToken } from '@/lib/auth';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { eventRange, hmdmy, timeLeft } from '@/components/volunteer';
+import { PublicBrand } from '@/components/public-brand';
 import type { VolunteerEventPublic } from '@/lib/types';
 
 const RICH =
@@ -31,23 +32,6 @@ const AUDIENCE: Record<string, string> = {
   all: 'Sinh viên đại học đang học',
   list: 'Sinh viên trong danh sách Phòng Công tác Sinh viên mời',
 };
-
-function Brand() {
-  return (
-    <header className="border-b border-line bg-white">
-      <div className="h-1 bg-primary" />
-      <div className="mx-auto flex h-14 max-w-content items-center px-4 sm:px-6">
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-[0.82rem] font-bold tracking-tight text-white shadow-sm shadow-primary/25">IU</div>
-          <div className="leading-tight">
-            <div className="text-[0.9rem] font-semibold text-ink">IUOSS Hub</div>
-            <div className="text-[0.68rem] text-muted">Cổng dịch vụ sinh viên</div>
-          </div>
-        </Link>
-      </div>
-    </header>
-  );
-}
 
 export default function PublicVolunteerEventPage() {
   const { id } = useParams<{ id: string }>();
@@ -110,7 +94,7 @@ export default function PublicVolunteerEventPage() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <Brand />
+      <PublicBrand />
       <main className="mx-auto max-w-content px-4 pb-24 pt-6 sm:px-6">
         {error && (
           <div className="mx-auto max-w-xl space-y-4 py-10 text-center">

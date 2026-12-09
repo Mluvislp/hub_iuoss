@@ -290,6 +290,59 @@ def overview(student):
             'sessions': [serialize(student, s, p, r, now) for s, p, r in visible_sessions(student, now)]}
 
 
+# ── Trang công khai (link / QR chia sẻ) ─────────────────────────────────────
+
+STATUS_LABELS = {'ACTIVE': 'Đang học', 'SUSPENDED': 'Tạm dừng / tạm nghỉ', 'GRADUATED': 'Đã tốt nghiệp',
+                 'WITHDRAWN': 'Đã nghỉ học / rút hồ sơ', 'UNKNOWN': 'Chưa xác định'}
+
+
+def public_session(pk):
+    """Đợt đăng ký đã công bố — trang công khai không cần đăng nhập."""
+    return S.objects.filter(pk=pk, kind=S.KIND_REGISTER, published_at__isnull=False).first()
+
+
+def _criteria(group):
+    """Tiêu chí của nhóm đăng ký thành câu ngắn: "Khóa 2023 · Khoa CNTT · Hệ IU · Đang học"."""
+    from students.models import Department
+    parts = []
+    if group.get('years'):
+        parts.append('Khóa ' + ', '.join(str(y) for y in sorted(group['years'])))
+    if group.get('department_ids'):
+        names = sorted(set(Department.objects.filter(pk__in=group['department_ids']).values_list('name_vi', flat=True)))
+        parts.append(', '.join(names))
+    if group.get('tracks'):
+        parts.append('Hệ ' + ', '.join(rules.TRACK_LABELS.get(t, 'chưa xác định') for t in group['tracks']))
+    if group.get('status_groups'):
+        parts.append(', '.join(STATUS_LABELS.get(s, s) for s in group['status_groups']))
+    return ' · '.join(parts)
+
+
+def serialize_public(session, now=None):
+    """Thông tin chung của đợt cho người chưa đăng nhập: không có kết quả, bài quiz, minh chứng, số chỗ đã đăng ký.
+    Ai được đăng ký do trang trong Hub xét (sau khi đăng nhập)."""
+    now = now or timezone.now()
+    start, end = _range(session)
+    groups = [{'label': g.get('label') or '', 'criteria': _criteria(g),
+               'registration_opens_at': _iso(parse_datetime(g['opens_at'])) if g.get('opens_at') else None,
+               'registration_closes_at': _iso(parse_datetime(g['closes_at'])) if g.get('closes_at') else None,
+               'registration_state': 'closed' if finalized(session) else
+               rules.window_state(g.get('opens_at'), g.get('closes_at'), now)}
+              for g in groups_of(session) if g.get('opens_at')]
+    return {
+        'id': session.pk, 'title': session.title, 'component': session.component,
+        'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
+        'description': session.description or '', 'location': session.location or '',
+        'starts_at': _iso(start), 'ends_at': _iso(end), 'ended': bool(end and now >= end),
+        'registration_state': registration_state(session, now),
+        'registration_opens_at': _iso(session.registration_opens_at),
+        'registration_closes_at': _iso(session.registration_closes_at),
+        'audience': session.audience_mode, 'groups': groups,
+        'slots': [{'label': s.get('label') or '', 'starts_at': _iso(parse_datetime(s['starts_at'])),
+                   'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or ''}
+                  for s in _slots(session)],
+    }
+
+
 # ── Đăng ký / hủy ────────────────────────────────────────────────────────────
 
 def register(student, session, slot_id, now=None):
