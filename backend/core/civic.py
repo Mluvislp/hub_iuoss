@@ -177,8 +177,9 @@ def in_audience(student, session, listed=None):
     if session.audience_mode == S.MODE_ALL:
         general = f['degree'] == rules.BACHELOR and f['status_group'] == 'ACTIVE'
     elif session.audience_mode == S.MODE_FILTER:
-        general = rules.matches_filter(session.audience_filter, f['degree'], f['status_group'], f['year'],
-                                       f['department_id'], rules.track_for(f['major']))
+        # Thuộc một trong các nhóm đăng ký (bộ lọc kiểu cũ = một nhóm) — không xét thẳng `audience_filter`.
+        general = rules.group_for(session.audience_filter, f['degree'], f['status_group'], f['year'],
+                                  f['department_id'], rules.track_for(f['major'])) is not None
     else:
         general = False
     return general, listed
