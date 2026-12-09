@@ -176,12 +176,15 @@ def _clean_question(raw, i, used, old_q):
         q["note_image"] = image[:255]
     correct = raw.get("correct") if isinstance(raw.get("correct"), list) else []
     if kind in CHOICE_TYPES:
-        options, seen, ids = [], set(), set()
-        for o in raw.get("options") or []:
+        options, seen, ids = [], {}, set()
+        for j, o in enumerate(raw.get("options") or [], start=1):
             label = _text(o.get("label") if isinstance(o, dict) else o, MAX_OPTION)
-            if not label or label.casefold() in seen:
+            if not label:
                 continue
-            seen.add(label.casefold())
+            if label.casefold() in seen:
+                raise ValueError(f"Câu {i}: lựa chọn {j} trùng nội dung với lựa chọn {seen[label.casefold()]} — "
+                                 f"sửa hoặc xoá lựa chọn trùng.")
+            seen[label.casefold()] = j
             oid = o.get("id") if isinstance(o, dict) and isinstance(o.get("id"), str) and _ID.match(o["id"]) \
                 and o["id"].startswith("o_") and o["id"] not in ids else new_id("o")
             ids.add(oid)
