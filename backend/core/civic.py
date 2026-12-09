@@ -129,9 +129,12 @@ def registration_state(session, now=None):
     if finalized(session):
         return 'closed'
     now = now or timezone.now()
-    states = [rules.window_state(session.registration_opens_at, session.registration_closes_at, now)]
-    states += [rules.window_state(g.get('opens_at'), g.get('closes_at'), now)
-               for g in groups_of(session) if g.get('opens_at')]
+    states = [rules.window_state(g.get('opens_at'), g.get('closes_at'), now) for g in groups_of(session) if g.get('opens_at')]
+    # Theo bộ lọc: thời gian chung chỉ cho danh sách bổ sung — chỉ tính khi danh sách có SV (bản đối ứng: Dashboard
+    # CivicSession.registration_windows).
+    if (session.audience_mode != S.MODE_FILTER or Aud.objects.filter(session_id=session.pk).exists()
+            or any(not g.get('opens_at') for g in groups_of(session))):                  # bộ lọc kiểu cũ dùng thời gian chung
+        states.append(rules.window_state(session.registration_opens_at, session.registration_closes_at, now))
     return rules.combined_state(states)
 
 
