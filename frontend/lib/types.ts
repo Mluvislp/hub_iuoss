@@ -172,7 +172,6 @@ export interface CivicCompletionItem {
   passed?: number;
   total?: number;
   /** Số bài quiz Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
-  hidden?: number;
   /** Minh chứng: false = chưa công khai nơi nộp. */
   published?: boolean;
   quizzes?: CivicQuizSummary[];
@@ -188,6 +187,10 @@ export interface CivicQuizSummary {
   questions: number;
   max_score: string;
   pass_score: string;
+  /** Phút làm bài (null = không giới hạn); started / expired: lượt làm bài đã bắt đầu / đã quá giờ mà chưa nộp. */
+  time_limit: number | null;
+  started: boolean;
+  expired: boolean;
   state: string;
   state_label: string;
   score: string;
@@ -218,6 +221,14 @@ export interface CivicQuiz {
   max_score: string;
   pass_score: string;
   ready: boolean;
+  /** Có giới hạn thời gian: đề (`questions`) chỉ có sau khi bắt đầu và còn giờ. Giờ tính theo máy chủ (`server_now`). */
+  time_limit: number | null;
+  started: boolean;
+  expired: boolean;
+  started_at: string | null;
+  deadline: string | null;
+  server_now: string;
+  question_count: number;
   questions: CivicQuizQuestion[];
   registered: boolean;
   submitted_at: string | null;

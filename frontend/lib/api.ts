@@ -624,8 +624,13 @@ export const api = {
     quiz(id: number, zid: string): Promise<import('./types').CivicQuiz> {
       return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`);
     },
-    submitQuiz(id: number, zid: string, answers: Record<string, string | string[]>): Promise<import('./types').CivicQuiz> {
-      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`, { method: 'POST', body: JSON.stringify({ answers }) });
+    /** `auto` = trình duyệt tự nộp lúc hết giờ (máy chủ nhận phần đã làm, bỏ qua câu bắt buộc còn trống). */
+    submitQuiz(id: number, zid: string, answers: Record<string, string | string[]>, auto = false): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`, { method: 'POST', body: JSON.stringify({ answers, auto }) });
+    },
+    /** Bắt đầu lượt làm bài có giới hạn thời gian — máy chủ ghi giờ bắt đầu một lần, trả đề + hạn nộp. */
+    startQuiz(id: number, zid: string): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/start/`, { method: 'POST', body: '{}' });
     },
     evidence(id: number, body: FormData): Promise<import('./types').CivicSessionDetail> {
       return requestMultipart(`/civic/sessions/${id}/evidence/`, body);

@@ -102,6 +102,7 @@ urlpatterns = [
     path("civic/sessions/<int:pk>/register/", civic_views.CivicRegisterView.as_view(), name="api_civic_register"),
     path("civic/sessions/<int:pk>/cancel/", civic_views.CivicCancelView.as_view(), name="api_civic_cancel"),
     path("civic/sessions/<int:pk>/quiz/<str:zid>/", civic_views.CivicQuizView.as_view(), name="api_civic_quiz"),
+    path("civic/sessions/<int:pk>/quiz/<str:zid>/start/", civic_views.CivicQuizStartView.as_view(), name="api_civic_quiz_start"),
     path("civic/sessions/<int:pk>/evidence/", civic_views.CivicEvidenceView.as_view(), name="api_civic_evidence"),
     path("civic/sessions/<int:pk>/media/", civic_views.CivicMediaView.as_view(), name="api_civic_media"),
     path("public/civic-sessions/<int:pk>/", civic_views.PublicCivicSessionView.as_view(), name="api_public_civic_session"),
