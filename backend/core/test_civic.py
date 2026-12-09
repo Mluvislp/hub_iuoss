@@ -146,6 +146,18 @@ class CivicHubTests(CivicHubBase):
                                                    g('g_it', 'Nhóm IT', self.it.pk, it, None)]}
         self.session.save()
 
+    def test_registration_groups_outside_every_group_hidden(self):
+        """SV đại học đang học nhưng không thuộc nhóm nào (và không có trong danh sách bổ sung) ⇒ không thấy đợt."""
+        self.groups()
+        self.session.audience_filter['groups'][1]['years'] = [2024]          # nhóm IT chỉ khóa 2024 ⇒ it25 ngoài mọi nhóm
+        self.session.save()
+        self.login(self.it25)
+        self.assertEqual(self.client.get('/api/civic/').data['sessions'], [])
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 404)
+        Aud.objects.create(session=self.session, student=self.it25, student_code=self.it25.current_student_code)
+        d = self.client.get(self.url()).data                                  # danh sách bổ sung ⇒ thấy, theo thời gian chung
+        self.assertEqual((d['eligible'], d['group']), (True, None))
+
     def test_registration_groups_window_and_capacity(self):
         self.groups()
         r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
