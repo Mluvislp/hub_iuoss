@@ -450,10 +450,15 @@ def _window_state(cfg, now=None, session=None):
 
 
 def completion_view(session, part, now=None):
-    """Phần "Hoàn thành đợt" cho trang chi tiết: các cách đã chọn + tiến độ của chính SV."""
+    """Phần "Hoàn thành đợt" cho trang chi tiết: các cách đã chọn + tiến độ của chính SV.
+
+    Chưa được điểm danh Có mặt ⇒ không trả gì (SV chưa thấy đợt yêu cầu những gì); có mặt rồi ⇒ điểm danh + bài quiz /
+    minh chứng ĐÃ công khai (hoặc đã nộp)."""
     config = session.completion or {}
     methods = cp.methods_of(config)
     progress = (part.progress if part else None) or {}
+    if not cp.attended(progress):
+        return {'methods': [], 'items': []}
     mine = set(Sub.objects.filter(participant_id=part.pk).values_list('quiz_id', flat=True)) if part else set()
     out = {'methods': methods, 'items': []}
     locked = cp.needs_attendance(config, progress)          # chưa điểm danh Có mặt ⇒ chưa làm quiz / nộp minh chứng
@@ -479,9 +484,7 @@ def completion_view(session, part, now=None):
             ev = config.get(cp.EVIDENCE) or {}
             ep = progress.get(cp.EVIDENCE) or {}
             if not (cp.is_published(ev) or ep.get('files')):
-                item.update(published=False, window='unset')
-                out['items'].append(item)
-                continue
+                continue                                   # chưa công khai ⇒ không lộ gì về minh chứng
             item.update(published=True, window=_window_state(ev, now, session) if cp.is_published(ev) else 'closed', opens_at=ev.get('opens_at'), closes_at=ev.get('closes_at'),
                         instructions=ev.get('instructions', ''), accept=ev.get('accept', 'any'),
                         accept_label=cp.ACCEPT_LABELS.get(ev.get('accept', 'any'), ''), max_files=ev.get('max_files', 1),
