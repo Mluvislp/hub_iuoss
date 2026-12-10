@@ -7,9 +7,10 @@ import { useEffect, useState } from 'react';
 import { InsuranceModal } from '@/components/insurance-modal';
 import { InsuranceTimeline, historyTimeline } from '@/components/insurance-timeline';
 import { RejectionNotice } from '@/components/rejection-notice';
+import { InfoTooltip } from '@/components/info-tooltip';
 import Link from 'next/link';
 import { getVisibleInsurancePeriods } from '@/lib/insurance-periods';
-import { AlertCircle, FileClock, History, Hospital, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ClipboardCheck, FileClock, Globe, History, Hospital, Loader2, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { ui, accentIcon, notice, noticeIcon, subtle } from '@/lib/ui';
 import { cn, formatDate } from '@/lib/utils';
@@ -28,9 +29,19 @@ const PERIOD_LABELS: Record<string, string> = {
 };
 const PERIOD_SEQUENCE = ['MAIN', 'Q2', 'Q3', 'Q4'];
 
+/** Chú thích ngắn cho các chức năng dễ gây nhầm lẫn (hiện qua icon ⓘ cạnh tiêu đề cụm). */
+const EXTERNAL_DECLARATION_HINT =
+  'Dùng khi bạn đã có thẻ BHYT mua ở nơi khác (không qua trường) — khai báo để trường ghi nhận, tránh phải mua trùng thẻ tại trường.';
+const HOSPITAL_CHANGE_HINT =
+  '"Nơi khám chữa bệnh ban đầu" là cơ sở y tế ghi trên thẻ BHYT mà bạn đăng ký khám khi cần. Dùng chức năng này để đổi sang cơ sở khác — chỉ áp dụng với thẻ BHYT mua tại trường.';
+
 /** Tiêu đề cột dùng chung cho mọi bảng trên trang. */
 const TH = 'px-5 py-2.5 text-left text-[0.78rem] font-medium text-muted';
 const THEAD_ROW = 'border-b border-line bg-[#f8fafc]';
+
+/** Tiêu đề phụ cho khối lịch sử lồng trong cụm (action + lịch sử chung 1 card). */
+const SUBHEADING = 'flex items-center justify-between gap-3 border-t border-line2 px-5 py-3';
+const SUBHEADING_TITLE = 'flex items-center gap-2 text-[0.85rem] font-semibold text-ink';
 
 function Empty() {
   return <span className="italic font-normal text-slate-400">Chưa cập nhật</span>;
@@ -164,6 +175,10 @@ export default function HealthInsurancePage() {
   const expiringSoon = remaining !== null && remaining <= EXPIRING_SOON_DAYS;
   const period = showCoverage ? periodText(current) : '';
 
+  const hospitalChange = data?.hospital_change;
+  const hospitalChangeOpen = !!hospitalChange?.config && hospitalChange.config.status === 'open';
+  const hospitalChangeEnabled = hospitalChangeOpen && !!hospitalChange?.has_source;
+
   return (
     <div className="space-y-6">
       {error && (
@@ -173,7 +188,7 @@ export default function HealthInsurancePage() {
         </div>
       )}
 
-      {/* ── Thẻ đang dùng ─────────────────────────────────── */}
+      {/* ══ Cụm 1 — Thẻ BHYT ════════════════════════════════ */}
       <section className={ui.card}>
         <div className={ui.cardHeader}>
           <div>
@@ -182,7 +197,7 @@ export default function HealthInsurancePage() {
               Thẻ bảo hiểm y tế
             </h2>
             <p className="mt-1 text-xs font-normal text-muted">
-              Sinh viên tạo yêu cầu tại mục &quot;Tạo yêu cầu mới&quot; trong trường hợp cần cập nhật thông tin
+              Cần cập nhật thông tin? Tạo yêu cầu tại mục &quot;Tạo yêu cầu mới&quot;.
             </p>
           </div>
           {showCoverage && <HealthValidityBadge validUntil={current.valid_until} />}
@@ -235,313 +250,113 @@ export default function HealthInsurancePage() {
             </p>
           </div>
         )}
+
+        {history.length > 0 && (
+          <>
+            <div className={SUBHEADING}>
+              <h3 className={SUBHEADING_TITLE}>
+                <History size={15} className={accentIcon.neutral} />
+                Các thẻ trước đây
+              </h3>
+              <span className="text-xs text-muted">{history.length} thẻ</span>
+            </div>
+            <div className="divide-y divide-line2 md:hidden">
+              {history.map(card => (
+                <article key={card.id} className="space-y-3 px-4 py-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-sm font-semibold text-ink">
+                        {card.medical_insurance_code || 'Chưa có mã thẻ'}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">{card.registration_type || 'Chưa xác định diện tham gia'}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
+                      {card.registration_year || '—'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                    <div>
+                      <span className="block text-muted">Mã số BHXH</span>
+                      <span className="mt-0.5 block break-all font-mono text-ink">{card.social_insurance_code || '—'}</span>
+                    </div>
+                    {!hideHistoricalCardDetails(card) && <div>
+                      <span className="block text-muted">Giá trị sử dụng</span>
+                      <span className="mt-0.5 block text-ink">{periodText(card) || '—'}</span>
+                    </div>}
+                  </div>
+                  {!hideHistoricalCardDetails(card) && (card.hospital_name || card.hospital_code) && (
+                    <p className="border-t border-line2 pt-2 text-xs text-slate-600">
+                      <span className="text-muted">Nơi đăng ký KCB: </span>
+                      {card.hospital_name || card.hospital_code}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className={THEAD_ROW}>
+                    <th className={TH}>Mã thẻ</th>
+                    <th className={cn(TH, 'px-3')}>Mã số BHXH</th>
+                    <th className={cn(TH, 'px-3')}>Nơi đăng ký KCB</th>
+                    <th className={cn(TH, 'px-3')}>Diện đăng ký</th>
+                    <th className={cn(TH, 'px-3')}>Năm</th>
+                    <th className={TH}>Giá trị sử dụng</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((card) => (
+                    <tr
+                      key={card.id}
+                      className="border-b border-line2 last:border-0 hover:bg-[#f9fafb] transition-colors"
+                    >
+                      <td className="px-5 py-3 text-[0.82rem] text-ink">
+                        {card.medical_insurance_code || '—'}
+                      </td>
+                      <td className="px-3 py-3 text-[0.82rem] text-ink">{card.social_insurance_code || '—'}</td>
+                      <td className="px-3 py-3 text-slate-600 max-w-[220px]">
+                        {!hideHistoricalCardDetails(card) && <span
+                          className="line-clamp-2"
+                          title={[card.hospital_name, card.hospital_code].filter(Boolean).join(' — ') || undefined}
+                        >
+                          {card.hospital_name || card.hospital_code || '—'}
+                        </span>}
+                      </td>
+                      <td className="px-3 py-3 text-slate-600 max-w-[220px]">
+                        <span className="line-clamp-2" title={card.registration_type ?? undefined}>
+                          {card.registration_type || '—'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-slate-600">{card.registration_year || '—'}</td>
+                      <td
+                        className={cn(
+                          'px-5 py-3 text-[0.82rem] whitespace-nowrap',
+                          validityState(card.valid_until) === 'expired' ? 'text-slate-400' : 'text-muted',
+                        )}
+                      >
+                        {hideHistoricalCardDetails(card) ? null : periodText(card) || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
-      {/* ── Lịch sử thẻ ───────────────────────────────────── */}
-      {history.length > 0 && (
-        <section className={ui.card}>
-          <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>
-              <History size={16} className={accentIcon.neutral} />
-              Các thẻ trước đây
-            </h2>
-            <span className="text-xs text-muted">{history.length} thẻ</span>
-          </div>
-          <div className="divide-y divide-line2 md:hidden">
-            {history.map(card => (
-              <article key={card.id} className="space-y-3 px-4 py-4">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm font-semibold text-ink">
-                      {card.medical_insurance_code || 'Chưa có mã thẻ'}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">{card.registration_type || 'Chưa xác định diện tham gia'}</p>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
-                    {card.registration_year || '—'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                  <div>
-                    <span className="block text-muted">Mã số BHXH</span>
-                    <span className="mt-0.5 block break-all font-mono text-ink">{card.social_insurance_code || '—'}</span>
-                  </div>
-                  {!hideHistoricalCardDetails(card) && <div>
-                    <span className="block text-muted">Giá trị sử dụng</span>
-                    <span className="mt-0.5 block text-ink">{periodText(card) || '—'}</span>
-                  </div>}
-                </div>
-                {!hideHistoricalCardDetails(card) && (card.hospital_name || card.hospital_code) && (
-                  <p className="border-t border-line2 pt-2 text-xs text-slate-600">
-                    <span className="text-muted">Nơi đăng ký KCB: </span>
-                    {card.hospital_name || card.hospital_code}
-                  </p>
-                )}
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className={THEAD_ROW}>
-                  <th className={TH}>Mã thẻ</th>
-                  <th className={cn(TH, 'px-3')}>Mã số BHXH</th>
-                  <th className={cn(TH, 'px-3')}>Nơi đăng ký KCB</th>
-                  <th className={cn(TH, 'px-3')}>Diện đăng ký</th>
-                  <th className={cn(TH, 'px-3')}>Năm</th>
-                  <th className={TH}>Giá trị sử dụng</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((card) => (
-                  <tr
-                    key={card.id}
-                    className="border-b border-line2 last:border-0 hover:bg-[#f9fafb] transition-colors"
-                  >
-                    <td className="px-5 py-3 text-[0.82rem] text-ink">
-                      {card.medical_insurance_code || '—'}
-                    </td>
-                    <td className="px-3 py-3 text-[0.82rem] text-ink">{card.social_insurance_code || '—'}</td>
-                    <td className="px-3 py-3 text-slate-600 max-w-[220px]">
-                      {!hideHistoricalCardDetails(card) && <span
-                        className="line-clamp-2"
-                        title={[card.hospital_name, card.hospital_code].filter(Boolean).join(' — ') || undefined}
-                      >
-                        {card.hospital_name || card.hospital_code || '—'}
-                      </span>}
-                    </td>
-                    <td className="px-3 py-3 text-slate-600 max-w-[220px]">
-                      <span className="line-clamp-2" title={card.registration_type ?? undefined}>
-                        {card.registration_type || '—'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-slate-600">{card.registration_year || '—'}</td>
-                    <td
-                      className={cn(
-                        'px-5 py-3 text-[0.82rem] whitespace-nowrap',
-                        validityState(card.valid_until) === 'expired' ? 'text-slate-400' : 'text-muted',
-                      )}
-                    >
-                      {hideHistoricalCardDetails(card) ? null : periodText(card) || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-
-      {data?.registrations && data.registrations.length > 0 && (
-        <section className={ui.card}>
-          <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>
-              <History size={16} className={accentIcon.primary} />
-              Lịch sử đăng ký BHYT
-            </h2>
-          </div>
-          <div className="divide-y divide-line2 md:hidden">
-            {data.registrations.map(reg => (
-              <article key={reg.id} className="space-y-3 px-4 py-4">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">
-                      {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">Đăng ký lúc {new Date(reg.created_at).toLocaleString('vi-VN')}</p>
-                  </div>
-                  <InsuranceStatus status={reg.status} />
-                </div>
-                <div className="flex [&>button]:w-full">
-                  <InsuranceSupplement id={reg.id} onUpdated={() => { api.healthInsurance.get().then(setData).catch(e => setError(e.message)); }} />
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className={THEAD_ROW}>
-                  <th className={cn(TH, 'w-[28%]')}>Đợt</th>
-                  <th className={cn(TH, 'w-[28%]')}>Ngày đăng ký</th>
-                  <th className={cn(TH, 'w-[24%]')}>Trạng thái</th>
-                  <th className={cn(TH, 'text-right')}>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line2">
-                {data.registrations.map(reg => (
-                  <tr key={reg.id} className="hover:bg-[#f9fafb] transition-colors">
-                    <td className="px-5 py-3 font-medium text-[0.85rem] text-ink">
-                      {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
-                    </td>
-                    <td className="px-5 py-3 text-[0.82rem] text-slate-600">{new Date(reg.created_at).toLocaleString('vi-VN')}</td>
-                    <td className="px-5 py-3">
-                      <InsuranceStatus status={reg.status} />
-                    </td>
-                    <td className="px-5 py-3 text-right"><InsuranceSupplement id={reg.id} onUpdated={() => { api.healthInsurance.get().then(setData).catch(e => setError(e.message)); }} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {data?.external_declarations && data.external_declarations.length > 0 && (
-        <section className={ui.card}>
-          <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>
-              <History size={16} className={accentIcon.primary} />
-              Lịch sử khai báo BHYT tại nơi khác
-            </h2>
-          </div>
-          <div className="divide-y divide-line2 md:hidden">
-            {data.external_declarations.map(row => (
-              <article key={row.id} className="space-y-3 px-4 py-4">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm font-semibold text-ink">{row.medical_insurance_code}</p>
-                    <p className="mt-1 text-xs text-muted">Khai lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
-                  </div>
-                  <InsuranceStatus status={row.status} />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-slate-600">{formatDate(row.valid_from)} — {formatDate(row.valid_until)}</p>
-                  <ExternalDeclarationDetail row={row} />
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead><tr className={THEAD_ROW}>
-                <th className={TH}>Mã thẻ</th>
-                <th className={TH}>Giá trị sử dụng</th>
-                <th className={TH}>Ngày khai</th>
-                <th className={TH}>Trạng thái</th>
-                <th className={cn(TH, 'text-right')}>Thao tác</th>
-              </tr></thead>
-              <tbody className="divide-y divide-line2">
-                {data.external_declarations.map(row => (
-                  <tr key={row.id} className="hover:bg-[#f9fafb] transition-colors">
-                    <td className="px-5 py-3 text-[0.82rem] font-mono">{row.medical_insurance_code}</td>
-                    <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{formatDate(row.valid_from)} — {formatDate(row.valid_until)}</td>
-                    <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{new Date(row.created_at).toLocaleString('vi-VN')}</td>
-                    <td className="px-5 py-3"><InsuranceStatus status={row.status} /></td>
-                    <td className="px-5 py-3 text-right"><ExternalDeclarationDetail row={row} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {!!data?.hospital_change?.requests.length && (
-        <section className={ui.card}>
-          <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>
-              <History size={16} className={accentIcon.primary} />
-              Lịch sử yêu cầu đổi nơi khám chữa bệnh ban đầu
-            </h2>
-          </div>
-          <div className="divide-y divide-line2 md:hidden">
-            {data.hospital_change.requests.map(row => (
-              <article key={row.id} className="space-y-3 px-4 py-4">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</p>
-                    <p className="mt-1 text-xs text-muted">Gửi lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
-                  </div>
-                  <InsuranceStatus status={row.status} />
-                </div>
-                <p className="text-xs text-slate-600">
-                  <span className="text-slate-400 line-through">{row.old_hospital_name || row.old_hospital_code || '—'}</span>
-                  {' → '}<span className="font-medium text-ink">{row.hospital_name || row.hospital_code}</span>
-                </p>
-                <HospitalChangeDetail row={row} className="w-full" />
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
-              <thead><tr className={THEAD_ROW}>
-                <th className={TH}>Đợt</th>
-                <th className={TH}>Nơi KCB cũ → mới</th>
-                <th className={TH}>Ngày gửi</th>
-                <th className={TH}>Trạng thái</th>
-                <th className={cn(TH, 'text-right')}>Thao tác</th>
-              </tr></thead>
-              <tbody className="divide-y divide-line2">
-                {data.hospital_change.requests.map(row => (
-                  <tr key={row.id} className="hover:bg-[#f9fafb] transition-colors">
-                    <td className="px-5 py-3 font-medium text-[0.85rem] text-ink whitespace-nowrap">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</td>
-                    <td className="px-5 py-3 text-[0.82rem] text-slate-600 max-w-[320px]">
-                      <span className="text-slate-400 line-through">{row.old_hospital_name || row.old_hospital_code || '—'}</span>
-                      {' → '}<span className="font-medium text-ink">{row.hospital_name || row.hospital_code}</span>
-                    </td>
-                    <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{new Date(row.created_at).toLocaleString('vi-VN')}</td>
-                    <td className="px-5 py-3"><InsuranceStatus status={row.status} /></td>
-                    <td className="px-5 py-3 text-right">
-                      <HospitalChangeDetail row={row} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* ── Các cách tham gia BHYT ─────────────────────────── */}
+      {/* ══ Cụm 2 — Đăng ký BHYT tại trường + lịch sử ═══════ */}
       <section className={ui.card}>
         <div className={ui.cardHeader}>
-          <h2 className={ui.sectionTitle}>Tham gia Bảo hiểm Y tế</h2>
+          <h2 className={ui.sectionTitle}>
+            <ClipboardCheck size={16} className={accentIcon.primary} />
+            Đăng ký BHYT tại trường
+          </h2>
         </div>
-        <div className="p-5 space-y-6">
-          <div className="rounded-lg border border-line bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-            <div>
-              <h3 className="text-sm font-semibold text-ink">Đã tham gia BHYT tại nơi khác?</h3>
-              <p className="mt-1 text-[0.82rem] text-muted">Khai thông tin thẻ để nhà trường kiểm tra và xác nhận.</p>
-            </div>
-            <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, "mt-3 shrink-0 sm:mt-0")}>Khai thông tin tại nơi khác</Link>
-          </div>
-          {(() => {
-            const change = data?.hospital_change;
-            const open = !!change?.config && change.config.status === 'open';
-            const enabled = open && !!change?.has_source;
-            return (
-              <div className="rounded-lg border border-line bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-                <div>
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <Hospital size={15} className="text-slate-500" />Đổi nơi khám chữa bệnh ban đầu
-                  </h3>
-                  <p className="mt-1 text-[0.82rem] text-muted">
-                    {!open
-                      ? 'Hiện chưa mở đợt nhận yêu cầu đổi nơi khám chữa bệnh ban đầu.'
-                      : !change?.has_source
-                        ? 'Chỉ áp dụng khi đã có thẻ BHYT mua tại trường: đơn đăng ký tại trường đã Phát hành hoặc thẻ diện ĐHQT còn hạn.'
-                        : `${change.config!.name} · hạn cuối ${formatDate(change.config!.end_date)}. Thông tin lấy từ thẻ BHYT mua tại trường của bạn.`}
-                  </p>
-                </div>
-                {enabled ? (
-                  <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'mt-3 shrink-0 sm:mt-0')}>Gửi yêu cầu đổi nơi KCB</Link>
-                ) : (
-                  <button disabled className={cn(ui.btnOutline, 'mt-3 shrink-0 cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 sm:mt-0')}>
-                    {open ? 'Chưa đủ điều kiện' : 'Chưa mở'}
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-          <div className="border-t border-line2 pt-5">
-            <h3 className="text-sm font-semibold text-ink">Đăng ký BHYT tại trường</h3>
-            <p className="text-[0.85rem] text-muted mb-4">
-              Sinh viên có thể đăng ký mua mới hoặc gia hạn BHYT tại trường vào các đợt theo quy định.
-            </p>
-            <div className="grid sm:grid-cols-2 gap-4">
-              {getVisibleInsurancePeriods(data?.periods ?? []).map((p) => {
+        <div className="p-5">
+          <div className="grid sm:grid-cols-2 gap-4">
+            {getVisibleInsurancePeriods(data?.periods ?? []).map((p) => {
               const isOpen = p.status === 'open';
               // Mã đợt trong DB viết hoa ('MAIN'/'Q2'…), ở đây viết thường — so sánh cùng dạng.
               const periodCode = p.registration_period.toUpperCase();
@@ -560,16 +375,11 @@ export default function HealthInsurancePage() {
                     <h3 className="font-semibold text-ink text-sm">{p.name}</h3>
                     <p className="text-[0.78rem] text-muted mt-1">
                       {isOpen
-                        ? 'Đang mở'
+                        ? `Đang mở · Hạn cuối ${formatDate(p.end_date)}`
                         : p.status === 'expired'
                           ? 'Đã kết thúc'
                           : `Dự kiến mở từ ${formatDate(p.start_date)}`}
                     </p>
-                    {isOpen && (
-                      <p className="text-[0.78rem] font-medium text-ink mt-1">
-                        Hạn cuối đăng ký: {formatDate(p.end_date)}
-                      </p>
-                    )}
                   </div>
                   <div className="mt-4">
                     {isOpen && blocked ? (
@@ -605,11 +415,212 @@ export default function HealthInsurancePage() {
                   </div>
                 </div>
               );
-              })}
-            </div>
+            })}
           </div>
         </div>
+
+        {data?.registrations && data.registrations.length > 0 && (
+          <>
+            <div className={SUBHEADING}>
+              <h3 className={SUBHEADING_TITLE}>
+                <History size={15} className={accentIcon.neutral} />
+                Lịch sử đăng ký BHYT
+              </h3>
+            </div>
+            <div className="divide-y divide-line2 md:hidden">
+              {data.registrations.map(reg => (
+                <article key={reg.id} className="space-y-3 px-4 py-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">
+                        {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">Đăng ký lúc {new Date(reg.created_at).toLocaleString('vi-VN')}</p>
+                    </div>
+                    <InsuranceStatus status={reg.status} />
+                  </div>
+                  <div className="flex [&>button]:w-full">
+                    <InsuranceSupplement id={reg.id} onUpdated={() => { api.healthInsurance.get().then(setData).catch(e => setError(e.message)); }} />
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className={THEAD_ROW}>
+                    <th className={cn(TH, 'w-[28%]')}>Đợt</th>
+                    <th className={cn(TH, 'w-[28%]')}>Ngày đăng ký</th>
+                    <th className={cn(TH, 'w-[24%]')}>Trạng thái</th>
+                    <th className={cn(TH, 'text-right')}>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line2">
+                  {data.registrations.map(reg => (
+                    <tr key={reg.id} className="hover:bg-[#f9fafb] transition-colors">
+                      <td className="px-5 py-3 font-medium text-[0.85rem] text-ink">
+                        {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
+                      </td>
+                      <td className="px-5 py-3 text-[0.82rem] text-slate-600">{new Date(reg.created_at).toLocaleString('vi-VN')}</td>
+                      <td className="px-5 py-3">
+                        <InsuranceStatus status={reg.status} />
+                      </td>
+                      <td className="px-5 py-3 text-right"><InsuranceSupplement id={reg.id} onUpdated={() => { api.healthInsurance.get().then(setData).catch(e => setError(e.message)); }} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
+
+      {/* ══ Cụm 3 — Khai báo BHYT tại nơi khác + lịch sử ════ */}
+      <section className={ui.card}>
+        <div className={cn(ui.cardHeader, 'flex-col items-start gap-2 sm:flex-row sm:items-center')}>
+          <h2 className={ui.sectionTitle}>
+            <Globe size={16} className={accentIcon.primary} />
+            Khai báo BHYT tại nơi khác
+            <InfoTooltip text={EXTERNAL_DECLARATION_HINT} />
+          </h2>
+          <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>Khai thông tin</Link>
+        </div>
+        <p className="px-5 py-3 text-[0.82rem] text-muted">
+          Đã có thẻ BHYT mua ở nơi khác? Khai báo để trường ghi nhận và xác nhận.
+        </p>
+
+        {data?.external_declarations && data.external_declarations.length > 0 && (
+          <>
+            <div className={SUBHEADING}>
+              <h3 className={SUBHEADING_TITLE}>
+                <History size={15} className={accentIcon.neutral} />
+                Lịch sử khai báo BHYT tại nơi khác
+              </h3>
+            </div>
+            <div className="divide-y divide-line2 md:hidden">
+              {data.external_declarations.map(row => (
+                <article key={row.id} className="space-y-3 px-4 py-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-sm font-semibold text-ink">{row.medical_insurance_code}</p>
+                      <p className="mt-1 text-xs text-muted">Khai lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
+                    </div>
+                    <InsuranceStatus status={row.status} />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-slate-600">{formatDate(row.valid_from)} — {formatDate(row.valid_until)}</p>
+                    <ExternalDeclarationDetail row={row} />
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-sm">
+                <thead><tr className={THEAD_ROW}>
+                  <th className={TH}>Mã thẻ</th>
+                  <th className={TH}>Giá trị sử dụng</th>
+                  <th className={TH}>Ngày khai</th>
+                  <th className={TH}>Trạng thái</th>
+                  <th className={cn(TH, 'text-right')}>Thao tác</th>
+                </tr></thead>
+                <tbody className="divide-y divide-line2">
+                  {data.external_declarations.map(row => (
+                    <tr key={row.id} className="hover:bg-[#f9fafb] transition-colors">
+                      <td className="px-5 py-3 text-[0.82rem] font-mono">{row.medical_insurance_code}</td>
+                      <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{formatDate(row.valid_from)} — {formatDate(row.valid_until)}</td>
+                      <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{new Date(row.created_at).toLocaleString('vi-VN')}</td>
+                      <td className="px-5 py-3"><InsuranceStatus status={row.status} /></td>
+                      <td className="px-5 py-3 text-right"><ExternalDeclarationDetail row={row} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* ══ Cụm 4 — Đổi nơi khám chữa bệnh ban đầu + lịch sử ═ */}
+      <section className={ui.card}>
+        <div className={cn(ui.cardHeader, 'flex-col items-start gap-2 sm:flex-row sm:items-center')}>
+          <h2 className={ui.sectionTitle}>
+            <Hospital size={16} className={accentIcon.primary} />
+            Đổi nơi khám chữa bệnh ban đầu
+            <InfoTooltip text={HOSPITAL_CHANGE_HINT} />
+          </h2>
+          {hospitalChangeEnabled ? (
+            <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>Gửi yêu cầu</Link>
+          ) : (
+            <button disabled className={cn(ui.btnOutline, 'w-full shrink-0 cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 sm:w-auto')}>
+              {hospitalChangeOpen ? 'Chưa đủ điều kiện' : 'Chưa mở'}
+            </button>
+          )}
+        </div>
+        <p className="px-5 py-3 text-[0.82rem] text-muted">
+          {!hospitalChangeOpen
+            ? 'Chưa mở đợt nhận yêu cầu.'
+            : !hospitalChange?.has_source
+              ? 'Chỉ áp dụng khi đã có thẻ BHYT mua tại trường (đơn đã Phát hành hoặc thẻ diện ĐHQT còn hạn).'
+              : `${hospitalChange.config!.name} · Hạn cuối ${formatDate(hospitalChange.config!.end_date)}.`}
+        </p>
+
+        {!!hospitalChange?.requests.length && (
+          <>
+            <div className={SUBHEADING}>
+              <h3 className={SUBHEADING_TITLE}>
+                <History size={15} className={accentIcon.neutral} />
+                Lịch sử yêu cầu đổi nơi khám chữa bệnh ban đầu
+              </h3>
+            </div>
+            <div className="divide-y divide-line2 md:hidden">
+              {hospitalChange.requests.map(row => (
+                <article key={row.id} className="space-y-3 px-4 py-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</p>
+                      <p className="mt-1 text-xs text-muted">Gửi lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
+                    </div>
+                    <InsuranceStatus status={row.status} />
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    <span className="text-slate-400 line-through">{row.old_hospital_name || row.old_hospital_code || '—'}</span>
+                    {' → '}<span className="font-medium text-ink">{row.hospital_name || row.hospital_code}</span>
+                  </p>
+                  <HospitalChangeDetail row={row} className="w-full" />
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-sm">
+                <thead><tr className={THEAD_ROW}>
+                  <th className={TH}>Đợt</th>
+                  <th className={TH}>Nơi KCB cũ → mới</th>
+                  <th className={TH}>Ngày gửi</th>
+                  <th className={TH}>Trạng thái</th>
+                  <th className={cn(TH, 'text-right')}>Thao tác</th>
+                </tr></thead>
+                <tbody className="divide-y divide-line2">
+                  {hospitalChange.requests.map(row => (
+                    <tr key={row.id} className="hover:bg-[#f9fafb] transition-colors">
+                      <td className="px-5 py-3 font-medium text-[0.85rem] text-ink whitespace-nowrap">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</td>
+                      <td className="px-5 py-3 text-[0.82rem] text-slate-600 max-w-[320px]">
+                        <span className="text-slate-400 line-through">{row.old_hospital_name || row.old_hospital_code || '—'}</span>
+                        {' → '}<span className="font-medium text-ink">{row.hospital_name || row.hospital_code}</span>
+                      </td>
+                      <td className="px-5 py-3 text-[0.82rem] whitespace-nowrap">{new Date(row.created_at).toLocaleString('vi-VN')}</td>
+                      <td className="px-5 py-3"><InsuranceStatus status={row.status} /></td>
+                      <td className="px-5 py-3 text-right">
+                        <HospitalChangeDetail row={row} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
       <p className="text-[0.78rem] text-muted">
         Thông tin BHYT do Phòng Công tác Sinh viên quản lý. Nếu phát hiện sai sót, vui lòng liên hệ
         Phòng Công tác Sinh viên để được điều chỉnh.
