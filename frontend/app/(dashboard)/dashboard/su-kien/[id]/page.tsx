@@ -4,20 +4,22 @@
  * Chi tiết sự kiện phòng CTSV + form đăng ký.
  * Bố cục 2/3 + 1/3 (Polaris): trái = ảnh, mô tả, đăng ký; phải = tóm tắt (thời gian, địa điểm, hạn).
  * Đăng ký: gửi mới · sửa khi còn Chờ duyệt · hủy trong thời gian đăng ký · đăng ký lại sau khi hủy.
+ * Form nhiều phần (như Google Forms): mỗi phần một trang, Tiếp / Quay lại, đi theo rẽ nhánh của câu trả lời
+ * (`sectionPath`); câu ở phần không đi qua không kiểm, không gửi (backend cũng bỏ).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
+  AlertCircle, ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
   Paperclip, Pencil, Upload, Users, X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
-import { Cover, MY_STATUS_BADGE, eventRange, hmdmy, timeLeft, useBlobUrl } from '@/components/volunteer';
-import type { VolunteerEventDetail, VolunteerFile, VolunteerQuestion } from '@/lib/types';
+import { Cover, MY_STATUS_BADGE, eventRange, hmdmy, sectionPath, timeLeft, useBlobUrl } from '@/components/volunteer';
+import type { VolunteerEventDetail, VolunteerFile, VolunteerQuestion, VolunteerSection } from '@/lib/types';
 
 const OTHER = '__other__';
 const RICH =
@@ -75,6 +77,7 @@ export default function VolunteerEventPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [pos, setPos] = useState(0);                 // trang (phần) đang xem trên đường đi
   const formRef = useRef<HTMLDivElement>(null);
 
   const fillFrom = useCallback((d: VolunteerEventDetail) => {
@@ -96,6 +99,7 @@ export default function VolunteerEventPage() {
     setProfile(Object.fromEntries(d.form.profile.filter((p) => p.editable).map((p) => [p.key, saved[p.key] ?? p.value])));
     setErrors({});
     setFormError(null);
+    setPos(0);
   }, []);
 
   useEffect(() => {
@@ -123,16 +127,30 @@ export default function VolunteerEventPage() {
   const showForm = state === 'open' && data.eligible && (!reg || editing || reg.status === 'cancelled');
   const set = (key: string, v: string | string[]) => { setValues((s) => ({ ...s, [key]: v })); setErrors((e) => ({ ...e, [key.split(':')[0]]: '' })); };
 
-  function validate(): Record<string, string> {
+  // ── Phần + rẽ nhánh ──
+  const sections: VolunteerSection[] = data.form.sections?.length ? data.form.sections : [{ id: '', title: '', description: '', next: '' }];
+  const questions = data.form.questions.map((q) => (q.section ? q : { ...q, section: sections[0].id }));
+  const multi = sections.length > 1;
+  const qsOf = (sid: string) => questions.filter((q) => q.section === sid);
+  const path = sectionPath(sections, questions, values);
+  const page = Math.min(pos, path.length - 1);
+  const curSection = sections.find((s) => s.id === path[page]) ?? sections[0];
+  const isLast = page === path.length - 1;
+  const onPath = new Set(path.flatMap((sid) => qsOf(sid).map((q) => q.id)));
+  const numOf = new Map(path.flatMap(qsOf).map((q, i) => [q.id, i + 1]));      // đánh số theo đường đi
+  const secNo = (sid: string) => sections.findIndex((s) => s.id === sid) + 1;
+
+  function validate(only: Set<string>, withProfile: boolean): Record<string, string> {
     const e: Record<string, string> = {};
-    for (const p of data!.form.profile) {
+    for (const p of withProfile ? data!.form.profile : []) {
       if (!p.editable) continue;
       const v = (profile[p.key] ?? '').trim();
       if (!v) e[`profile.${p.key}`] = 'Vui lòng nhập thông tin này.';
       else if (p.key === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) e[`profile.${p.key}`] = 'Email không hợp lệ.';
       else if (p.key === 'phone' && !/^(\+?84|0)[0-9]{9,10}$/.test(v.replace(/[\s.-]/g, ''))) e[`profile.${p.key}`] = 'Số điện thoại không hợp lệ.';
     }
-    for (const q of data!.form.questions) {
+    for (const q of questions) {
+      if (!only.has(q.id)) continue;
       const v = values[q.id];
       if (q.type === 'file') {
         const n = (keep[q.id]?.length ?? 0) + (newFiles[q.id]?.length ?? 0);
@@ -162,20 +180,38 @@ export default function VolunteerEventPage() {
     return e;
   }
 
-  function scrollToFirstError(e: Record<string, string>) {
+  /** Lỗi đầu tiên → chuyển tới trang chứa nó rồi cuộn tới ô. */
+  function showErrors(e: Record<string, string>, message: string) {
+    setErrors(e); setFormError(message);
     const first = Object.keys(e).find((k) => e[k]);
     if (!first) return;
-    document.getElementById(`f-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const sid = first.startsWith('profile.') ? path[0] : questions.find((q) => q.id === first)?.section;
+    const target = sid !== undefined ? path.indexOf(sid) : -1;
+    if (target >= 0) setPos(target);
+    setTimeout(() => document.getElementById(`f-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  }
+
+  function goTo(next: number) {
+    setPos(next); setFormError(null);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+  }
+
+  function nextPage() {
+    const e = validate(new Set(qsOf(curSection.id).map((q) => q.id)), page === 0);
+    if (Object.values(e).some(Boolean)) { showErrors(e, 'Vui lòng hoàn thành các câu được đánh dấu đỏ trước khi sang phần tiếp theo.'); return; }
+    setErrors({});
+    goTo(page + 1);
   }
 
   async function submit() {
-    const e = validate();
+    const e = validate(onPath, true);
     if (Object.values(e).some(Boolean)) {
-      setErrors(e); setFormError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.'); scrollToFirstError(e); return;
+      showErrors(e, 'Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.'); return;
     }
     const fd = new FormData();
     const answers: Record<string, unknown> = {};
-    for (const q of data!.form.questions) {
+    for (const q of questions) {
+      if (!onPath.has(q.id)) continue;            // phần không đi qua (rẽ nhánh): không gửi
       if (q.type === 'file') {
         fd.set(`keep:${q.id}`, JSON.stringify(keep[q.id] ?? []));
         (newFiles[q.id] ?? []).forEach((f) => fd.append(`file:${q.id}`, f));
@@ -196,7 +232,7 @@ export default function VolunteerEventPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         const fe = (err.data.errors ?? {}) as Record<string, string>;
-        setErrors(fe); setFormError(err.message); scrollToFirstError(fe);
+        showErrors(fe, err.message);
         if (err.status === 409) api.volunteer.detail(eventId).then((d) => { setData(d); setEditing(false); });
       } else setFormError('Không gửi được đăng ký. Kiểm tra kết nối rồi thử lại.');
     } finally { setBusy(false); }
@@ -360,11 +396,19 @@ export default function VolunteerEventPage() {
             <div key={p.key} className={ui.dtRow}><span className={ui.dtLabel}>{p.label}</span>
               <span className={ui.dtValue}>{(reg.answers.profile as Record<string, string> | undefined)?.[p.key] ?? p.value ?? '—'}</span></div>
           ))}
-          {data.form.questions.map((q) => {
-            const text = answerText(q, reg.answers);
+          {sectionPath(sections, questions, reg.answers).map((sid) => {
+            const s = sections.find((x) => x.id === sid)!;
             return (
-              <div key={q.id} className={ui.dtRow}><span className={ui.dtLabel}>{q.title}</span>
-                <span className={cn(ui.dtValue, 'whitespace-pre-line', !text && 'font-normal italic text-slate-400')}>{text || 'Không trả lời'}</span></div>
+              <Fragment key={sid}>
+                {multi && qsOf(sid).length > 0 && <p className="mb-1 mt-4 text-[0.78rem] font-semibold text-primary-text">{s.title || `Phần ${secNo(sid)}`}</p>}
+                {qsOf(sid).map((q) => {
+                  const text = answerText(q, reg.answers);
+                  return (
+                    <div key={q.id} className={ui.dtRow}><span className={ui.dtLabel}>{q.title}</span>
+                      <span className={cn(ui.dtValue, 'whitespace-pre-line', !text && 'font-normal italic text-slate-400')}>{text || 'Không trả lời'}</span></div>
+                  );
+                })}
+              </Fragment>
             );
           })}
         </div>
@@ -384,8 +428,25 @@ export default function VolunteerEventPage() {
         <h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" />{editing ? 'Sửa đăng ký' : 'Đăng ký tham gia'}</h2>
         {data.registration_closes_at && <span className="text-[0.78rem] text-muted">Hạn {hmdmy(data.registration_closes_at)}</span>}
       </div>
+      {multi && (
+        <div className="border-b border-line px-5 pb-3 pt-3">
+          <div className="mb-1.5 flex items-center justify-between text-[0.75rem] text-muted">
+            <span>Phần {page + 1} / {path.length}</span>
+            <span>{Math.round(((page + 1) * 100) / path.length)}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${((page + 1) * 100) / path.length}%` }} />
+          </div>
+        </div>
+      )}
       <div className="space-y-5 px-5 py-5">
-        <div>
+        {multi && (curSection.title || curSection.description) && (
+          <div className="rounded-lg border border-line border-t-[3px] border-t-primary px-4 py-3">
+            {curSection.title && <p className="text-[0.95rem] font-semibold text-ink">{curSection.title}</p>}
+            {curSection.description && <p className="mt-1 whitespace-pre-line text-[0.82rem] text-muted">{curSection.description}</p>}
+          </div>
+        )}
+        {page === 0 && <div>
           <p className="mb-2 text-[0.82rem] font-semibold text-ink">Thông tin sinh viên</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {data.form.profile.map((p) => (
@@ -406,11 +467,11 @@ export default function VolunteerEventPage() {
             ))}
           </div>
           <p className="mt-2 text-[0.75rem] text-muted">Lấy từ hồ sơ sinh viên. Thông tin sai lệch: cập nhật ở mục Thông tin cá nhân.</p>
-        </div>
+        </div>}
 
-        {data.form.questions.map((q, i) => (
-          <div key={q.id} id={`f-${q.id}`} className="border-t border-line2 pt-5">
-            <p className="mb-1.5 text-[0.9rem] font-semibold text-ink">{i + 1}. {q.title}{q.required && <span className="ml-0.5 text-danger-text">*</span>}</p>
+        {qsOf(curSection.id).map((q, i) => (
+          <div key={q.id} id={`f-${q.id}`} className={cn(page === 0 || i > 0 ? 'border-t border-line2 pt-5' : '')}>
+            <p className="mb-1.5 text-[0.9rem] font-semibold text-ink">{numOf.get(q.id)}. {q.title}{q.required && <span className="ml-0.5 text-danger-text">*</span>}</p>
             {q.note && <p className="mb-2 whitespace-pre-line border-l-[3px] border-primary-line pl-3 text-[0.8rem] text-muted">{q.note}</p>}
             {q.note_image_url && <NoteImage path={q.note_image_url} />}
             {renderInput(q)}
@@ -421,10 +482,15 @@ export default function VolunteerEventPage() {
         {formError && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{formError}</p></div>}
 
         <div className={ui.formFooter}>
+          {page > 0 && <button type="button" className={cn(ui.btnSecondary, ui.formFooterBtn, 'sm:mr-auto')} onClick={() => goTo(page - 1)}><ArrowLeft size={15} />Quay lại</button>}
           {editing && <button type="button" className={cn(ui.btnGhost, ui.formFooterBtn)} onClick={() => { fillFrom(data); setEditing(false); }}>Thôi</button>}
-          <button type="button" className={cn(ui.btnPrimary, ui.formFooterBtn)} disabled={busy} onClick={submit}>
-            {busy && <Loader2 size={15} className="animate-spin" />}{editing ? 'Lưu thay đổi' : 'Gửi đăng ký'}
-          </button>
+          {isLast ? (
+            <button type="button" className={cn(ui.btnPrimary, ui.formFooterBtn)} disabled={busy} onClick={submit}>
+              {busy && <Loader2 size={15} className="animate-spin" />}{editing ? 'Lưu thay đổi' : 'Gửi đăng ký'}
+            </button>
+          ) : (
+            <button type="button" className={cn(ui.btnPrimary, ui.formFooterBtn)} onClick={nextPage}>Tiếp<ArrowRight size={15} /></button>
+          )}
         </div>
       </div>
     </section>

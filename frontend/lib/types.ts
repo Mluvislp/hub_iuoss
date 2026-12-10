@@ -1417,7 +1417,14 @@ export interface VolunteerQuestion {
   max_files?: number;
   /** Có / Không: nhãn ô lý do (không bắt buộc) hiện khi chọn Không. */
   reason_label?: string;
+  /** Id phần chứa câu (form cũ: phần ngầm định). */
+  section: string;
+  /** Rẽ nhánh: câu trả lời (id lựa chọn / yes / no / __other__) → id phần | "__submit__" | "" (theo phần). */
+  goto?: Record<string, string>;
 }
+
+/** Một phần (trang) của form — như Google Forms. `next`: "" = phần kế tiếp, id phần, "__submit__" = gửi. */
+export interface VolunteerSection { id: string; title: string; description: string; next: string }
 
 export interface VolunteerFile { idx: number; name: string; size: number; mime: string }
 
@@ -1437,6 +1444,7 @@ export interface VolunteerEventDetail extends VolunteerEventSummary {
   eligible: boolean;
   form: {
     profile: { key: string; label: string; value: string; editable: boolean }[];
+    sections: VolunteerSection[];
     questions: VolunteerQuestion[];
     max_file_bytes: number;
   };

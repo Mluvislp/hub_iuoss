@@ -7,7 +7,35 @@ import { CalendarHeart } from 'lucide-react';
 import { api } from '@/lib/api';
 import { badge } from '@/lib/ui';
 import { cn } from '@/lib/utils';
-import type { VolunteerEventSummary, VolunteerStatus } from '@/lib/types';
+import type { VolunteerEventSummary, VolunteerQuestion, VolunteerSection, VolunteerStatus } from '@/lib/types';
+
+export const SUBMIT = '__submit__';
+const BRANCH_TYPES = ['single', 'dropdown', 'yes_no'];
+
+/**
+ * Các phần SV đi qua theo câu trả lời hiện tại — GIỐNG `section_path` ở backend (`core/volunteer_form.py`).
+ * Chỉ nhảy tới phía sau ⇒ luôn dừng. Phần đã đi qua không phụ thuộc câu trả lời ở phần sau.
+ */
+export function sectionPath(sections: VolunteerSection[], questions: VolunteerQuestion[], answers: Record<string, unknown>): string[] {
+  const index = new Map(sections.map((s, i) => [s.id, i]));
+  const path: string[] = [];
+  let i = 0;
+  while (i < sections.length) {
+    const s = sections[i];
+    path.push(s.id);
+    let target = s.next || '';
+    for (const q of questions) {
+      if (q.section !== s.id || !q.goto || !BRANCH_TYPES.includes(q.type)) continue;
+      let v = answers[q.id];
+      if (Array.isArray(v)) v = v[0] ?? '';
+      if (typeof v === 'string' && q.goto[v]) target = q.goto[v];
+    }
+    if (target === SUBMIT) break;
+    const j = index.get(target);
+    i = j !== undefined && j > i ? j : i + 1;
+  }
+  return path;
+}
 
 /** Ảnh qua API có xác thực → blob URL (thu hồi khi đổi ảnh / rời trang). */
 export function useBlobUrl(path: string | null | undefined) {

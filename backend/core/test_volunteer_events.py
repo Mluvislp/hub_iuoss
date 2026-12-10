@@ -152,6 +152,36 @@ class VolunteerHubTests(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(R.objects.get(event=self.event).answers['q_000000aa:reason'], 'Trùng lịch thi')
 
+    def test_sections_branching_skips_questions_and_files(self):
+        s1, s2 = 's_00000001', 's_00000002'
+        self.event.form_schema = {'profile': {'fields': [], 'editable': []},
+            'sections': [{'id': s1, 'title': 'Xác nhận', 'next': ''}, {'id': s2, 'title': 'Hồ sơ', 'next': ''}],
+            'questions': [
+                {'id': 'q_000000a1', 'type': 'yes_no', 'title': 'Tham gia?', 'required': True, 'section': s1,
+                 'goto': {'yes': '', 'no': fs.SUBMIT}},
+                {'id': 'q_000000a2', 'type': 'file', 'title': 'Ảnh', 'required': True, 'section': s2,
+                 'accept': 'image', 'max_files': 1}]}
+        self.event.save()
+        d = self.client.get(self.url()).data
+        self.assertEqual([s['title'] for s in d['form']['sections']], ['Xác nhận', 'Hồ sơ'])
+        self.assertEqual(d['form']['questions'][1]['section'], s2)
+        # Chọn "Không" ⇒ gửi luôn: câu file phần 2 không bắt buộc, file gửi kèm không được lưu.
+        r = self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000a1': 'no'}),
+                                                    'file:q_000000a2': png()}, format='multipart')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(R.objects.get(event=self.event).answers, {'profile': {}, 'q_000000a1': 'no'})
+        reg_dir = f'{self.temp.name}/volunteer_events/{self.event.pk}/reg'
+        import os
+        self.assertFalse(os.path.isdir(reg_dir) and any(os.scandir(reg_dir)))
+        # Chọn "Có" ⇒ phải nộp ảnh.
+        r = self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000a1': 'yes'})}, format='multipart')
+        self.assertEqual((r.status_code, set(r.data['errors'])), (400, {'q_000000a2'}))
+
+    def test_old_form_detail_has_one_section(self):
+        d = self.client.get(self.url()).data
+        self.assertEqual(len(d['form']['sections']), 1)
+        self.assertTrue(all(q['section'] == fs.FIRST_SECTION for q in d['form']['questions']))
+
     def test_submit_checks_latest_form_after_type_change(self):
         # Tab SV mở lúc câu còn "Chọn một" (gửi 1 giá trị), staff đã đổi sang "Chọn nhiều" ⇒ lưu đúng dạng mới.
         schema = json.loads(json.dumps(SCHEMA))
