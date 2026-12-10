@@ -7,9 +7,16 @@ Hub dùng `clean_answers` (SV gửi). Sửa một bên phải chép sang bên ki
 Form lưu ở `volunteer_events.form_schema`:
 
     {"profile": {"fields": ["class_code", "phone", ...], "editable": ["phone"]},
-     "questions": [{"id": "q_1a2b3c4d", "type": "single", "title": "...", "required": true,
+     "sections": [{"id": "s_5e6f7a8b", "title": "...", "description": "...", "next": "" | "s_.." | "__submit__"}],
+     "questions": [{"id": "q_1a2b3c4d", "type": "single", "title": "...", "required": true, "section": "s_5e6f7a8b",
                     "note": "...", "note_image": "volunteer_events/5/note-<uuid>.jpg",
-                    "options": [{"id": "o_9f8e7d6c", "label": "..."}], "other": false, ...}]}
+                    "options": [{"id": "o_9f8e7d6c", "label": "..."}], "other": false,
+                    "goto": {"o_9f8e7d6c": "s_.." | "__submit__" | ""}, ...}]}
+
+Phần (section) như Google Forms: mỗi phần là một trang; hết phần đi tiếp theo `next` của phần ("" = phần kế
+tiếp), hoặc theo `goto` của câu rẽ nhánh (Chọn một / Thả xuống / Có–Không; tối đa MỘT câu mỗi phần; "" = theo
+phần). Chỉ nhảy TỚI PHÍA SAU ⇒ không bao giờ lặp. Câu ở phần SV không đi qua: không bắt buộc, câu trả lời bị bỏ
+(`clean_answers`). Form cũ chưa có "sections" = một phần ngầm định `FIRST_SECTION`.
 
 Câu trả lời lưu ở `volunteer_registrations.answers` THEO ID câu hỏi (cách Google Forms /
 Typeform làm): đổi nhãn, đổi thứ tự, thêm câu không làm lệch dữ liệu đã có; câu bị xoá thì
@@ -59,7 +66,14 @@ FIXED_PROFILE = ("student_code", "full_name")
 EDITABLE_PROFILE = ("phone", "email")
 DEFAULT_PROFILE = {"fields": ["class_code", "department", "phone", "email"], "editable": ["phone", "email"]}
 
-MAX_QUESTIONS = 50
+SUBMIT = "__submit__"                     # đích "Gửi form"
+BRANCH_TYPES = ("single", "dropdown", "yes_no")
+FIRST_SECTION = "s_00000000"              # phần ngầm định của form chưa chia phần
+
+MAX_QUESTIONS = 100
+MAX_SECTIONS = 20
+MAX_SECTION_TITLE = 200
+MAX_SECTION_DESC = 2000
 MAX_OPTIONS = 60
 MAX_TITLE = 300
 MAX_NOTE = 2000
@@ -69,7 +83,7 @@ MAX_LONG = 5000
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
-_ID = re.compile(r"^[qo]_[0-9a-f]{8}$")
+_ID = re.compile(r"^[qos]_[0-9a-f]{8}$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PHONE = re.compile(r"^(\+?84|0)[0-9]{9,10}$")
 _NUMBER = re.compile(r"^-?\d{1,12}([.,]\d{1,4})?$")
@@ -170,24 +184,144 @@ def clean_question(raw, used_ids):
     return q, None
 
 
+def _default_section():
+    return {"id": FIRST_SECTION, "title": "", "description": "", "next": ""}
+
+
+def branch_keys(q):
+    """Các câu trả lời có thể rẽ nhánh của câu `q` (id lựa chọn / Khác / Có–Không)."""
+    if q.get("type") == "yes_no":
+        return [YES, NO]
+    keys = [o["id"] for o in q.get("options") or []]
+    return keys + ([OTHER] if q.get("other") else [])
+
+
 def clean_schema(raw):
     """Form staff gửi lên → (form đã chuẩn hoá, [lỗi]). Lỗi ⇒ không lưu."""
     raw = raw if isinstance(raw, dict) else {}
     questions, errors, used = [], [], set()
+
+    sections = []
+    raw_sections = [s for s in raw.get("sections") or [] if isinstance(s, dict)]
+    if len(raw_sections) > MAX_SECTIONS:
+        errors.append(f"Tối đa {MAX_SECTIONS} phần.")
+    for s in raw_sections[:MAX_SECTIONS]:
+        sid = s.get("id") if isinstance(s.get("id"), str) and _ID.match(s.get("id")) else ""
+        if not sid.startswith("s_") or sid in used:
+            sid = new_id("s")
+        used.add(sid)
+        sections.append({"id": sid, "title": _text(s.get("title"), MAX_SECTION_TITLE),
+                         "description": str(s.get("description") or "").strip()[:MAX_SECTION_DESC],
+                         "next": s.get("next") if isinstance(s.get("next"), str) else ""})
+    if not sections:
+        sections = [_default_section()]
+    index = {s["id"]: i for i, s in enumerate(sections)}
+
+    def target(value, from_idx, where):
+        v = value if isinstance(value, str) else ""
+        if v in ("", SUBMIT):
+            return v
+        if v not in index:
+            errors.append(f"{where}: phần được chọn để đi tới không còn trong form.")
+            return ""
+        if index[v] <= from_idx:
+            errors.append(f"{where}: chỉ đi tới được phần phía sau (tránh vòng lặp).")
+            return ""
+        return v
+
     items = raw.get("questions") or []
     if len(items) > MAX_QUESTIONS:
         errors.append(f"Tối đa {MAX_QUESTIONS} câu hỏi.")
+    pairs, current = [], sections[0]["id"]
     for i, item in enumerate(items[:MAX_QUESTIONS], start=1):
         q, err = clean_question(item, used)
         if err:
             errors.append(f"Câu {i}: {err}")
         if q:
-            questions.append(q)
-    return {"profile": clean_profile(raw.get("profile")), "questions": questions}, errors
+            sec = item.get("section")
+            current = sec if sec in index else current      # thiếu / sai phần ⇒ theo câu đứng trước
+            q["section"] = current
+            pairs.append((q, item.get("goto")))
+    pairs.sort(key=lambda p: index[p[0]["section"]])         # câu của một phần luôn liền nhau, theo thứ tự phần
+
+    for i, s in enumerate(sections):
+        s["next"] = target(s["next"], i, f"Phần {i + 1}")
+    branching = {}
+    for n, (q, goto) in enumerate(pairs, start=1):
+        questions.append(q)
+        if q["type"] not in BRANCH_TYPES or not isinstance(goto, dict) or len(sections) < 2:
+            continue
+        sec_idx = index[q["section"]]
+        if q["section"] in branching:
+            errors.append(f"Câu {n}: mỗi phần chỉ một câu được rẽ nhánh theo câu trả lời "
+                          f"(phần {sec_idx + 1} đã có câu {branching[q['section']]}).")
+            continue
+        branching[q["section"]] = n
+        q["goto"] = {k: target(goto.get(k), sec_idx, f"Câu {n}") for k in branch_keys(q)}
+    return {"profile": clean_profile(raw.get("profile")), "sections": sections, "questions": questions}, errors
 
 
 def questions_of(schema):
     return [q for q in (schema or {}).get("questions") or [] if isinstance(q, dict) and q.get("id")]
+
+
+def sections_of(schema):
+    secs = [s for s in (schema or {}).get("sections") or [] if isinstance(s, dict) and s.get("id")]
+    return secs or [_default_section()]
+
+
+def layout(schema):
+    """[(phần, [câu hỏi])] theo thứ tự. Câu thiếu / sai phần ⇒ thuộc phần của câu đứng trước (form cũ: phần 1)."""
+    secs = sections_of(schema)
+    groups = {s["id"]: [] for s in secs}
+    current = secs[0]["id"]
+    for q in questions_of(schema):
+        if q.get("section") in groups:
+            current = q["section"]
+        groups[current].append(q)
+    return [(s, groups[s["id"]]) for s in secs]
+
+
+def normalize(schema):
+    """Form để hiển thị / soạn: luôn có "sections", mỗi câu có "section" đúng."""
+    sections, questions = [], []
+    for s, qs in layout(schema):
+        sections.append({"id": s["id"], "title": s.get("title") or "", "description": s.get("description") or "",
+                         "next": s.get("next") or ""})
+        questions += [{**q, "section": s["id"]} for q in qs]
+    return {"profile": profile_of(schema), "sections": sections, "questions": questions}
+
+
+def section_path(schema, answers):
+    """Id các phần SV đi qua theo `answers`, theo thứ tự. Chỉ nhảy tới phía sau ⇒ luôn dừng."""
+    parts = layout(schema)
+    index = {s["id"]: i for i, (s, _) in enumerate(parts)}
+    answers = answers or {}
+    path, i = [], 0
+    while i < len(parts):
+        s, qs = parts[i]
+        path.append(s["id"])
+        target = s.get("next") or ""
+        for q in qs:
+            goto = q.get("goto")
+            if not isinstance(goto, dict) or q.get("type") not in BRANCH_TYPES:
+                continue
+            v = answers.get(q["id"])
+            if isinstance(v, list):                       # đọc mềm: câu từng là "Chọn nhiều"
+                v = v[0] if v else ""
+            if isinstance(v, str) and goto.get(v):
+                target = goto[v]
+        if target == SUBMIT:
+            break
+        j = index.get(target)
+        i = j if j is not None and j > i else i + 1
+    return path
+
+
+def path_question_ids(schema, answers):
+    """Id các câu nằm trên đường đi của `answers` — câu ngoài đường đi = "không áp dụng"."""
+    on = set(section_path(schema, answers))
+    return {q["id"] for s, qs in layout(schema) if s["id"] in on for q in qs}
 
 
 def profile_of(schema):
@@ -318,14 +452,21 @@ def clean_profile_answers(schema, data, defaults):
 def clean_answers(schema, data, files):
     """Toàn bộ câu trả lời (trừ ô hồ sơ) → (answers, lỗi theo id câu hỏi).
 
-    `data`: {id: giá trị, "id:other": chữ}; `files`: {id: [meta file đã lưu]}."""
+    `data`: {id: giá trị, "id:other": chữ}; `files`: {id: [meta file đã lưu]}.
+    Chỉ kiểm + giữ câu thuộc các phần SV đi qua (theo câu trả lời rẽ nhánh đã kiểm)."""
     data = data if isinstance(data, dict) else {}
     answers, errors = {}, {}
+    checked = []
     for q in questions_of(schema):
         qid = q["id"]
         other = data.get(f"{qid}:reason" if q["type"] == "yes_no" else f"{qid}:other", "")
         value = files.get(qid, []) if q["type"] == "file" else data.get(qid)
-        cleaned, err = clean_answer(q, value, other)
+        checked.append((q, other, *clean_answer(q, value, other)))
+    on_path = path_question_ids(schema, {q["id"]: cleaned for q, _, cleaned, _ in checked})
+    for q, other, cleaned, err in checked:
+        qid = q["id"]
+        if qid not in on_path:
+            continue
         if err:
             errors[qid] = err
         if not _blank(cleaned):

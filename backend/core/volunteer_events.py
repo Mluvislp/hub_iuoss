@@ -177,8 +177,9 @@ def serialize_detail(student, event, now=None):
     schema = event.form_schema or {}
     profile = fs.profile_of(schema)
     defaults = profile_defaults(student)
+    form = fs.normalize(schema)            # luôn có "sections"; mỗi câu có "section" (form cũ = một phần)
     questions = []
-    for q in fs.questions_of(schema):
+    for q in form['questions']:
         item = {k: v for k, v in q.items() if k != 'note_image'}
         item['note_image_url'] = _media_url(event, q.get('note_image'))
         questions.append(item)
@@ -190,6 +191,7 @@ def serialize_detail(student, event, now=None):
         'form': {
             'profile': [{'key': f, 'label': fs.PROFILE_FIELDS[f], 'value': defaults.get(f, ''),
                          'editable': f in profile['editable']} for f in fields],
+            'sections': form['sections'],
             'questions': questions,
             'max_file_bytes': fs.MAX_FILE_BYTES,
         },
@@ -265,12 +267,13 @@ def _check_file(q, upload):
     return data, ext, mime
 
 
-def _collect_files(event, student, data, files, reg, written):
-    """{id câu file: [meta]} — giữ file cũ SV chọn giữ + file mới tải lên."""
+def _collect_files(event, student, data, files, reg, written, on_path):
+    """{id câu file: [meta]} — giữ file cũ SV chọn giữ + file mới tải lên. Câu file ở phần SV không đi qua
+    (rẽ nhánh) bỏ qua: không ghi file nào lên đĩa cho câu trả lời sẽ bị bỏ."""
     old = (reg.answers or {}) if reg else {}
     out, errors = {}, {}
     for q in fs.questions_of(event.form_schema):
-        if q['type'] != 'file':
+        if q['type'] != 'file' or q['id'] not in on_path:
             continue
         qid = q['id']
         kept = []
@@ -350,8 +353,11 @@ def submit(student, event, data, files, now=None):
             if reg and reg.status not in (R.PENDING, R.CANCELLED):
                 raise VolunteerError('Đăng ký đã được Phòng CTSV xét, không sửa được.', code='closed')
             profile, perrs = fs.clean_profile_answers(schema, _json(data, 'profile'), profile_defaults(student))
-            file_answers, ferrs = _collect_files(event, student, data, files, reg, written)
-            answers, errors = fs.clean_answers(schema, _json(data, 'answers'), file_answers)
+            raw = _json(data, 'answers')
+            # Câu rẽ nhánh không có loại file ⇒ đường đi tính từ câu trả lời chữ là đủ để biết câu file nào cần.
+            file_answers, ferrs = _collect_files(event, student, data, files, reg, written,
+                                                 fs.path_question_ids(schema, raw))
+            answers, errors = fs.clean_answers(schema, raw, file_answers)
             errors.update(ferrs)
             errors.update({f'profile.{k}': v for k, v in perrs.items()})
             if errors:
