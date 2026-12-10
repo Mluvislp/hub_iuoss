@@ -1,4 +1,4 @@
-"""Form đăng ký sự kiện cộng tác viên — cấu trúc câu hỏi + kiểm câu trả lời.
+"""Form đăng ký sự kiện phòng CTSV — cấu trúc câu hỏi + kiểm câu trả lời.
 
 ⚠️ BẢN SAO GIỐNG HỆT: Dashboard `volunteers/form_schema.py` ⇄ Hub `core/volunteer_form.py`.
 Dashboard dùng `clean_schema` (staff lưu form) + `format_answer` (xem / xuất Excel);

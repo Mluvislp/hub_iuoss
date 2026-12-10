@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 ALLOWED_TAGS = {"p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "a", "blockquote"}
 VOID_TAGS = {"br", "hr"}
 # Chế độ `rich` (mô tả đợt SHCD — CKEditor đầy đủ): thêm tiêu đề, kẻ ngang, màu chữ / nền (`span style`), tô sáng
-# (`mark class`), căn lề (`style="text-align"` ở đoạn / tiêu đề). Tin nhắn Hỏi đáp, mô tả Sự kiện CTV vẫn bộ cũ.
+# (`mark class`), căn lề (`style="text-align"` ở đoạn / tiêu đề). Tin nhắn Hỏi đáp, mô tả Sự kiện CTSV vẫn bộ cũ.
 RICH_TAGS = ALLOWED_TAGS | {"h2", "h3", "h4", "hr", "span", "mark"}
 _ALIGN_TAGS = {"p", "h2", "h3", "h4"}
 _MARKS = {"marker-yellow", "marker-green", "marker-pink", "marker-blue", "pen-red", "pen-green"}
