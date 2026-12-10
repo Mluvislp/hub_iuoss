@@ -29,7 +29,7 @@ const AUDIENCE: Record<string, string> = {
   list: 'Sinh viên trong danh sách Phòng Công tác Sinh viên mời',
 };
 const STATE_BADGE: Record<string, [string, string]> = {
-  open: [badge.success, 'Đang nhận đăng ký'], upcoming: [badge.neutral, 'Sắp mở'], closed: [badge.neutral, 'Đã đóng'],
+  open: [badge.success, 'Đang nhận đăng ký'], upcoming: [badge.neutral, 'Chưa đến thời gian đăng ký'], closed: [badge.neutral, 'Đã đóng'],
 };
 
 export default function PublicCivicSessionPage() {
