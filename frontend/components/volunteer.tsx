@@ -1,6 +1,6 @@
 'use client';
 
-/** Phần dùng chung 2 trang Sự kiện cộng tác viên: ảnh cần token, nhãn trạng thái, định dạng thời gian. */
+/** Phần dùng chung 2 trang Sự kiện phòng CTSV: ảnh cần token, nhãn trạng thái, định dạng thời gian. */
 
 import { useEffect, useState } from 'react';
 import { CalendarHeart } from 'lucide-react';

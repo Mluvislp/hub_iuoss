@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Bài quiz của một đợt SHCD — 6 loại câu của form Sự kiện CTV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
+ * Bài quiz của một đợt SHCD — 6 loại câu của form Sự kiện CTSV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
  * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ xem lại bài (chỉ đọc) + điểm khi chấm xong.
  * Câu trả lời đang làm được giữ tạm trong trình duyệt (localStorage) để lỡ tải lại trang không mất.
  *

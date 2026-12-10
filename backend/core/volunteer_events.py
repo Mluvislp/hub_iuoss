@@ -1,4 +1,4 @@
-"""Sự kiện cộng tác viên phía Hub: sự kiện SV thấy, form đăng ký, gửi / sửa / hủy đăng ký.
+"""Sự kiện phòng CTSV phía Hub: sự kiện SV thấy, form đăng ký, gửi / sửa / hủy đăng ký.
 
 Dashboard tạo sự kiện + chọn đối tượng + duyệt (`dashboard_iuoss/volunteers/`). Hub chỉ ghi
 `volunteer_registrations`. Nghiệp vụ: dashboard_iuoss/docs/VOLUNTEER_EVENTS.md.

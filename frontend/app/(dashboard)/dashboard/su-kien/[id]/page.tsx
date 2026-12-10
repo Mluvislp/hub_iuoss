@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Chi tiết sự kiện cộng tác viên + form đăng ký.
+ * Chi tiết sự kiện phòng CTSV + form đăng ký.
  * Bố cục 2/3 + 1/3 (Polaris): trái = ảnh, mô tả, đăng ký; phải = tóm tắt (thời gian, địa điểm, hạn).
  * Đăng ký: gửi mới · sửa khi còn Chờ duyệt · hủy trong thời gian đăng ký · đăng ký lại sau khi hủy.
  */
@@ -109,7 +109,7 @@ export default function VolunteerEventPage() {
   if (loadError) {
     return (
       <div className="space-y-4">
-        <Link href="/dashboard/su-kien" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} />Sự kiện cộng tác viên</Link>
+        <Link href="/dashboard/su-kien" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} />Sự kiện phòng CTSV</Link>
         <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{loadError}</p></div>
       </div>
     );
@@ -351,7 +351,7 @@ export default function VolunteerEventPage() {
       </div>
       <div className="space-y-4 px-5 py-4">
         {reg.status === 'pending' && <div className={cn(notice.base, notice.info)}><Hourglass className={noticeIcon.info} /><p>Đã gửi lúc {hmdmy(reg.submitted_at)}. Phòng Công tác Sinh viên đang xét chọn; kết quả cập nhật tại trang này.</p></div>}
-        {reg.status === 'approved' && <div className={cn(notice.base, notice.success)}><CheckCircle2 className={noticeIcon.success} /><p>Sinh viên được chọn làm cộng tác viên của sự kiện. Đề nghị có mặt đúng giờ tại địa điểm tổ chức.</p></div>}
+        {reg.status === 'approved' && <div className={cn(notice.base, notice.success)}><CheckCircle2 className={noticeIcon.success} /><p>Sinh viên được chọn tham gia sự kiện. Đề nghị có mặt đúng giờ tại địa điểm tổ chức.</p></div>}
         {reg.status === 'waitlist' && <div className={cn(notice.base, notice.warning)}><Info className={noticeIcon.warning} /><p>Sinh viên nằm trong danh sách chờ — được chọn bổ sung nếu còn chỗ.</p></div>}
         {reg.status === 'rejected' && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Sinh viên không được chọn ở sự kiện này.</p></div>}
         {reg.review_note && <div className={cn(subtle, 'px-4 py-3 text-sm')}><p className="mb-0.5 text-[0.75rem] font-medium text-muted">Ghi chú của Phòng Công tác Sinh viên</p><p className="whitespace-pre-line text-ink">{reg.review_note}</p></div>}
@@ -441,7 +441,7 @@ export default function VolunteerEventPage() {
 
   return (
     <div className="space-y-4">
-      <Link href="/dashboard/su-kien" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} />Sự kiện cộng tác viên</Link>
+      <Link href="/dashboard/su-kien" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} />Sự kiện phòng CTSV</Link>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
         <h1 className="text-xl font-semibold leading-snug text-ink">{data.title}</h1>
         {reg && reg.status !== 'cancelled'

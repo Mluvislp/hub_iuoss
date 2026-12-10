@@ -1,4 +1,4 @@
-"""Sự kiện cộng tác viên phía Hub — ai thấy, gửi / sửa / hủy, file, ảnh.
+"""Sự kiện phòng CTSV phía Hub — ai thấy, gửi / sửa / hủy, file, ảnh.
 
     python manage.py test core.test_volunteer_events --settings=config.insurance_test_settings
 """

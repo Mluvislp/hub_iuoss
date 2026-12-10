@@ -21,7 +21,7 @@ cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thà
 số phút nhưng không quá giờ đóng bài; Hub nhận bài tới hạn + `SUBMIT_GRACE` giây (trễ mạng), quá nữa thì từ chối. Hết
 giờ trình duyệt tự nộp phần đã làm (`partial` — bỏ qua câu bắt buộc chưa trả lời). Đổi số phút chỉ áp lượt bắt đầu sau.
 
-Câu hỏi quiz — 6 loại của form Sự kiện CTV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
+Câu hỏi quiz — 6 loại của form Sự kiện CTSV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
 "Danh sách thả xuống":
     {"id": "q_…", "type": "short_text|long_text|single|multi|date|number", "title": "…",
      "required": true, "note": "…", "note_image": "civic/<đợt>/note-<uuid>.jpg", "points": 2,

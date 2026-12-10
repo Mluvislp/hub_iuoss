@@ -1378,7 +1378,7 @@ export interface SubmissionDetail extends SubmissionSummary {
   returned_at: string | null;
 }
 
-// ── Sự kiện cộng tác viên — backend `core/volunteer_events.py` ──────────────────
+// ── Sự kiện phòng CTSV — backend `core/volunteer_events.py` ──────────────────
 export type VolunteerRegState = 'unset' | 'upcoming' | 'open' | 'closed';
 export type VolunteerStatus = 'pending' | 'approved' | 'waitlist' | 'rejected' | 'cancelled';
 export type VolunteerQuestionType = 'short_text' | 'long_text' | 'yes_no' | 'single' | 'multi' | 'dropdown' | 'date' | 'number' | 'file';
