@@ -11,12 +11,17 @@ Form lưu ở `volunteer_events.form_schema`:
      "questions": [{"id": "q_1a2b3c4d", "type": "single", "title": "...", "required": true, "section": "s_5e6f7a8b",
                     "note": "...", "note_image": "volunteer_events/5/note-<uuid>.jpg",
                     "options": [{"id": "o_9f8e7d6c", "label": "..."}], "other": false,
-                    "goto": {"o_9f8e7d6c": "s_.." | "__submit__" | ""}, ...}]}
+                    "goto": {"o_9f8e7d6c": "s_.." | "__submit__" | ""}, "merge": "" | "s_.." | "__submit__", ...}]}
 
-Phần (section) như Google Forms: mỗi phần là một trang; hết phần đi tiếp theo `next` của phần ("" = phần kế
-tiếp), hoặc theo `goto` của câu rẽ nhánh (Chọn một / Thả xuống / Có–Không; tối đa MỘT câu mỗi phần; "" = theo
-phần). Chỉ nhảy TỚI PHÍA SAU ⇒ không bao giờ lặp. Câu ở phần SV không đi qua: không bắt buộc, câu trả lời bị bỏ
-(`clean_answers`). Form cũ chưa có "sections" = một phần ngầm định `FIRST_SECTION`.
+Phần (section) như Google Forms: mỗi phần là một trang; hết phần đi tiếp theo `next` của phần, hoặc theo `goto`
+của câu rẽ nhánh (Chọn một / Thả xuống / Có–Không; tối đa MỘT câu mỗi phần; "" = theo phần). Chỉ nhảy TỚI PHÍA
+SAU ⇒ không bao giờ lặp. Câu ở phần SV không đi qua: không bắt buộc, câu trả lời bị bỏ (`clean_answers`). Form cũ
+chưa có "sections" = một phần ngầm định `FIRST_SECTION`.
+
+NHÁNH TỰ HỢP LẠI (khác Google Forms — chốt 13/12/2026): các phần đích của một câu rẽ nhánh là các NHÁNH ANH EM
+(nhánh i = từ đích i tới trước đích kế). "Tiếp tục" (`next` = "") ở cuối một nhánh KHÔNG đi lạc sang nhánh anh em
+mà nhảy tới ĐIỂM HỢP NHÁNH = `merge` của câu rẽ nhánh ("" = tự động: phần ngay sau phần đích cuối cùng;
+"__submit__" = xong nhánh thì gửi). Lồng nhau được (ngăn xếp nhánh). `next` đặt tay luôn thắng.
 
 Câu trả lời lưu ở `volunteer_registrations.answers` THEO ID câu hỏi (cách Google Forms /
 Typeform làm): đổi nhãn, đổi thứ tự, thêm câu không làm lệch dữ liệu đã có; câu bị xoá thì
@@ -241,14 +246,15 @@ def clean_schema(raw):
             sec = item.get("section")
             current = sec if sec in index else current      # thiếu / sai phần ⇒ theo câu đứng trước
             q["section"] = current
-            pairs.append((q, item.get("goto")))
+            pairs.append((q, item))
     pairs.sort(key=lambda p: index[p[0]["section"]])         # câu của một phần luôn liền nhau, theo thứ tự phần
 
     for i, s in enumerate(sections):
         s["next"] = target(s["next"], i, f"Phần {i + 1}")
     branching = {}
-    for n, (q, goto) in enumerate(pairs, start=1):
+    for n, (q, item) in enumerate(pairs, start=1):
         questions.append(q)
+        goto = item.get("goto")
         if q["type"] not in BRANCH_TYPES or not isinstance(goto, dict) or len(sections) < 2:
             continue
         sec_idx = index[q["section"]]
@@ -258,6 +264,12 @@ def clean_schema(raw):
             continue
         branching[q["section"]] = n
         q["goto"] = {k: target(goto.get(k), sec_idx, f"Câu {n}") for k in branch_keys(q)}
+        merge = target(item.get("merge"), sec_idx, f"Câu {n} (đi tiếp sau các nhánh)")
+        last = max([index[v] for v in q["goto"].values() if v in index], default=-1)
+        if merge in index and index[merge] <= last:
+            errors.append(f"Câu {n}: phần đi tiếp sau các nhánh phải nằm sau mọi phần đích của câu này.")
+            merge = ""
+        q["merge"] = merge
     return {"profile": clean_profile(raw.get("profile")), "sections": sections, "questions": questions}, errors
 
 
@@ -292,29 +304,71 @@ def normalize(schema):
     return {"profile": profile_of(schema), "sections": sections, "questions": questions}
 
 
+def _branch_q(qs):
+    return next((q for q in qs if isinstance(q.get("goto"), dict) and q.get("type") in BRANCH_TYPES), None)
+
+
+def flow_step(parts, i, stack, value):
+    """Một bước đi: đang ở phần `i`, ngăn xếp nhánh `stack`, câu trả lời của câu rẽ nhánh trong phần = `value`
+    → (phần kế, ngăn xếp mới). Phần kế = len(parts) ⇒ gửi form. Mỗi mục ngăn xếp = (đích các nhánh, điểm hợp
+    nhánh, nhánh đang đi). Cùng thuật toán: Hub `sectionPath` (components/volunteer.tsx), trình soạn (form.html)."""
+    n = len(parts)
+    index = {s["id"]: k for k, (s, _) in enumerate(parts)}
+
+    def to_idx(t):
+        if t == SUBMIT:
+            return n
+        j = index.get(t) if t else None
+        return j if j is not None and j > i else None
+
+    def cont(nxt, st):
+        st = list(st)
+        while st and nxt < n:
+            targets, merge, chosen = st[-1]
+            if nxt >= merge:                                     # đã tới / qua điểm hợp nhánh
+                st.pop()
+            elif nxt in targets and nxt != chosen:               # sắp lạc sang nhánh anh em ⇒ nhảy tới điểm hợp
+                nxt = merge
+                st.pop()
+            else:
+                break
+        return nxt, st
+
+    s, qs = parts[i]
+    explicit = to_idx(s.get("next") or "")
+    base = (explicit, list(stack)) if explicit is not None else cont(i + 1, stack)
+    bq = _branch_q(qs)
+    if bq is None:
+        return base
+
+    def dest(t):
+        j = to_idx(t)
+        return (j, list(stack)) if j is not None else base
+
+    keys = branch_keys(bq)
+    if isinstance(value, list):                                   # đọc mềm: câu từng là "Chọn nhiều"
+        value = value[0] if value else ""
+    chosen = dest(bq["goto"].get(value) or "") if isinstance(value, str) and value in keys else base
+    targets = {dest(bq["goto"].get(k) or "")[0] for k in keys} | {base[0]}
+    targets = {t for t in targets if t < n}
+    m = to_idx(bq.get("merge") or "")
+    merge = m if m is not None else (max(targets) + 1 if targets else n)
+    j, st = chosen
+    if j < n and targets:
+        st = st + [(frozenset(t for t in targets if t < merge), merge, j)]
+    return j, st
+
+
 def section_path(schema, answers):
     """Id các phần SV đi qua theo `answers`, theo thứ tự. Chỉ nhảy tới phía sau ⇒ luôn dừng."""
     parts = layout(schema)
-    index = {s["id"]: i for i, (s, _) in enumerate(parts)}
     answers = answers or {}
-    path, i = [], 0
+    path, stack, i = [], [], 0
     while i < len(parts):
         s, qs = parts[i]
         path.append(s["id"])
-        target = s.get("next") or ""
-        for q in qs:
-            goto = q.get("goto")
-            if not isinstance(goto, dict) or q.get("type") not in BRANCH_TYPES:
-                continue
-            v = answers.get(q["id"])
-            if isinstance(v, list):                       # đọc mềm: câu từng là "Chọn nhiều"
-                v = v[0] if v else ""
-            if isinstance(v, str) and goto.get(v):
-                target = goto[v]
-        if target == SUBMIT:
-            break
-        j = index.get(target)
-        i = j if j is not None and j > i else i + 1
+        bq = _branch_q(qs)
+        i, stack = flow_step(parts, i, stack, answers.get(bq["id"]) if bq else None)
     return path
 
 
