@@ -1237,6 +1237,8 @@ export interface VolunteerQuestion {
   section: string;
   /** Rẽ nhánh: câu trả lời (id lựa chọn / yes / no / __other__) → id phần | "__submit__" | "" (theo phần). */
   goto?: Record<string, string>;
+  /** Câu rẽ nhánh: xong nhánh thì đi tới phần này ("" = tự động: sau phần đích cuối; "__submit__" = gửi). */
+  merge?: string;
 }
 
 /** Một phần (trang) của form — như Google Forms. `next`: "" = phần kế tiếp, id phần, "__submit__" = gửi. */
