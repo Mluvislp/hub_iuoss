@@ -556,10 +556,14 @@ export default function VolunteerEventPage() {
           )}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
-            <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Sinh viên đã hủy đăng ký sự kiện này.</p></div>
+            <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancelled_by_staff
+              ? `Phòng Công tác Sinh viên đã hủy đăng ký của sinh viên.${reg.review_note ? ` Lý do: ${reg.review_note}` : ''}`
+              : 'Sinh viên đã hủy đăng ký sự kiện này.'}</p></div>
           )}
           {reg?.status === 'cancelled' && showForm && (
-            <div className={cn(notice.base, notice.info)}><Info className={noticeIcon.info} /><p>Đăng ký trước đã hủy. Gửi lại form dưới đây để đăng ký lại.</p></div>
+            <div className={cn(notice.base, notice.info)}><Info className={noticeIcon.info} /><p>{reg.cancelled_by_staff
+              ? `Phòng Công tác Sinh viên đã hủy đăng ký trước của sinh viên${reg.review_note ? ` (lý do: ${reg.review_note})` : ''}. Gửi lại form dưới đây nếu muốn đăng ký lại.`
+              : 'Đăng ký trước đã hủy. Gửi lại form dưới đây để đăng ký lại.'}</p></div>
           )}
           {form}
           {closedNotice}

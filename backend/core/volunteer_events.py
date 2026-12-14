@@ -179,6 +179,9 @@ def serialize_registration(event, reg, now=None):
         'can_edit': state == 'open' and can_edit(event, reg),
         'can_cancel': state == 'open' and reg.status in CANCELLABLE,
         'can_reregister': state == 'open' and reg.status == R.CANCELLED,
+        # Staff hủy hộ (Dashboard `cancel_for_student`): ghi reviewed_by + reviewed_at = cancelled_at; SV tự hủy thì không.
+        'cancelled_by_staff': (reg.status == R.CANCELLED and reg.reviewed_by_id is not None and reg.reviewed_at is not None
+                               and reg.cancelled_at is not None and reg.reviewed_at >= reg.cancelled_at),
     }
 
 
