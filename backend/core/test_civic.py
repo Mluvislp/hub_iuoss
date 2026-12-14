@@ -188,6 +188,31 @@ class CivicHubTests(CivicHubBase):
         self.groups(ba=(-1, 24))
         self.assertEqual(self.client.post(self.url('cancel/')).data['my']['status'], 'cancelled')
 
+    def test_group_slots(self):
+        """Nhóm chọn riêng buổi: SV chỉ thấy / đăng ký buổi của nhóm (một buổi ⇒ tự chọn); staff đổi buổi của nhóm sau
+        khi SV đăng ký ⇒ SV vẫn giữ và thấy buổi cũ, đổi đi rồi thì không quay lại được."""
+        self.groups()
+        self.session.audience_filter['groups'][0]['slot_ids'] = ['s_aaaa0002']
+        self.session.save()
+        d = self.client.get(self.url()).data
+        self.assertEqual(([x['id'] for x in d['slots']], d['slot_count']), (['s_aaaa0002'], 1))
+        self.assertEqual(d['starts_at'][:16], timezone.localtime(parse_datetime(self.session.slots[1]['starts_at'])).isoformat()[:16])
+        r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0001'}, format='json')
+        self.assertEqual((r.status_code, r.data['code']), (409, 'closed'))
+        self.assertIn('không dành cho Nhóm BA', r.data['detail'] if 'detail' in r.data else str(r.data))
+        r = self.client.post(self.url('register/'), {}, format='json')
+        self.assertEqual((r.status_code, r.data['my']['slot_id']), (200, 's_aaaa0002'))
+        self.session.audience_filter['groups'][0]['slot_ids'] = ['s_aaaa0001']
+        self.session.save()
+        d = self.client.get(self.url()).data
+        self.assertEqual([x['id'] for x in d['slots']], ['s_aaaa0001', 's_aaaa0002'])
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 200)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0001'}, format='json').status_code, 200)
+        self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 409)
+        self.client.force_authenticate(None)
+        d = self.client.get(f'/api/public/civic-sessions/{self.session.pk}/').data
+        self.assertEqual([g['slots'] for g in d['groups']], [['Ca sáng'], []])
+
     def test_public_page_without_login(self):
         """Link / QR chia sẻ: chưa đăng nhập vẫn xem thông tin chung; không lộ kết quả / số đã đăng ký."""
         self.groups()

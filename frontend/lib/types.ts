@@ -303,8 +303,9 @@ export interface CivicSessionPublic {
   registration_opens_at: string | null;
   registration_closes_at: string | null;
   audience: 'all' | 'filter' | 'list' | null;
-  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng. */
-  groups: { label: string; criteria: string; registration_opens_at: string | null; registration_closes_at: string | null;
+  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng; `slots` = tên buổi riêng của nhóm
+   *  (trống = mọi buổi). */
+  groups: { label: string; criteria: string; slots: string[]; registration_opens_at: string | null; registration_closes_at: string | null;
     registration_state: 'unset' | 'upcoming' | 'open' | 'closed' }[];
   slots: { label: string; starts_at: string; ends_at: string; location: string }[];
 }
