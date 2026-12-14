@@ -286,6 +286,8 @@ export interface CivicSessionSummary {
   my: { status: CivicStatus; status_label: string; slot_id: string | null; slot_label: string; note: string } | null;
   eligible: boolean;
   reason: string;
+  /** Nhóm đang mở đợt bổ sung "chỉ nhận đăng ký mới" mà SV đã đăng ký ⇒ câu giải thích (không hủy / đổi buổi được). */
+  locked_note: string;
 }
 
 /** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */

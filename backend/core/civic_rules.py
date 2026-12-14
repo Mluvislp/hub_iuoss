@@ -130,9 +130,10 @@ def evaluate(degree_code, detailed_major_code, entry_year, done, student_code=No
 #
 # Chế độ Theo bộ lọc chia NHÓM ĐĂNG KÝ (`civic_sessions.audience_filter`):
 #   {"groups": [{"id": "g_…", "label": "Nhóm 1", <4 khóa lọc>, "opens_at": iso, "closes_at": iso, "capacity": 120|null,
-#               "slot_ids": ["s_…"]}]}
+#               "slot_ids": ["s_…"], "new_only": false}]}
 # Mỗi nhóm có thời gian đăng ký / hủy + số lượng + buổi / ca được chọn riêng (`slot_ids` trống = mọi buổi,
-# `group_slot_ids`); các nhóm KHÔNG được trùng SV (kiểm theo tiêu chí, `groups_overlap`).
+# `group_slot_ids`); các nhóm KHÔNG được trùng SV (kiểm theo tiêu chí, `groups_overlap`). `new_only` (đợt đăng ký bổ
+# sung): trong thời gian của nhóm chỉ SV chưa đăng ký / đã hủy được đăng ký, SV đang có đăng ký không hủy / đổi buổi được.
 # SV thuộc nhóm nào lưu ở `civic_participants.progress.group` lúc đăng ký. Danh sách bổ sung dùng thời gian chung của đợt.
 # Bộ lọc kiểu cũ (một bộ lọc, chưa có "groups") = một nhóm `LEGACY_GROUP` dùng thời gian chung, không giới hạn số lượng.
 
