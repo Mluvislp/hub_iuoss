@@ -159,7 +159,7 @@ export default function CivicSessionPage() {
               )}
               {!open && !decided && (
                 <div className={cn(notice.base, notice.neutral)}><Clock className={noticeIcon.neutral} />
-                  <p>{data.ended ? 'Đợt đã kết thúc.' : data.registration_state === 'upcoming'
+                  <p>{data.ended ? 'Đợt đã kết thúc.' : data.locked_note ? data.locked_note : data.registration_state === 'upcoming'
                     ? `Mở nhận đăng ký lúc ${hmdmy(data.registration_opens_at)}.` : 'Đợt đã hết thời gian nhận đăng ký.'}</p></div>
               )}
               {error && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{error}</p></div>}
