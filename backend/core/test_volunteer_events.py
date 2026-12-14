@@ -211,6 +211,64 @@ class VolunteerHubTests(TestCase):
         r = self.register(**{'keep:q_00000003': '[0]'})
         self.assertEqual(r.data['registration']['status'], 'pending')
 
+    # ── Tự động duyệt ──
+    def _auto(self, capacity):
+        self.event.form_schema = {'profile': {'fields': [], 'editable': []}, 'auto_approve': True, 'questions': [
+            {'id': 'q_000000b1', 'type': 'short_text', 'title': 'Ghi chú', 'required': False}]}
+        self.event.capacity = capacity
+        self.event.save()
+        bach, active = self.student.current_degree_level, self.student.current_status
+        return [Student.objects.create(current_student_code=f'ITITIU2590{i}', full_name=f'SV {i}',
+                                       current_degree_level=bach, current_status=active) for i in range(3)]
+
+    def send(self, s, note='x'):
+        self.login(s)
+        return self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000b1': note})}, format='multipart')
+
+    def test_auto_approve_until_full_then_waitlist_and_promote_on_cancel(self):
+        a, b, c = self._auto(capacity=2)
+        self.assertTrue(self.client.get(self.url()).data['auto_approve'])
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')
+        self.assertEqual(self.send(b).data['registration']['status'], 'approved')
+        r = self.send(c)
+        self.assertEqual(r.data['registration']['status'], 'waitlist')                    # hết chỗ
+        self.assertTrue(r.data['registration']['can_edit'])                                 # hệ thống xếp ⇒ vẫn sửa được
+        first = R.objects.get(event=self.event, student=c).submitted_at
+        self.send(c, note='sửa')                                                          # sửa: giữ chỗ trong hàng chờ
+        reg_c = R.objects.get(event=self.event, student=c)
+        self.assertEqual((reg_c.status, reg_c.submitted_at, reg_c.answers['q_000000b1']), ('waitlist', first, 'sửa'))
+        # SV được chọn tự hủy ⇒ người chờ lâu nhất được chọn bổ sung.
+        self.login(a)
+        self.client.post(self.url('cancel/'))
+        self.assertEqual(R.objects.get(event=self.event, student=c).status, 'approved')
+        # Đăng ký lại khi đã đủ chỗ ⇒ vào hàng chờ.
+        self.assertEqual(self.send(a).data['registration']['status'], 'waitlist')
+
+    def test_auto_approve_respects_staff_decisions(self):
+        a, b, c = self._auto(capacity=1)
+        self.send(a)
+        self.send(b)
+        R.objects.filter(event=self.event, student=b).update(reviewed_by_id=1)            # staff tự đưa vào hàng chờ
+        self.send(c)
+        self.login(a)
+        self.client.post(self.url('cancel/'))
+        self.assertEqual(R.objects.get(event=self.event, student=b).status, 'waitlist')   # không đụng quyết định của staff
+        self.assertEqual(R.objects.get(event=self.event, student=c).status, 'approved')
+        # Staff đã duyệt tay ⇒ SV không sửa được nữa.
+        R.objects.filter(event=self.event, student=c).update(reviewed_by_id=1)
+        self.assertEqual(self.send(c).status_code, 409)
+
+    def test_auto_approve_without_capacity_and_off(self):
+        a, b, _ = self._auto(capacity=None)
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')
+        schema = dict(self.event.form_schema, auto_approve=False)
+        self.event.form_schema = schema
+        self.event.save()
+        r = self.send(b)
+        self.assertEqual(r.data['registration']['status'], 'pending')                     # tắt ⇒ chờ duyệt như cũ
+        self.login(a)
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_edit'])     # tắt ⇒ đăng ký đã chọn bị khoá
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),

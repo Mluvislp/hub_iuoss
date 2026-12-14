@@ -273,6 +273,13 @@ def clean_schema(raw):
     return {"profile": clean_profile(raw.get("profile")), "sections": sections, "questions": questions}, errors
 
 
+def auto_approve(schema):
+    """Sự kiện TỰ ĐỘNG DUYỆT? Cài ở bước Thông tin, lưu `form_schema.auto_approve` (không thêm cột). Bật ⇒ SV gửi là
+    Được chọn tới khi đủ giới hạn, sau đó Danh sách chờ; SV được chọn tự hủy ⇒ người chờ lâu nhất được chọn bổ sung.
+    `clean_schema` KHÔNG giữ khoá này — Dashboard `save_form` chép lại từ bản đang lưu."""
+    return bool((schema or {}).get("auto_approve"))
+
+
 def questions_of(schema):
     return [q for q in (schema or {}).get("questions") or [] if isinstance(q, dict) and q.get("id")]
 
