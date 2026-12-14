@@ -1211,6 +1211,8 @@ export interface VolunteerEventSummary {
   registration_state: VolunteerRegState;
   ended: boolean;
   capacity: number | null;
+  /** Tự động duyệt: gửi là Được chọn (trong giới hạn), hết chỗ ⇒ Danh sách chờ, tự chọn bổ sung khi có người hủy. */
+  auto_approve: boolean;
   cover_url: string | null;
   my_status: VolunteerStatus | null;
   my_status_label: string | null;

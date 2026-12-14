@@ -33,6 +33,16 @@ MAX_PDF_BYTES = 10 * 1024 * 1024
 PAST_DAYS = 120          # sự kiện đã qua vẫn hiện trong danh sách bao lâu (chỉ với SV đã đăng ký)
 EDITABLE = (R.PENDING,)
 CANCELLABLE = (R.PENDING, R.WAITLIST, R.APPROVED)
+# Sự kiện tự động duyệt: đăng ký hệ thống tự xếp (Được chọn / Danh sách chờ, reviewed_by trống) vẫn sửa được.
+AUTO_EDITABLE = (R.APPROVED, R.WAITLIST)
+
+
+def can_edit(event, reg):
+    """SV còn sửa được đăng ký? Chờ duyệt; hoặc sự kiện tự động duyệt và trạng thái do hệ thống xếp (staff chưa đổi)."""
+    if reg.status in EDITABLE:
+        return True
+    return (fs.auto_approve(event.form_schema) and reg.status in AUTO_EDITABLE
+            and reg.reviewed_by_id is None)
 
 
 class VolunteerError(ValueError):
@@ -142,6 +152,7 @@ def serialize_summary(event, reg=None, now=None):
         'registration_state': registration_state(event, now),
         'ended': (now or timezone.now()) >= event.ends_at,
         'capacity': event.capacity,
+        'auto_approve': fs.auto_approve(event.form_schema),
         'cover_url': _media_url(event, event.cover_image_key),
         'my_status': reg.status if reg else None,
         'my_status_label': R.STATUS_LABELS.get(reg.status) if reg else None,
@@ -165,7 +176,7 @@ def serialize_registration(event, reg, now=None):
         'status': reg.status, 'status_label': R.STATUS_LABELS.get(reg.status, reg.status),
         'review_note': reg.review_note or '', 'submitted_at': _iso(reg.submitted_at),
         'answers': answers,
-        'can_edit': state == 'open' and reg.status in EDITABLE,
+        'can_edit': state == 'open' and can_edit(event, reg),
         'can_cancel': state == 'open' and reg.status in CANCELLABLE,
         'can_reregister': state == 'open' and reg.status == R.CANCELLED,
     }
@@ -322,6 +333,34 @@ def _json(data, key):
     return value if isinstance(value, dict) else {}
 
 
+def _lock_event_exclusive(pk):
+    """Khoá ĐỘC QUYỀN dòng sự kiện — sự kiện tự động duyệt: đếm số Được chọn rồi xếp chỗ phải tuần tự, không thì hai
+    SV gửi cùng lúc cùng thấy còn 1 chỗ ⇒ vượt giới hạn (Dashboard duyệt tay cũng khoá dòng này)."""
+    return E.objects.select_for_update().get(pk=pk)
+
+
+def _auto_status(event, exclude_pk=None):
+    """Trạng thái hệ thống xếp cho một đăng ký mới: còn chỗ ⇒ Được chọn, hết ⇒ Danh sách chờ. Gọi dưới khoá độc quyền."""
+    if not event.capacity:
+        return R.APPROVED
+    taken = R.objects.filter(event_id=event.pk, status=R.APPROVED).exclude(pk=exclude_pk).count()
+    return R.APPROVED if taken < event.capacity else R.WAITLIST
+
+
+def _promote_waitlist(event, now):
+    """Một chỗ Được chọn vừa trống (SV tự hủy) ⇒ chọn bổ sung người chờ lâu nhất do HỆ THỐNG xếp chờ.
+    Người staff tự đưa vào Danh sách chờ (reviewed_by có giá trị) không bị đụng tới."""
+    if event.capacity and R.objects.filter(event_id=event.pk, status=R.APPROVED).count() >= event.capacity:
+        return None
+    nxt = (R.objects.select_for_update()
+           .filter(event_id=event.pk, status=R.WAITLIST, reviewed_by_id__isnull=True)
+           .order_by('submitted_at', 'id').first())
+    if nxt:
+        nxt.status, nxt.reviewed_at = R.APPROVED, now
+        nxt.save(update_fields=['status', 'reviewed_at', 'updated_at'])
+    return nxt
+
+
 def _lock_event_shared(pk):
     """Đọc lại sự kiện bằng khoá CHIA SẺ (MySQL `FOR SHARE`, đọc bản đã commit mới nhất).
 
@@ -345,12 +384,14 @@ def submit(student, event, data, files, now=None):
     written = []
     try:
         with transaction.atomic():
-            event = _lock_event_shared(event.pk)
+            auto = fs.auto_approve(event.form_schema)
+            event = _lock_event_exclusive(event.pk) if auto else _lock_event_shared(event.pk)
             if registration_state(event, now) != 'open':
                 raise VolunteerError('Sự kiện không trong thời gian nhận đăng ký.', code='closed')
             schema = event.form_schema or {}
+            auto = fs.auto_approve(schema)                        # đọc lại dưới khoá
             reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
-            if reg and reg.status not in (R.PENDING, R.CANCELLED):
+            if reg and reg.status != R.CANCELLED and not can_edit(event, reg):
                 raise VolunteerError('Đăng ký đã được Phòng CTSV xét, không sửa được.', code='closed')
             profile, perrs = fs.clean_profile_answers(schema, _json(data, 'profile'), profile_defaults(student))
             raw = _json(data, 'answers')
@@ -363,18 +404,24 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
+            fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
+            status = (_auto_status(event, reg.pk if reg else None) if auto else R.PENDING) if fresh else reg.status
+            reviewed_at = now if fresh and auto else (None if fresh else reg.reviewed_at)
             if reg is None:
                 try:
                     with transaction.atomic():
                         reg = R.objects.create(event_id=event.pk, student_id=student.pk,
                                                student_code=student.current_student_code, answers=payload,
-                                               submitted_at=now)
+                                               submitted_at=now, status=status, reviewed_at=reviewed_at)
                 except IntegrityError:
                     raise VolunteerError('Đăng ký vừa được gửi ở nơi khác. Hãy tải lại trang.', code='conflict')
             else:
-                if reg.status == R.CANCELLED:
-                    reg.reviewed_by_id = reg.reviewed_at = reg.review_note = None
-                reg.status, reg.answers, reg.submitted_at, reg.cancelled_at = R.PENDING, payload, now, None
+                if fresh:
+                    reg.reviewed_by_id = reg.review_note = None
+                    reg.reviewed_at = reviewed_at
+                # Sửa đăng ký ở sự kiện tự động duyệt: giữ thời điểm gửi gốc (thứ tự Danh sách chờ không bị đẩy xuống cuối).
+                submitted = reg.submitted_at if auto and not fresh else now
+                reg.status, reg.answers, reg.submitted_at, reg.cancelled_at = status, payload, submitted, None
                 reg.student_code = student.current_student_code
                 reg.save(update_fields=['status', 'answers', 'submitted_at', 'cancelled_at', 'student_code',
                                         'reviewed_by_id', 'reviewed_at', 'review_note', 'updated_at'])
@@ -388,11 +435,17 @@ def cancel(student, event, now=None):
     if registration_state(event, now) != 'open':
         raise VolunteerError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
     with transaction.atomic():
+        auto = fs.auto_approve(event.form_schema)
+        if auto:
+            event = _lock_event_exclusive(event.pk)
         reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
         if reg is None or reg.status not in CANCELLABLE:
             raise VolunteerError('Không có đăng ký để hủy.', code='closed')
+        was_approved = reg.status == R.APPROVED
         reg.status, reg.cancelled_at = R.CANCELLED, timezone.now()
         reg.save(update_fields=['status', 'cancelled_at', 'updated_at'])
+        if auto and was_approved and fs.auto_approve(event.form_schema):
+            _promote_waitlist(event, reg.cancelled_at)
     return reg
 
 
