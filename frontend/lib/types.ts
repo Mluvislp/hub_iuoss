@@ -1437,6 +1437,8 @@ export interface VolunteerFile { idx: number; name: string; size: number; mime: 
 
 export interface VolunteerRegistration {
   status: VolunteerStatus;
+  /** Phòng CTSV hủy hộ (lý do ở review_note). */
+  cancelled_by_staff?: boolean;
   status_label: string;
   review_note: string;
   submitted_at: string;

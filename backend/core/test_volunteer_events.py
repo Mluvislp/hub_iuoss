@@ -269,6 +269,18 @@ class VolunteerHubTests(TestCase):
         self.login(a)
         self.assertFalse(self.client.get(self.url()).data['registration']['can_edit'])     # tắt ⇒ đăng ký đã chọn bị khoá
 
+    def test_staff_cancel_shown_to_student(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        self.assertFalse(self.client.get(self.url()).data['registration']['cancelled_by_staff'])
+        now = timezone.now()
+        R.objects.filter(event=self.event, student=a).update(status='cancelled', cancelled_at=now, reviewed_at=now,
+                                                            reviewed_by_id=1, review_note='SV gọi điện xin rút')
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['cancelled_by_staff'], reg['review_note'], reg['can_reregister']), (True, 'SV gọi điện xin rút', True))
+        self.client.post(self.url('cancel/'))                                                   # không còn gì để hủy
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')               # đăng ký lại được
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),
