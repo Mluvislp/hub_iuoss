@@ -280,6 +280,49 @@ def auto_approve(schema):
     return bool((schema or {}).get("auto_approve"))
 
 
+# ── Điểm danh (check-in / check-out) ────────────────────────────────────────
+# Chế độ ở `form_schema.attendance` (cài ở tab Điểm danh, như auto_approve — `save_form` chép lại). Dữ liệu điểm danh
+# của từng SV ở `volunteer_registrations.answers["_attendance"]` (khoá "_" = hệ thống, không phải câu trả lời; Hub
+# `submit` giữ nguyên khi SV sửa đăng ký):
+#     {"token": "<ngẫu nhiên>", "in": "<iso>", "in_by": <user id>, "out": "<iso>", "out_by": <user id>}
+# QR trên Hub = "IUEV|<id sự kiện>|<id đăng ký>|<token>" — token do Hub sinh (`secrets`), không suy ra được từ MSSV.
+ATTENDANCE_KEY = "_attendance"
+ATT_IN_OUT, ATT_IN_ONLY = "in_out", "in_only"
+ATTENDANCE_MODES = {ATT_IN_OUT: "Check-in + Check-out", ATT_IN_ONLY: "Chỉ check-in"}
+QR_PREFIX = "IUEV"
+EVENT_SETTINGS = ("auto_approve", "attendance")          # khoá cài đặt sự kiện nằm chung form_schema
+
+
+def attendance_mode(schema):
+    mode = (schema or {}).get("attendance")
+    return mode if mode in ATTENDANCE_MODES else ATT_IN_OUT
+
+
+def attendance_of(answers):
+    att = (answers or {}).get(ATTENDANCE_KEY)
+    return att if isinstance(att, dict) else {}
+
+
+def attendance_done(schema, answers):
+    """SV hoàn thành? Chỉ check-in: đã check-in. Check-in + Check-out: đủ cả hai."""
+    att = attendance_of(answers)
+    if not att.get("in"):
+        return False
+    return attendance_mode(schema) == ATT_IN_ONLY or bool(att.get("out"))
+
+
+def qr_payload(event_id, reg_id, token):
+    return f"{QR_PREFIX}|{event_id}|{reg_id}|{token}"
+
+
+def parse_qr(text):
+    """Chuỗi quét được → (id sự kiện, id đăng ký, token) hoặc None nếu không phải QR điểm danh sự kiện."""
+    parts = str(text or "").strip().split("|")
+    if len(parts) != 4 or parts[0] != QR_PREFIX or not parts[1].isdigit() or not parts[2].isdigit() or not parts[3]:
+        return None
+    return int(parts[1]), int(parts[2]), parts[3]
+
+
 def questions_of(schema):
     return [q for q in (schema or {}).get("questions") or [] if isinstance(q, dict) and q.get("id")]
 

@@ -9,6 +9,7 @@ Dashboard tạo sự kiện + chọn đối tượng + duyệt (`dashboard_iuoss
 - File SV nộp nằm dưới MEDIA_ROOT/volunteer_events/<sự kiện>/reg/<SV>/ — Dashboard đọc qua HUB_MEDIA_ROOT.
 """
 import json
+import secrets
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -164,11 +165,41 @@ def _public_files(files):
             for i, f in enumerate(files or []) if isinstance(f, dict)]
 
 
+def ensure_qr_token(event, reg):
+    """SV Được chọn mở sự kiện ⇒ cấp token QR điểm danh nếu chưa có (một lần, khoá dòng). Token ngẫu nhiên 192 bit,
+    lưu `answers["_attendance"]["token"]`; Dashboard so khớp khi quét (volunteers/attendance.py)."""
+    if reg is None or reg.status != R.APPROVED or fs.attendance_of(reg.answers).get('token'):
+        return reg
+    with transaction.atomic():
+        locked = R.objects.select_for_update().get(pk=reg.pk)
+        answers = dict(locked.answers or {})
+        att = dict(fs.attendance_of(answers))
+        if not att.get('token'):
+            att['token'] = secrets.token_urlsafe(24)
+            answers[fs.ATTENDANCE_KEY] = att
+            locked.answers = answers
+            locked.save(update_fields=['answers', 'updated_at'])
+    return locked
+
+
+def _attendance_info(event, reg):
+    att = fs.attendance_of(reg.answers)
+    if reg.status != R.APPROVED and not att.get('in'):
+        return None
+    token = att.get('token')
+    return {
+        'mode': fs.attendance_mode(event.form_schema),
+        'qr': fs.qr_payload(event.pk, reg.pk, token) if token and reg.status == R.APPROVED else None,
+        'checkin_at': att.get('in'), 'checkout_at': att.get('out'),
+        'completed': fs.attendance_done(event.form_schema, reg.answers),
+    }
+
+
 def serialize_registration(event, reg, now=None):
     if reg is None:
         return None
     state = registration_state(event, now)
-    answers = dict(reg.answers or {})
+    answers = {k: v for k, v in (reg.answers or {}).items() if k != fs.ATTENDANCE_KEY}   # token QR không lộ ra answers
     for q in fs.questions_of(event.form_schema):
         if q['type'] == 'file' and q['id'] in answers:
             answers[q['id']] = _public_files(answers[q['id']])
@@ -179,6 +210,7 @@ def serialize_registration(event, reg, now=None):
         'can_edit': state == 'open' and can_edit(event, reg),
         'can_cancel': state == 'open' and reg.status in CANCELLABLE,
         'can_reregister': state == 'open' and reg.status == R.CANCELLED,
+        'attendance': _attendance_info(event, reg),
         # Staff hủy hộ (Dashboard `cancel_for_student`): ghi reviewed_by + reviewed_at = cancelled_at; SV tự hủy thì không.
         'cancelled_by_staff': (reg.status == R.CANCELLED and reg.reviewed_by_id is not None and reg.reviewed_at is not None
                                and reg.cancelled_at is not None and reg.reviewed_at >= reg.cancelled_at),
@@ -187,7 +219,7 @@ def serialize_registration(event, reg, now=None):
 
 def serialize_detail(student, event, now=None):
     now = now or timezone.now()
-    reg = R.objects.filter(event_id=event.pk, student_id=student.pk).first()
+    reg = ensure_qr_token(event, R.objects.filter(event_id=event.pk, student_id=student.pk).first())
     schema = event.form_schema or {}
     profile = fs.profile_of(schema)
     defaults = profile_defaults(student)
@@ -407,6 +439,8 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
+            if reg is not None and fs.attendance_of(reg.answers):
+                payload[fs.ATTENDANCE_KEY] = fs.attendance_of(reg.answers)     # điểm danh / token QR: giữ khi SV sửa
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
             status = (_auto_status(event, reg.pk if reg else None) if auto else R.PENDING) if fresh else reg.status
             reviewed_at = now if fresh and auto else (None if fresh else reg.reviewed_at)

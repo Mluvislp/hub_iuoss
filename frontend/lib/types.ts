@@ -1446,6 +1446,17 @@ export interface VolunteerRegistration {
   can_edit: boolean;
   can_cancel: boolean;
   can_reregister: boolean;
+  /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
+  attendance?: VolunteerAttendance | null;
+}
+
+export interface VolunteerAttendance {
+  mode: 'in_out' | 'in_only';
+  /** Nội dung mã QR (staff quét ở Dashboard); null khi không còn được chọn. */
+  qr: string | null;
+  checkin_at: string | null;
+  checkout_at: string | null;
+  completed: boolean;
 }
 
 export interface VolunteerEventDetail extends VolunteerEventSummary {
