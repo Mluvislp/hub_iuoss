@@ -525,12 +525,13 @@ def report_window(schema, now):
     return "open"
 
 
-def completion_status(schema, answers):
-    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool}."""
+def completion_status(schema, answers, approved=True):
+    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool}.
+    `approved` = đăng ký đang Được chọn — bị hủy / loại sau đó thì không còn tính hoàn thành (dữ liệu vẫn giữ)."""
     methods = methods_of(schema)
     att = attendance_done(schema, answers) if M_ATTENDANCE in methods else None
     rep = report_outcome(schema, report_sub(answers))[0] if M_REPORT in methods else None
-    done = bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
+    done = approved and bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
     return {"methods": methods, "attendance": att, "report": rep, "done": done}
 
 
@@ -550,7 +551,7 @@ def report_blocker(schema, answers, now):
         return "Bài thu hoạch chưa mở."
     if win == "upcoming":
         return "Chưa tới giờ mở bài."
-    if win == "closed":
+    if win == "closed" and state != RS_REVISE:      # staff trả "Cần sửa" ⇒ nộp lại được cả khi đã quá hạn
         return "Đã hết hạn nộp bài."
     return None
 
