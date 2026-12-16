@@ -520,6 +520,7 @@ export default function VolunteerEventPage() {
         <h2 className={ui.sectionTitle}><BadgeCheck size={16} className="text-slate-500" />Tiến độ hoàn thành</h2>
         {comp.done && <span className={cn(badge.base, badge.success)}>Hoàn thành</span>}
       </div>
+      {comp.finalized && <p className="px-5 pt-3 text-[0.78rem] text-muted">Phòng CTSV đã chốt kết quả hoàn thành của sự kiện.</p>}
       <ol className="grid grid-cols-2 gap-2 px-4 py-4 lg:grid-cols-4">
         {steps.map((s, i) => (
           <li key={s.key} className={cn('flex items-center gap-2.5 rounded-lg border px-2.5 py-2', s.done ? 'border-[#86efac] bg-[#f0fdf4]' : 'border-line bg-white')}>

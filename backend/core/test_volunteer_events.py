@@ -363,6 +363,16 @@ class VolunteerHubTests(TestCase):
         self.send(a, note='sửa đăng ký')                                                   # sửa đăng ký không mất bài
         self.assertIn(fs.REPORT_KEY, R.objects.get(event=self.event, student=a).answers)
 
+    def test_finalized_blocks_report_and_uses_snapshot(self):
+        a = self._report_event(methods=('report',))
+        reg = R.objects.get(event=self.event, student=a)
+        self.event.form_schema['completion']['finalized'] = {'at': timezone.now().isoformat(), 'by': 1, 'done_ids': [reg.pk]}
+        self.event.save()
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['done'], comp['finalized'], comp['report']['blocker']),
+                         (True, True, 'Kết quả hoàn thành của sự kiện đã chốt.'))
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c1'}).status_code, 409)
+
     def test_report_window_and_report_only(self):
         self._report_event(methods=('report',), opens=2)
         rep = self.client.get(self.url()).data['registration']['completion']['report']
