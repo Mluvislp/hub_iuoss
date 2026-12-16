@@ -168,7 +168,8 @@ def _public_files(files):
 def ensure_qr_token(event, reg):
     """SV Được chọn mở sự kiện ⇒ cấp token QR điểm danh nếu chưa có (một lần, khoá dòng). Token ngẫu nhiên 192 bit,
     lưu `answers["_attendance"]["token"]`; Dashboard so khớp khi quét (volunteers/attendance.py)."""
-    if reg is None or reg.status != R.APPROVED or fs.attendance_of(reg.answers).get('token'):
+    if (reg is None or reg.status != R.APPROVED or fs.attendance_of(reg.answers).get('token')
+            or fs.M_ATTENDANCE not in fs.methods_of(event.form_schema)):
         return reg
     with transaction.atomic():
         locked = R.objects.select_for_update().get(pk=reg.pk)
@@ -184,6 +185,8 @@ def ensure_qr_token(event, reg):
 
 def _attendance_info(event, reg):
     att = fs.attendance_of(reg.answers)
+    if fs.M_ATTENDANCE not in fs.methods_of(event.form_schema) and not att.get('in'):
+        return None                                   # sự kiện không dùng điểm danh ⇒ Hub không hiện thẻ QR
     if reg.status != R.APPROVED and not att.get('in'):
         return None
     token = att.get('token')

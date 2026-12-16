@@ -281,9 +281,17 @@ class VolunteerHubTests(TestCase):
         self.client.post(self.url('cancel/'))                                                   # không còn gì để hủy
         self.assertEqual(self.send(a).data['registration']['status'], 'approved')               # đăng ký lại được
 
+    def test_no_qr_when_event_does_not_use_attendance(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        self.assertIsNone(self.client.get(self.url()).data['registration']['attendance'])
+        self.assertNotIn(fs.ATTENDANCE_KEY, R.objects.get(event=self.event, student=a).answers)   # không ghi gì
+
     def test_attendance_qr_issued_to_approved_and_kept_on_edit(self):
         a, _, _ = self._auto(capacity=None)
         self.send(a)
+        self.event.form_schema = {**self.event.form_schema, 'completion': {'methods': ['attendance']}}
+        self.event.save()
         reg = self.client.get(self.url()).data['registration']
         qr = reg['attendance']['qr']
         self.assertTrue(qr.startswith(f'IUEV|{self.event.pk}|'))
