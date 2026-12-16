@@ -29,7 +29,7 @@ const AUDIENCE: Record<string, string> = {
   list: 'Sinh viên trong danh sách Phòng Công tác Sinh viên mời',
 };
 const STATE_BADGE: Record<string, [string, string]> = {
-  open: [badge.success, 'Đang nhận đăng ký'], upcoming: [badge.neutral, 'Sắp mở'], closed: [badge.neutral, 'Đã đóng'],
+  open: [badge.success, 'Đang nhận đăng ký'], upcoming: [badge.neutral, 'Chưa đến thời gian đăng ký'], closed: [badge.neutral, 'Đã đóng'],
 };
 
 export default function PublicCivicSessionPage() {
@@ -159,6 +159,7 @@ export default function PublicCivicSessionPage() {
                             <div className="min-w-0 flex-1">
                               <p className="font-semibold text-ink">{g.label}</p>
                               {g.criteria && <p className="text-[0.8rem] text-muted">{g.criteria}</p>}
+                              {g.slots.length > 0 && <p className="mt-0.5 text-[0.8rem] text-ink">Buổi: {g.slots.join(', ')}</p>}
                               <p className="mt-0.5 text-[0.8rem] text-ink">Đăng ký / hủy: {hmdmy(g.registration_opens_at)} – {hmdmy(g.registration_closes_at)}</p>
                             </div>
                             {label && <span className={cn(badge.base, cls)}>{label}</span>}

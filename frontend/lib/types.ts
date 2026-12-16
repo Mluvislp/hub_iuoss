@@ -286,6 +286,8 @@ export interface CivicSessionSummary {
   my: { status: CivicStatus; status_label: string; slot_id: string | null; slot_label: string; note: string } | null;
   eligible: boolean;
   reason: string;
+  /** Nhóm đang mở đợt bổ sung "chỉ nhận đăng ký mới" mà SV đã đăng ký ⇒ câu giải thích (không hủy / đổi buổi được). */
+  locked_note: string;
 }
 
 /** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */
@@ -303,8 +305,9 @@ export interface CivicSessionPublic {
   registration_opens_at: string | null;
   registration_closes_at: string | null;
   audience: 'all' | 'filter' | 'list' | null;
-  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng. */
-  groups: { label: string; criteria: string; registration_opens_at: string | null; registration_closes_at: string | null;
+  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng; `slots` = tên buổi riêng của nhóm
+   *  (trống = mọi buổi). */
+  groups: { label: string; criteria: string; slots: string[]; registration_opens_at: string | null; registration_closes_at: string | null;
     registration_state: 'unset' | 'upcoming' | 'open' | 'closed' }[];
   slots: { label: string; starts_at: string; ends_at: string; location: string }[];
 }
@@ -1194,7 +1197,7 @@ export interface SubmissionDetail extends SubmissionSummary {
   returned_at: string | null;
 }
 
-// ── Sự kiện cộng tác viên — backend `core/volunteer_events.py` ──────────────────
+// ── Sự kiện phòng CTSV — backend `core/volunteer_events.py` ──────────────────
 export type VolunteerRegState = 'unset' | 'upcoming' | 'open' | 'closed';
 export type VolunteerStatus = 'pending' | 'approved' | 'waitlist' | 'rejected' | 'cancelled';
 export type VolunteerQuestionType = 'short_text' | 'long_text' | 'yes_no' | 'single' | 'multi' | 'dropdown' | 'date' | 'number' | 'file';
@@ -1211,6 +1214,8 @@ export interface VolunteerEventSummary {
   registration_state: VolunteerRegState;
   ended: boolean;
   capacity: number | null;
+  /** Tự động duyệt: gửi là Được chọn (trong giới hạn), hết chỗ ⇒ Danh sách chờ, tự chọn bổ sung khi có người hủy. */
+  auto_approve: boolean;
   cover_url: string | null;
   my_status: VolunteerStatus | null;
   my_status_label: string | null;
@@ -1233,12 +1238,23 @@ export interface VolunteerQuestion {
   max_files?: number;
   /** Có / Không: nhãn ô lý do (không bắt buộc) hiện khi chọn Không. */
   reason_label?: string;
+  /** Id phần chứa câu (form cũ: phần ngầm định). */
+  section: string;
+  /** Rẽ nhánh: câu trả lời (id lựa chọn / yes / no / __other__) → id phần | "__submit__" | "" (theo phần). */
+  goto?: Record<string, string>;
+  /** Câu rẽ nhánh: xong nhánh thì đi tới phần này ("" = tự động: sau phần đích cuối; "__submit__" = gửi). */
+  merge?: string;
 }
+
+/** Một phần (trang) của form — như Google Forms. `next`: "" = phần kế tiếp, id phần, "__submit__" = gửi. */
+export interface VolunteerSection { id: string; title: string; description: string; next: string }
 
 export interface VolunteerFile { idx: number; name: string; size: number; mime: string }
 
 export interface VolunteerRegistration {
   status: VolunteerStatus;
+  /** Phòng CTSV hủy hộ (lý do ở review_note). */
+  cancelled_by_staff?: boolean;
   status_label: string;
   review_note: string;
   submitted_at: string;
@@ -1253,6 +1269,7 @@ export interface VolunteerEventDetail extends VolunteerEventSummary {
   eligible: boolean;
   form: {
     profile: { key: string; label: string; value: string; editable: boolean }[];
+    sections: VolunteerSection[];
     questions: VolunteerQuestion[];
     max_file_bytes: number;
   };

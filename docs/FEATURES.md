@@ -62,7 +62,7 @@ quyền vào cổng**). "Quên mật khẩu" trỏ `https://ldap.hcmiu.edu.vn/iu
 | Bằng THPT | `core/diploma.py` | `DIPLOMA.md` |
 | Lễ tốt nghiệp | `core/graduation.py` | `GRADUATION.md` |
 | Hỏi đáp | `core/tickets.py` | `SUPPORT_TICKETS.md` |
-| Sự kiện cộng tác viên | `core/volunteer_events.py` | `VOLUNTEER_EVENTS.md` |
+| Sự kiện phòng CTSV | `core/volunteer_events.py` | `VOLUNTEER_EVENTS.md` |
 | Sinh hoạt công dân | `core/civic.py` | `CIVIC_ACTIVITIES.md` |
 
 Luật "SV trao đổi được ở trạng thái nào" viết ở **hai nơi**: `ConfirmationRequest.STUDENT_CAN_COMMENT_STATUSES` (Hub) ↔

@@ -1,4 +1,4 @@
-"""Sự kiện cộng tác viên — bảng dùng chung với Dashboard; imported by models.py for Django discovery.
+"""Sự kiện phòng CTSV — bảng dùng chung với Dashboard; imported by models.py for Django discovery.
 
 Schema: dashboard_iuoss/docs/sql/20261124_volunteer_events.sql. Bản đối ứng: dashboard_iuoss/volunteers/models.py
 (Dashboard có thêm bảng staff) — đổi cột phải sửa cả hai. Nghiệp vụ: dashboard_iuoss/docs/VOLUNTEER_EVENTS.md.

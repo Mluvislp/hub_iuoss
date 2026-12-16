@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-/** Đầu trang của các trang CÔNG KHAI (link / QR chia sẻ): sự kiện CTV, đợt SHCD — không có menu, không cần đăng nhập. */
+/** Đầu trang của các trang CÔNG KHAI (link / QR chia sẻ): sự kiện CTSV, đợt SHCD — không có menu, không cần đăng nhập. */
 export function PublicBrand() {
   return (
     <header className="border-b border-line bg-white">

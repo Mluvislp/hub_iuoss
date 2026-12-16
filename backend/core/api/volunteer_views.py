@@ -1,4 +1,4 @@
-"""API "Sự kiện cộng tác viên" — nghiệp vụ ở `core/volunteer_events.py`."""
+"""API "Sự kiện phòng CTSV" — nghiệp vụ ở `core/volunteer_events.py`."""
 import logging
 import mimetypes
 
@@ -26,7 +26,7 @@ class VolunteerRequiredMixin:
 
     def initial(self, request, *args, **kwargs):
         if not settings.FEATURE_VOLUNTEER_EVENTS:
-            raise NotFound('Chức năng sự kiện cộng tác viên đang tạm ngưng.')
+            raise NotFound('Chức năng sự kiện phòng CTSV đang tạm ngưng.')
         super().initial(request, *args, **kwargs)
 
     def student(self, request):

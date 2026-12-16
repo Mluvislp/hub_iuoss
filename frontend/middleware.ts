@@ -10,7 +10,7 @@ const PUBLIC_PATHS = ['/login'];
 // Trang Lễ tốt nghiệp: công khai, có phiên xác minh RIÊNG (lib/graduation.ts) — không xét
 // hub_token, cũng không đá người đã đăng nhập Hub sang /dashboard.
 const ALWAYS_ALLOW = ['/auth/microsoft/callback', '/le-tot-nghiep'];
-// Trang công khai của sự kiện cộng tác viên / đợt sinh hoạt công dân (link / QR staff chia sẻ): ai cũng xem được
+// Trang công khai của sự kiện phòng CTSV / đợt sinh hoạt công dân (link / QR staff chia sẻ): ai cũng xem được
 // thông tin chung; bấm Đăng ký mới sang /login?next=/dashboard/<…>/<id>. Không xét hub_token.
 const PUBLIC_PREFIXES = ['/su-kien/', '/sinh-hoat-cong-dan/'];
 

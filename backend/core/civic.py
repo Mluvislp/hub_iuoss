@@ -9,7 +9,10 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Đăng ký / hủy chỉ trong thời gian đăng ký. Tự nhận theo sức chứa từng buổi / ca (không cần duyệt).
 - Đối tượng Theo bộ lọc chia NHÓM ĐĂNG KÝ (luật ở civic_rules.py): SV thuộc nhóm nào thì đăng ký / đổi buổi / hủy trong
   thời gian của nhóm đó và tính vào số lượng của nhóm (`progress.group`, ghi lúc đăng ký). SV chỉ có trong danh sách bổ
-  sung dùng thời gian chung của đợt.
+  sung dùng thời gian chung của đợt. Nhóm chọn riêng buổi / ca (`slot_ids`, trống = mọi buổi): SV của nhóm chỉ thấy và
+  đăng ký / đổi sang được các buổi đó; SV đã ở buổi ngoài danh sách (staff đổi nhóm sau) vẫn giữ và thấy buổi của mình.
+  Nhóm bật "Chỉ nhận đăng ký mới" (`new_only`, dùng cho đợt đăng ký bổ sung): trong thời gian của nhóm chỉ SV chưa đăng
+  ký / đã hủy được đăng ký; SV đang có đăng ký không hủy / đổi buổi được (`locked_by_new_only`).
 - Một loại SHCD chỉ giữ MỘT đăng ký chưa xét: đang "Đã đăng ký" ở đợt khác cùng loại ⇒ phải hủy đợt đó trước.
 - Đợt đã CHỐT KẾT QUẢ (`completion.finalized`, Dashboard) ⇒ không đăng ký / hủy / nộp quiz / nộp minh chứng được nữa.
 - Bài quiz / nơi nộp minh chứng chỉ hiện khi Phòng CTSV bấm CÔNG KHAI (`published`); đề quiz chỉ cho SV đã đăng ký.
@@ -124,8 +127,12 @@ def _slot(session, slot_id):
 
 
 def _range(session):
-    starts = [parse_datetime(s['starts_at']) for s in _slots(session) if s.get('starts_at')]
-    ends = [parse_datetime(s['ends_at']) for s in _slots(session) if s.get('ends_at')]
+    return _range_of(_slots(session))
+
+
+def _range_of(slots):
+    starts = [parse_datetime(s['starts_at']) for s in slots if s.get('starts_at')]
+    ends = [parse_datetime(s['ends_at']) for s in slots if s.get('ends_at')]
     return (min(starts) if starts else None), (max(ends) if ends else None)
 
 
@@ -165,13 +172,35 @@ def placement(student, session, part=None):
                            rules.track_for(f['major']))
 
 
-def student_window(session, group, now=None):
-    """(trạng thái, mở, đóng) thời gian đăng ký / hủy áp cho SV — của nhóm nếu nhóm có thời gian riêng."""
+def student_slots(session, group, part=None):
+    """Buổi / ca SV được thấy và chọn: buổi của nhóm (`civic_rules.group_slot_ids`) + buổi SV đang giữ (nếu nằm ngoài)."""
+    slots = _slots(session)
+    ids = set(rules.group_slot_ids(group, slots))
+    if part is not None and part.status != P.CANCELLED and part.slot_id:
+        ids.add(part.slot_id)
+    return [s for s in slots if s['id'] in ids]
+
+
+def locked_by_new_only(group, part):
+    """Nhóm chỉ nhận đăng ký mới mà SV đang có đăng ký (chưa hủy) ⇒ không hủy / đổi buổi được."""
+    return bool(group and group.get('new_only') and part is not None and part.status != P.CANCELLED)
+
+
+def new_only_message(group):
+    return (f'Đợt đăng ký bổ sung của {group.get("label") or "nhóm"} chỉ nhận sinh viên chưa đăng ký — đăng ký hiện tại '
+            'được giữ nguyên, không hủy / đổi buổi được. Liên hệ Phòng CTSV nếu cần.')
+
+
+def student_window(session, group, now=None, part=None):
+    """(trạng thái, mở, đóng) thời gian đăng ký / hủy áp cho SV — của nhóm nếu nhóm có thời gian riêng. `part` thuộc nhóm
+    chỉ nhận đăng ký mới ⇒ closed."""
     if group and group.get('opens_at'):
         opens, closes = parse_datetime(group['opens_at']), parse_datetime(group['closes_at'])
     else:
         opens, closes = session.registration_opens_at, session.registration_closes_at
     state = 'closed' if finalized(session) else rules.window_state(opens, closes, now or timezone.now())
+    if state == 'open' and locked_by_new_only(group, part):
+        state = 'closed'
     return state, opens, closes
 
 
@@ -266,17 +295,20 @@ def _my(session, part):
 
 def serialize(student, session, part, reason, now=None, detail=False):
     now = now or timezone.now()
-    start, end = _range(session)
     group = placement(student, session, part)
-    state, opens, closes = student_window(session, group, now)
+    shown = student_slots(session, group, part)
+    start, end = _range(session) if len(shown) == len(_slots(session)) else _range_of(shown)
+    state, opens, closes = student_window(session, group, now, part)
     out = {
         'id': session.pk, 'title': session.title, 'component': session.component,
         'component_label': rules.COMPONENT_LABELS.get(session.component, session.component),
         'location': session.location or '', 'starts_at': _iso(start), 'ends_at': _iso(end),
         'ended': bool(end and now >= end), 'registration_state': state,
         'registration_opens_at': _iso(opens), 'registration_closes_at': _iso(closes),
-        'slot_count': len(_slots(session)), 'my': _my(session, part),
+        'slot_count': len(shown), 'my': _my(session, part),
         'eligible': not reason, 'reason': reason,
+        'locked_note': new_only_message(group) if locked_by_new_only(group, part) and rules.window_state(
+            opens, closes, now) == 'open' and not finalized(session) else '',
     }
     if detail:
         out['group'] = None
@@ -293,7 +325,7 @@ def serialize(student, session, part, reason, now=None, detail=False):
             'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or '',
             'capacity': s.get('capacity'), 'taken': taken.get(s['id'], 0),
             'full': bool(s.get('capacity')) and taken.get(s['id'], 0) >= s['capacity'],
-        } for s in _slots(session)]
+        } for s in shown]
     return out
 
 
@@ -335,7 +367,9 @@ def serialize_public(session, now=None):
     Ai được đăng ký do trang trong Hub xét (sau khi đăng nhập)."""
     now = now or timezone.now()
     start, end = _range(session)
+    names = {x['id']: x.get('label') or f'Buổi {i}' for i, x in enumerate(_slots(session), start=1)}
     groups = [{'label': g.get('label') or '', 'criteria': _criteria(g),
+               'slots': [names[i] for i in rules.group_slot_ids(g, _slots(session))] if g.get('slot_ids') else [],
                'registration_opens_at': _iso(parse_datetime(g['opens_at'])) if g.get('opens_at') else None,
                'registration_closes_at': _iso(parse_datetime(g['closes_at'])) if g.get('closes_at') else None,
                'registration_state': 'closed' if finalized(session) else
@@ -365,15 +399,21 @@ def register(student, session, slot_id, now=None):
         session = S.objects.select_for_update().get(pk=session.pk)     # khoá dòng đợt: đếm chỗ không vượt
         part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
         group = placement(student, session, part)
-        if student_window(session, group, now)[0] != 'open':
+        state = student_window(session, group, now)[0]
+        if state == 'open' and locked_by_new_only(group, part) and part.status == P.REGISTERED:
+            raise CivicError(new_only_message(group), code='closed')
+        if state != 'open':
             raise CivicError('Đợt không trong thời gian nhận đăng ký'
                              + (f' của {group["label"]}.' if group and group.get('label') else '.'), code='closed')
-        slots = _slots(session)
+        slots = student_slots(session, group, part)
         if not slot_id and len(slots) == 1:
             slot_id = slots[0]['id']
         slot = _slot(session, slot_id)
         if slot is None:
             raise CivicError('Chọn buổi / ca tham dự.')
+        if slot not in slots:
+            raise CivicError(f'Buổi / ca này không dành cho {group.get("label") or "nhóm của sinh viên"}. '
+                             'Chọn buổi khác.', code='closed')
         if part and part.status in (P.COMPLETED, P.ABSENT, P.FAILED):
             raise CivicError('Đợt này đã được Phòng CTSV ghi nhận, không đăng ký lại được.', code='closed')
         reason = eligibility(student, session)
@@ -422,7 +462,11 @@ def cancel(student, session, now=None):
         part = P.objects.select_for_update().filter(session_id=session.pk, student_id=student.pk).first()
         if part is None or part.status != P.REGISTERED:
             raise CivicError('Không có đăng ký để hủy.', code='closed')
-        if student_window(session, placement(student, session, part), now)[0] != 'open':
+        group = placement(student, session, part)
+        state = student_window(session, group, now)[0]
+        if state == 'open' and locked_by_new_only(group, part):
+            raise CivicError(new_only_message(group), code='closed')
+        if state != 'open':
             raise CivicError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
         pr = part.progress or {}
         if Sub.objects.filter(participant_id=part.pk).exists() or (pr.get(cp.EVIDENCE) or {}).get('files'):

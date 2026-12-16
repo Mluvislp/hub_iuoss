@@ -42,7 +42,7 @@ export function SessionBadge({ s }: { s: CivicSessionSummary }) {
   }
   if (s.ended) return <span className={cn(badge.base, badge.neutral)}>Đã kết thúc</span>;
   if (s.registration_state === 'open') return <span className={cn(badge.base, badge.success)}>Đang nhận đăng ký</span>;
-  if (s.registration_state === 'upcoming') return <span className={cn(badge.base, badge.neutral)}>Sắp mở đăng ký</span>;
+  if (s.registration_state === 'upcoming') return <span className={cn(badge.base, badge.neutral)}>Chưa đến thời gian đăng ký</span>;
   return <span className={cn(badge.base, badge.neutral)}>Đã đóng đăng ký</span>;
 }
 

@@ -129,8 +129,11 @@ def evaluate(degree_code, detailed_major_code, entry_year, done, student_code=No
 # Luôn chỉ SV bậc đại học.
 #
 # Chế độ Theo bộ lọc chia NHÓM ĐĂNG KÝ (`civic_sessions.audience_filter`):
-#   {"groups": [{"id": "g_…", "label": "Nhóm 1", <4 khóa lọc>, "opens_at": iso, "closes_at": iso, "capacity": 120|null}]}
-# Mỗi nhóm có thời gian đăng ký / hủy + số lượng riêng; các nhóm KHÔNG được trùng SV (kiểm theo tiêu chí, `groups_overlap`).
+#   {"groups": [{"id": "g_…", "label": "Nhóm 1", <4 khóa lọc>, "opens_at": iso, "closes_at": iso, "capacity": 120|null,
+#               "slot_ids": ["s_…"], "new_only": false}]}
+# Mỗi nhóm có thời gian đăng ký / hủy + số lượng + buổi / ca được chọn riêng (`slot_ids` trống = mọi buổi,
+# `group_slot_ids`); các nhóm KHÔNG được trùng SV (kiểm theo tiêu chí, `groups_overlap`). `new_only` (đợt đăng ký bổ
+# sung): trong thời gian của nhóm chỉ SV chưa đăng ký / đã hủy được đăng ký, SV đang có đăng ký không hủy / đổi buổi được.
 # SV thuộc nhóm nào lưu ở `civic_participants.progress.group` lúc đăng ký. Danh sách bổ sung dùng thời gian chung của đợt.
 # Bộ lọc kiểu cũ (một bộ lọc, chưa có "groups") = một nhóm `LEGACY_GROUP` dùng thời gian chung, không giới hạn số lượng.
 
@@ -184,6 +187,14 @@ def group_for(audience_filter, degree_code, status_group, entry_year, department
     """Nhóm SV thuộc về (các nhóm không trùng nhau ⇒ tối đa một), None nếu không thuộc nhóm nào."""
     return next((g for g in audience_groups(audience_filter)
                  if matches_filter(g, degree_code, status_group, entry_year, department_id, track)), None)
+
+
+def group_slot_ids(group, slots):
+    """Buổi / ca SV của nhóm được chọn khi tự đăng ký / đổi buổi: `slot_ids` của nhóm (bỏ buổi đã xoá), để trống = mọi
+    buổi. Không có nhóm (danh sách bổ sung, staff thêm ngoài nhóm) ⇒ mọi buổi. Bản đối ứng: hub core/civic_rules.py."""
+    ids = [s["id"] for s in slots or []]
+    chosen = [i for i in (group or {}).get("slot_ids") or [] if i in ids]
+    return chosen or ids
 
 
 def groups_overlap(a, b):

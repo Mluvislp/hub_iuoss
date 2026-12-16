@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Trang CÔNG KHAI của một sự kiện cộng tác viên — đích của link / QR staff chia sẻ (Dashboard → Chia sẻ).
+ * Trang CÔNG KHAI của một sự kiện phòng CTSV — đích của link / QR staff chia sẻ (Dashboard → Chia sẻ).
  *
  * - Không cần đăng nhập (middleware cho qua `/su-kien/*`). Chỉ hiện thông tin chung: ảnh, thời gian, địa
  *   điểm, hạn đăng ký, mô tả, đối tượng. KHÔNG có câu hỏi của form (API công khai không trả).

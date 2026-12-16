@@ -63,7 +63,7 @@ export const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
     icon: FileUp,
   },
   volunteer_events: {
-    label: 'Sự kiện cộng tác viên',
+    label: 'Sự kiện phòng CTSV',
     href: '/dashboard/su-kien',
     icon: CalendarHeart,
   },
