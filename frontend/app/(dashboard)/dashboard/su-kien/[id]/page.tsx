@@ -520,9 +520,9 @@ export default function VolunteerEventPage() {
         <h2 className={ui.sectionTitle}><BadgeCheck size={16} className="text-slate-500" />Tiến độ hoàn thành</h2>
         {comp.done && <span className={cn(badge.base, badge.success)}>Hoàn thành</span>}
       </div>
-      <ol className="grid gap-2 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+      <ol className="grid grid-cols-2 gap-2 px-4 py-4 lg:grid-cols-4">
         {steps.map((s, i) => (
-          <li key={s.key} className={cn('flex items-center gap-3 rounded-lg border px-3 py-2.5', s.done ? 'border-[#86efac] bg-[#f0fdf4]' : 'border-line bg-white')}>
+          <li key={s.key} className={cn('flex items-center gap-2.5 rounded-lg border px-2.5 py-2', s.done ? 'border-[#86efac] bg-[#f0fdf4]' : 'border-line bg-white')}>
             <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.8rem] font-semibold',
               s.done ? 'bg-[#16a34a] text-white' : 'bg-slate-100 text-slate-500')}>{s.done ? <CheckCircle2 size={15} /> : i + 1}</span>
             <div className="min-w-0"><p className="text-sm font-medium text-ink">{s.label}</p>{s.hint && <p className="truncate text-[0.75rem] text-muted">{s.hint}</p>}</div>
