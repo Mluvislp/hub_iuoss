@@ -420,6 +420,7 @@ export default function VolunteerEventPage() {
   }
 
   const att = reg?.attendance;
+  const qrFirst = !!att?.qr && !att.completed && !editing;
   const attendanceBox = att && !editing && (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
@@ -598,7 +599,7 @@ export default function VolunteerEventPage() {
         <span className={cn(badge.base, MY_STATUS_BADGE[reg.status])}>{reg.status_label}</span>
       </div>
       <div className="space-y-4 px-5 py-4">
-        {reg.status === 'pending' && <div className={cn(notice.base, notice.info)}><Hourglass className={noticeIcon.info} /><p>Đã gửi lúc {hmdmy(reg.submitted_at)}. Phòng Công tác Sinh viên đang xét chọn; kết quả cập nhật tại trang này.</p></div>}
+        {reg.status === 'pending' && <div className={cn(notice.base, notice.info)}><Hourglass className={noticeIcon.info} /><p>Đã gửi {hmdmy(reg.submitted_at).slice(0, 11)}. Đang chờ Phòng CTSV xét duyệt</p></div>}
         {reg.status === 'approved' && <div className={cn(notice.base, notice.success)}><CheckCircle2 className={noticeIcon.success} /><p>Sinh viên được chọn tham gia sự kiện. Đề nghị có mặt đúng giờ tại địa điểm tổ chức.</p></div>}
         {reg.status === 'waitlist' && <div className={cn(notice.base, notice.warning)}><Info className={noticeIcon.warning} /><p>{data.auto_approve && !reg.review_note
           ? 'Sự kiện đã đủ số lượng — sinh viên nằm trong danh sách chờ, được chọn bổ sung tự động theo thứ tự gửi khi có người hủy.'
@@ -731,6 +732,9 @@ export default function VolunteerEventPage() {
 
       {flash && <div className={cn(notice.base, notice.success)}><CheckCircle2 className={noticeIcon.success} /><p>{flash}</p></div>}
 
+      {/* Được chọn + còn phải quét ⇒ mã QR lên đầu trang (mở là đưa staff quét ngay, không phải cuộn). */}
+      {qrFirst && attendanceBox}
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* Điện thoại: cột tóm tắt lên trước. */}
         <aside className="space-y-4 lg:order-2">
@@ -748,7 +752,7 @@ export default function VolunteerEventPage() {
               {data.capacity && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />
                 <div><p className="text-[0.75rem] text-muted">Số lượng cần</p><p className="font-medium text-ink">{data.capacity} sinh viên</p></div></div>}
               <div className="flex gap-3"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-slate-400" />
-                <div><p className="text-[0.75rem] text-muted">Xét chọn</p>
+                <div><p className="text-[0.75rem] text-muted">Xét duyệt</p>
                   <p className="font-medium text-ink">{data.auto_approve ? 'Tự động — gửi là được chọn' : 'Phòng CTSV xét duyệt'}</p>
                   {data.auto_approve && <p className="text-[0.78rem] text-muted">{data.capacity ? `Theo thứ tự gửi, tối đa ${data.capacity} sinh viên; sau đó vào danh sách chờ.` : 'Không giới hạn số lượng.'}</p>}</div></div>
             </div>
@@ -763,7 +767,7 @@ export default function VolunteerEventPage() {
             </section>
           )}
           {progressBox}
-          {attendanceBox}
+          {!qrFirst && attendanceBox}
           {reportBox}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
