@@ -114,6 +114,23 @@ class VolunteerRegisterView(VolunteerRequiredMixin, APIView):
         return Response(ve.serialize_detail(student, event))
 
 
+class VolunteerReportView(VolunteerRequiredMixin, APIView):
+    """POST multipart: `answers` (JSON) · `file:<id câu>` · `keep:<id câu>` — nộp bài thu hoạch."""
+
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    throttle_scope = 'create_request'
+
+    def post(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.submit_report(student, event, request.data, request.FILES)
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_REPORT | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+
 class VolunteerCancelView(VolunteerRequiredMixin, APIView):
     def post(self, request, pk):
         student = self.student(request)

@@ -656,6 +656,9 @@ export const api = {
     cancel(id: number): Promise<import('./types').VolunteerEventDetail> {
       return request(`/volunteer-events/${id}/cancel/`, { method: 'POST' });
     },
+    report(id: number, body: FormData): Promise<import('./types').VolunteerEventDetail> {
+      return requestMultipart(`/volunteer-events/${id}/report/`, body);
+    },
     /** Ảnh bìa / ảnh ghi chú / file đã nộp — cần token nên tải qua fetch rồi dựng blob URL. */
     async media(path: string): Promise<Blob> {
       if (!/^\/api\/volunteer-events\/\d+\/media\/\?key=volunteer_events\/[\w./-]+$/.test(path)) {

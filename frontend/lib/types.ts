@@ -1448,6 +1448,38 @@ export interface VolunteerRegistration {
   can_reregister: boolean;
   /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
   attendance?: VolunteerAttendance | null;
+  /** Ghi nhận hoàn thành (Điểm danh và / hoặc Bài thu hoạch) — null khi sự kiện không xét. */
+  completion?: VolunteerCompletion | null;
+}
+
+export interface VolunteerCompletion {
+  methods: ('attendance' | 'report')[];
+  done: boolean;
+  attendance_done: boolean | null;
+  report: VolunteerReport | null;
+}
+
+export interface VolunteerReport {
+  mode: 'review' | 'score';
+  instructions: string;
+  opens_at: string | null;
+  closes_at: string | null;
+  max_score: number | null;
+  pass_score: number | null;
+  questions: (VolunteerQuestion & { points?: number })[];
+  /** Vì sao chưa làm được (null = làm được). */
+  blocker: string | null;
+  can_submit: boolean;
+  submission: {
+    state: 'submitted' | 'revise' | 'passed' | 'failed' | null;
+    state_label: string;
+    score: number | null;
+    pending: number;
+    note: string;
+    submitted_at: string | null;
+    rounds: number;
+    answers: Record<string, unknown>;
+  } | null;
 }
 
 export interface VolunteerAttendance {
