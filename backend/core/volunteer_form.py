@@ -512,6 +512,13 @@ def report_outcome(schema, rep):
     return (RS_PASSED if total >= float(cfg.get("pass_score") or 0) else RS_FAILED), total, 0
 
 
+def report_state_label(schema, state):
+    """Nhãn trạng thái bài: chế độ Chấm điểm thì bài vừa nộp là "Chờ chấm"."""
+    if state == RS_SUBMITTED and report_of(schema).get("mode") == R_SCORE:
+        return "Chờ chấm"
+    return REPORT_STATES.get(state, "Chưa nộp")
+
+
 def report_window(schema, now):
     """→ "upcoming" | "open" | "closed" | "unset" theo giờ staff đặt (thiếu giờ mở ⇒ chưa mở)."""
     cfg = report_of(schema)

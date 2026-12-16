@@ -225,7 +225,7 @@ def _completion_info(event, reg, now=None):
             'max_score': fs.report_max(schema) if cfg.get('mode') == fs.R_SCORE else None,
             'pass_score': cfg.get('pass_score') if cfg.get('mode') == fs.R_SCORE else None,
             'questions': questions, 'blocker': blocker, 'can_submit': blocker is None,
-            'submission': {'state': state, 'state_label': fs.REPORT_STATES.get(state, ''), 'score': score,
+            'submission': {'state': state, 'state_label': fs.report_state_label(schema, state), 'score': score,
                            'pending': pending, 'note': rep.get('note') or '', 'submitted_at': rep.get('submitted_at'),
                            'rounds': rep.get('rounds') or 1, 'answers': answers} if state else None,
         }
