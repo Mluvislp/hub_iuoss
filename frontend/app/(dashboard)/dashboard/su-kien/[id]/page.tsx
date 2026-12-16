@@ -11,8 +11,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import QRCode from 'react-qr-code';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
+  AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, QrCode, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
   Paperclip, Pencil, Upload, Users, X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -101,6 +102,17 @@ export default function VolunteerEventPage() {
     setFormError(null);
     setPos(0);
   }, []);
+
+  // Đang chờ được quét (có QR, chưa hoàn thành) ⇒ hỏi lại 20 giây / lần để SV thấy "Đã check-in" ngay tại cửa.
+  const waitingScan = !!data?.registration?.attendance?.qr && !data?.registration?.attendance?.completed;
+  useEffect(() => {
+    if (!waitingScan || editing) return;
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      api.volunteer.detail(eventId).then((d) => setData((cur) => (cur ? { ...cur, registration: d.registration } : d))).catch(() => {});
+    }, 20000);
+    return () => clearInterval(t);
+  }, [waitingScan, editing, eventId]);
 
   useEffect(() => {
     api.volunteer.detail(eventId)
@@ -383,6 +395,35 @@ export default function VolunteerEventPage() {
     );
   }
 
+  const att = reg?.attendance;
+  const attendanceBox = att && !editing && (
+    <section className={ui.card}>
+      <div className={ui.cardHeader}>
+        <h2 className={ui.sectionTitle}><QrCode size={16} className="text-slate-500" />Điểm danh</h2>
+        {att.completed
+          ? <span className={cn(badge.base, badge.success)}>Hoàn thành</span>
+          : <span className={cn(badge.base, badge.neutral)}>{att.mode === 'in_only' ? 'Quét 1 lần' : 'Check-in + Check-out'}</span>}
+      </div>
+      <div className="flex flex-col items-center gap-4 px-5 py-5 sm:flex-row sm:items-start">
+        {att.qr && !att.completed && (
+          <div className="shrink-0 rounded-lg border border-line bg-white p-3">
+            <QRCode value={att.qr} size={208} level="M" viewBox="0 0 256 256" style={{ width: 208, height: 208 }} />
+          </div>
+        )}
+        {att.completed && <BadgeCheck size={56} className="shrink-0 text-[#16a34a]" />}
+        <div className="w-full min-w-0 space-y-2 text-sm">
+          {att.completed
+            ? <p className="font-medium text-ink">Sinh viên đã hoàn thành điểm danh sự kiện.</p>
+            : <p className="text-muted">Đưa mã này cho Ban tổ chức quét {att.mode === 'in_only' ? 'khi đến' : 'khi đến (check-in) và khi về (check-out)'}. Tăng độ sáng màn hình để quét nhanh hơn; không chia sẻ mã cho người khác.</p>}
+          <div className={ui.dtRow}><span className={ui.dtLabel}>Check-in</span>
+            <span className={cn(ui.dtValue, !att.checkin_at && 'font-normal text-slate-400')}>{att.checkin_at ? hmdmy(att.checkin_at) : 'Chưa'}</span></div>
+          {att.mode === 'in_out' && <div className={ui.dtRow}><span className={ui.dtLabel}>Check-out</span>
+            <span className={cn(ui.dtValue, !att.checkout_at && 'font-normal text-slate-400')}>{att.checkout_at ? hmdmy(att.checkout_at) : 'Chưa'}</span></div>}
+        </div>
+      </div>
+    </section>
+  );
+
   const statusBox = reg && reg.status !== 'cancelled' && !editing && (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
@@ -554,6 +595,7 @@ export default function VolunteerEventPage() {
               <div className="px-5 py-4"><div className={RICH} dangerouslySetInnerHTML={{ __html: data.description }} /></div>
             </section>
           )}
+          {attendanceBox}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
             <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancelled_by_staff

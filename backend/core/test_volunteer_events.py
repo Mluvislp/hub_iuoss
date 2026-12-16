@@ -281,6 +281,31 @@ class VolunteerHubTests(TestCase):
         self.client.post(self.url('cancel/'))                                                   # không còn gì để hủy
         self.assertEqual(self.send(a).data['registration']['status'], 'approved')               # đăng ký lại được
 
+    def test_attendance_qr_issued_to_approved_and_kept_on_edit(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        reg = self.client.get(self.url()).data['registration']
+        qr = reg['attendance']['qr']
+        self.assertTrue(qr.startswith(f'IUEV|{self.event.pk}|'))
+        self.assertNotIn(fs.ATTENDANCE_KEY, reg['answers'])                                # token không lộ ở answers
+        token = R.objects.get(event=self.event, student=a).answers[fs.ATTENDANCE_KEY]['token']
+        self.assertEqual(fs.parse_qr(qr)[2], token)
+        self.assertEqual(self.client.get(self.url()).data['registration']['attendance']['qr'], qr)   # không đổi mã
+        # Staff check-in (Dashboard ghi) rồi SV sửa đăng ký ⇒ điểm danh + token giữ nguyên.
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.ATTENDANCE_KEY: {'token': token, 'in': timezone.now().isoformat(), 'in_by': 1}}
+        r.save()
+        self.send(a, note='sửa')
+        r.refresh_from_db()
+        self.assertEqual((r.answers['q_000000b1'], r.answers[fs.ATTENDANCE_KEY]['token']), ('sửa', token))
+        att = self.client.get(self.url()).data['registration']['attendance']
+        self.assertTrue(att['checkin_at'])
+        self.assertFalse(att['completed'])                                                  # chế độ mặc định cần check-out
+
+    def test_no_qr_for_pending(self):
+        self.register(**{'file:q_00000003': png()})
+        self.assertIsNone(self.client.get(self.url()).data['registration']['attendance'])
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),
