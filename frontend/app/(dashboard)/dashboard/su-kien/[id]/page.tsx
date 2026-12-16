@@ -425,7 +425,7 @@ export default function VolunteerEventPage() {
       <div className={ui.cardHeader}>
         <h2 className={ui.sectionTitle}><QrCode size={16} className="text-slate-500" />Điểm danh</h2>
         {att.completed
-          ? <span className={cn(badge.base, badge.success)}>Hoàn thành</span>
+          ? <span className={cn(badge.base, badge.success)}>Xong điểm danh</span>
           : <span className={cn(badge.base, badge.neutral)}>{att.mode === 'in_only' ? 'Quét 1 lần' : 'Check-in + Check-out'}</span>}
       </div>
       <div className="flex flex-col items-center gap-4 px-5 py-5 sm:flex-row sm:items-start">
@@ -437,7 +437,7 @@ export default function VolunteerEventPage() {
         {att.completed && <BadgeCheck size={56} className="shrink-0 text-[#16a34a]" />}
         <div className="w-full min-w-0 space-y-2 text-sm">
           {att.completed
-            ? <p className="font-medium text-ink">Sinh viên đã hoàn thành điểm danh sự kiện.</p>
+            ? <p className="font-medium text-ink">Sinh viên đã xong điểm danh.</p>
             : <p className="text-muted">Đưa mã này cho Ban tổ chức quét {att.mode === 'in_only' ? 'khi đến' : 'khi đến (check-in) và khi về (check-out)'}. Tăng độ sáng màn hình để quét nhanh hơn; không chia sẻ mã cho người khác.</p>}
           <div className={ui.dtRow}><span className={ui.dtLabel}>Check-in</span>
             <span className={cn(ui.dtValue, !att.checkin_at && 'font-normal text-slate-400')}>{att.checkin_at ? hmdmy(att.checkin_at) : 'Chưa'}</span></div>
