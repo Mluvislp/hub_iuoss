@@ -195,11 +195,84 @@ def _attendance_info(event, reg):
     }
 
 
+def _completion_info(event, reg, now=None):
+    """Tiến độ hoàn thành cho SV: cách ghi nhận, bài thu hoạch (đề + bài đã nộp + lý do chưa làm được)."""
+    schema = event.form_schema or {}
+    methods = fs.methods_of(schema)
+    if not methods or (reg.status != R.APPROVED and not fs.report_sub(reg.answers).get('submitted_at')):
+        return None
+    now = now or timezone.now()
+    status = fs.completion_status(schema, reg.answers)
+    info = {'methods': methods, 'done': status['done'], 'attendance_done': status['attendance'], 'report': None}
+    if fs.M_REPORT in methods:
+        cfg = fs.report_of(schema)
+        rep = fs.report_sub(reg.answers)
+        state, score, pending = fs.report_outcome(schema, rep)
+        blocker = fs.report_blocker(schema, reg.answers, now) if reg.status == R.APPROVED else 'Không còn được chọn.'
+        questions = []
+        for q in fs.report_questions(schema):
+            item = {k: v for k, v in q.items() if k not in ('note_image', 'correct')}       # không lộ đáp án
+            item['section'] = fs.FIRST_SECTION
+            item['note_image_url'] = _media_url(event, q.get('note_image'))
+            questions.append(item)
+        answers = dict(rep.get('answers') or {})
+        for q in fs.report_questions(schema):
+            if q['type'] == 'file' and q['id'] in answers:
+                answers[q['id']] = _public_files(answers[q['id']])
+        info['report'] = {
+            'mode': cfg.get('mode', fs.R_REVIEW), 'instructions': cfg.get('instructions') or '',
+            'opens_at': cfg.get('opens_at'), 'closes_at': cfg.get('closes_at'),
+            'max_score': fs.report_max(schema) if cfg.get('mode') == fs.R_SCORE else None,
+            'pass_score': cfg.get('pass_score') if cfg.get('mode') == fs.R_SCORE else None,
+            'questions': questions, 'blocker': blocker, 'can_submit': blocker is None,
+            'submission': {'state': state, 'state_label': fs.REPORT_STATES.get(state, ''), 'score': score,
+                           'pending': pending, 'note': rep.get('note') or '', 'submitted_at': rep.get('submitted_at'),
+                           'rounds': rep.get('rounds') or 1, 'answers': answers} if state else None,
+        }
+    return info
+
+
+def submit_report(student, event, data, files, now=None):
+    """SV nộp bài thu hoạch (lần đầu / sau "Cần sửa"). Nộp là khoá. Lỗi ⇒ VolunteerError (errors theo câu)."""
+    now = now or timezone.now()
+    written = []
+    try:
+        with transaction.atomic():
+            event = _lock_event_shared(event.pk)
+            schema = event.form_schema or {}
+            reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
+            if reg is None or reg.status != R.APPROVED:
+                raise VolunteerError('Chỉ sinh viên Được chọn mới làm bài thu hoạch.', code='closed')
+            blocker = fs.report_blocker(schema, reg.answers, now)
+            if blocker:
+                raise VolunteerError(blocker, code='closed')
+            questions = fs.report_questions(schema)
+            old = fs.report_sub(reg.answers)
+            raw = _json(data, 'answers')
+            file_answers, ferrs = _collect_files(event, student, data, files, reg, written,
+                                                 {q['id'] for q in questions}, questions=questions,
+                                                 old=old.get('answers') or {}, subdir='report')
+            answers, errors = fs.clean_answers({'questions': questions}, raw, file_answers)
+            errors.update(ferrs)
+            if errors:
+                raise VolunteerError('Bài làm chưa hợp lệ, vui lòng kiểm tra các câu được đánh dấu đỏ.', errors=errors)
+            payload = dict(reg.answers or {})
+            payload[fs.REPORT_KEY] = {'answers': answers, 'submitted_at': now.isoformat(), 'state': fs.RS_SUBMITTED,
+                                      'rounds': (old.get('rounds') or (1 if old.get('submitted_at') else 0)) + 1,
+                                      'scores': {}, 'note': '', 'reviewed_by': None, 'reviewed_at': None}
+            reg.answers = payload
+            reg.save(update_fields=['answers', 'updated_at'])
+    except Exception:
+        _cleanup(written)
+        raise
+    return reg
+
+
 def serialize_registration(event, reg, now=None):
     if reg is None:
         return None
     state = registration_state(event, now)
-    answers = {k: v for k, v in (reg.answers or {}).items() if k != fs.ATTENDANCE_KEY}   # token QR không lộ ra answers
+    answers = {k: v for k, v in (reg.answers or {}).items() if k not in (fs.ATTENDANCE_KEY, fs.REPORT_KEY)}   # khoá hệ thống không lộ
     for q in fs.questions_of(event.form_schema):
         if q['type'] == 'file' and q['id'] in answers:
             answers[q['id']] = _public_files(answers[q['id']])
@@ -211,6 +284,7 @@ def serialize_registration(event, reg, now=None):
         'can_cancel': state == 'open' and reg.status in CANCELLABLE,
         'can_reregister': state == 'open' and reg.status == R.CANCELLED,
         'attendance': _attendance_info(event, reg),
+        'completion': _completion_info(event, reg, now),
         # Staff hủy hộ (Dashboard `cancel_for_student`): ghi reviewed_by + reviewed_at = cancelled_at; SV tự hủy thì không.
         'cancelled_by_staff': (reg.status == R.CANCELLED and reg.reviewed_by_id is not None and reg.reviewed_at is not None
                                and reg.cancelled_at is not None and reg.reviewed_at >= reg.cancelled_at),
@@ -282,8 +356,8 @@ def public_cover_path(event):
 
 # ── File SV nộp ──────────────────────────────────────────────────────────────
 
-def _store(event, student, data, ext, written):
-    key = f'{MEDIA_DIR}/{event.pk}/reg/{student.pk}/{uuid4().hex}.{ext}'
+def _store(event, student, data, ext, written, subdir='reg'):
+    key = f'{MEDIA_DIR}/{event.pk}/{subdir}/{student.pk}/{uuid4().hex}.{ext}'
     target = Path(settings.MEDIA_ROOT).resolve() / key
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open('xb') as stream:
@@ -313,12 +387,14 @@ def _check_file(q, upload):
     return data, ext, mime
 
 
-def _collect_files(event, student, data, files, reg, written, on_path):
+def _collect_files(event, student, data, files, reg, written, on_path, questions=None, old=None, subdir='reg'):
     """{id câu file: [meta]} — giữ file cũ SV chọn giữ + file mới tải lên. Câu file ở phần SV không đi qua
-    (rẽ nhánh) bỏ qua: không ghi file nào lên đĩa cho câu trả lời sẽ bị bỏ."""
-    old = (reg.answers or {}) if reg else {}
+    (rẽ nhánh) bỏ qua: không ghi file nào lên đĩa cho câu trả lời sẽ bị bỏ. Bài thu hoạch: `questions` / `old` /
+    `subdir` của bài."""
+    if old is None:
+        old = (reg.answers or {}) if reg else {}
     out, errors = {}, {}
-    for q in fs.questions_of(event.form_schema):
+    for q in (questions if questions is not None else fs.questions_of(event.form_schema)):
         if q['type'] != 'file' or q['id'] not in on_path:
             continue
         qid = q['id']
@@ -342,7 +418,7 @@ def _collect_files(event, student, data, files, reg, written, on_path):
                 errors[qid] = f'{up.name}: {exc}'
                 break
             name = Path((up.name or '').replace('\\', '/')).name[:200] or f'file.{ext}'
-            kept.append({'key': _store(event, student, blob, ext, written), 'name': name, 'size': len(blob), 'mime': mime})
+            kept.append({'key': _store(event, student, blob, ext, written, subdir), 'name': name, 'size': len(blob), 'mime': mime})
         out[qid] = kept
     return out, errors
 
@@ -439,8 +515,9 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
-            if reg is not None and fs.attendance_of(reg.answers):
-                payload[fs.ATTENDANCE_KEY] = fs.attendance_of(reg.answers)     # điểm danh / token QR: giữ khi SV sửa
+            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY):              # điểm danh / token QR / bài thu hoạch: giữ khi SV sửa
+                if reg is not None and isinstance((reg.answers or {}).get(key), dict):
+                    payload[key] = reg.answers[key]
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
             status = (_auto_status(event, reg.pk if reg else None) if auto else R.PENDING) if fresh else reg.status
             reviewed_at = now if fresh and auto else (None if fresh else reg.reviewed_at)
@@ -493,8 +570,9 @@ def media_path(student, event, key):
     allowed = {event.cover_image_key} | {q.get('note_image') for q in fs.questions_of(event.form_schema)}
     if key not in allowed:
         reg = R.objects.filter(event_id=event.pk, student_id=student.pk).first()
-        own = {f.get('key') for v in (reg.answers or {}).values() if isinstance(v, list)
-               for f in v if isinstance(f, dict)} if reg else set()
+        pools = [reg.answers or {}, fs.report_sub(reg.answers).get('answers') or {}] if reg else []
+        own = {f.get('key') for pool in pools for v in pool.values() if isinstance(v, list)
+               for f in v if isinstance(f, dict)}
         if key not in own:
             return None
     return safe_path(settings.MEDIA_ROOT, key)

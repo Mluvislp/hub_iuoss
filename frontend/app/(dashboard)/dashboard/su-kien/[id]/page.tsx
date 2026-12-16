@@ -79,6 +79,14 @@ export default function VolunteerEventPage() {
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [pos, setPos] = useState(0);                 // trang (phần) đang xem trên đường đi
+  // Bài thu hoạch (bộ state riêng, cùng cách nhập như form đăng ký)
+  const [rValues, setRValues] = useState<Values>({});
+  const [rErrors, setRErrors] = useState<Record<string, string>>({});
+  const [rKeep, setRKeep] = useState<Record<string, number[]>>({});
+  const [rNewFiles, setRNewFiles] = useState<Record<string, File[]>>({});
+  const [rBusy, setRBusy] = useState(false);
+  const [rError, setRError] = useState<string | null>(null);
+  const [rOpen, setROpen] = useState(false);          // đang mở form làm / làm lại bài
   const formRef = useRef<HTMLDivElement>(null);
 
   const fillFrom = useCallback((d: VolunteerEventDetail) => {
@@ -265,21 +273,37 @@ export default function VolunteerEventPage() {
     } finally { setBusy(false); }
   }
 
-  function pickFiles(q: VolunteerQuestion, list: FileList | null) {
+  type FormCtx = {
+    values: Values; errors: Record<string, string>; set: (key: string, v: string | string[]) => void;
+    keep: Record<string, number[]>; newFiles: Record<string, File[]>;
+    setKeep: React.Dispatch<React.SetStateAction<Record<string, number[]>>>;
+    setNewFiles: React.Dispatch<React.SetStateAction<Record<string, File[]>>>;
+    setErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+    saved: (qid: string) => VolunteerFile[];
+  };
+
+  function pickFiles(c: FormCtx, q: VolunteerQuestion, list: FileList | null) {
     if (!list) return;
     const max = data!.form.max_file_bytes;
-    const room = (q.max_files ?? 1) - (keep[q.id]?.length ?? 0) - (newFiles[q.id]?.length ?? 0);
+    const room = (q.max_files ?? 1) - (c.keep[q.id]?.length ?? 0) - (c.newFiles[q.id]?.length ?? 0);
     const files = Array.from(list);
     const tooBig = files.find((f) => f.size > max);
-    if (tooBig) { setErrors((e) => ({ ...e, [q.id]: `${tooBig.name}: tối đa ${fmtSize(max)}.` })); return; }
-    if (files.length > room) { setErrors((e) => ({ ...e, [q.id]: `Tối đa ${q.max_files ?? 1} file.` })); return; }
-    setNewFiles((s) => ({ ...s, [q.id]: [...(s[q.id] ?? []), ...files] }));
-    setErrors((e) => ({ ...e, [q.id]: '' }));
+    if (tooBig) { c.setErrors((e) => ({ ...e, [q.id]: `${tooBig.name}: tối đa ${fmtSize(max)}.` })); return; }
+    if (files.length > room) { c.setErrors((e) => ({ ...e, [q.id]: `Tối đa ${q.max_files ?? 1} file.` })); return; }
+    c.setNewFiles((s) => ({ ...s, [q.id]: [...(s[q.id] ?? []), ...files] }));
+    c.setErrors((e) => ({ ...e, [q.id]: '' }));
   }
 
-  const savedFiles = (qid: string) => ((reg?.answers[qid] as VolunteerFile[]) ?? []);
+  const regCtx: FormCtx = { values, errors, set, keep, newFiles, setKeep, setNewFiles, setErrors,
+    saved: (qid) => ((reg?.answers[qid] as VolunteerFile[]) ?? []) };
+  const repSaved = (reg?.completion?.report?.submission?.answers ?? {}) as Record<string, unknown>;
+  const repCtx: FormCtx = { values: rValues, errors: rErrors,
+    set: (key, v) => { setRValues((s) => ({ ...s, [key]: v })); setRErrors((e) => ({ ...e, [key.split(':')[0]]: '' })); },
+    keep: rKeep, newFiles: rNewFiles, setKeep: setRKeep, setNewFiles: setRNewFiles, setErrors: setRErrors,
+    saved: (qid) => ((repSaved[qid] as VolunteerFile[]) ?? []) };
 
-  function renderInput(q: VolunteerQuestion) {
+  function renderInput(q: VolunteerQuestion, c: FormCtx = regCtx) {
+    const { values, errors, set, keep, newFiles, setKeep, setNewFiles } = c;
     const v = values[q.id];
     const err = !!errors[q.id];
     const inputCls = cn(ui.input, err && 'border-danger-text focus:border-danger-text focus:ring-danger-text/15');
@@ -366,7 +390,7 @@ export default function VolunteerEventPage() {
       );
     }
     // file
-    const kept = savedFiles(q.id).filter((f) => keep[q.id]?.includes(f.idx));
+    const kept = c.saved(q.id).filter((f) => keep[q.id]?.includes(f.idx));
     const fresh = newFiles[q.id] ?? [];
     const room = (q.max_files ?? 1) - kept.length - fresh.length;
     return (
@@ -388,7 +412,7 @@ export default function VolunteerEventPage() {
             <span className="font-medium text-primary-text">Chọn file</span>
             <span className="text-[0.75rem] text-muted">{ACCEPT_LABEL[q.accept ?? 'any']} · tối đa {q.max_files ?? 1} file · mỗi file ≤ {fmtSize(data!.form.max_file_bytes)}</span>
             <input type="file" className="hidden" multiple={(q.max_files ?? 1) > 1} accept={ACCEPT_ATTR[q.accept ?? 'any']}
-              onChange={(e) => { pickFiles(q, e.target.files); e.target.value = ''; }} />
+              onChange={(e) => { pickFiles(c, q, e.target.files); e.target.value = ''; }} />
           </label>
         )}
       </div>
@@ -420,6 +444,148 @@ export default function VolunteerEventPage() {
           {att.mode === 'in_out' && <div className={ui.dtRow}><span className={ui.dtLabel}>Check-out</span>
             <span className={cn(ui.dtValue, !att.checkout_at && 'font-normal text-slate-400')}>{att.checkout_at ? hmdmy(att.checkout_at) : 'Chưa'}</span></div>}
         </div>
+      </div>
+    </section>
+  );
+
+  const comp = reg?.completion;
+  const rep = comp?.report;
+  const sub = rep?.submission;
+  const STATE_BADGE: Record<string, string> = { submitted: badge.warning, revise: badge.info, passed: badge.success, failed: badge.danger };
+
+  function openReport() {
+    // Làm lại sau "Cần sửa": điền sẵn bài cũ.
+    const old = (sub?.answers ?? {}) as Record<string, unknown>;
+    const v: Values = {}; const k: Record<string, number[]> = {};
+    for (const q of rep?.questions ?? []) {
+      const a = old[q.id];
+      if (q.type === 'file') k[q.id] = ((a as VolunteerFile[]) ?? []).map((f) => f.idx);
+      else if (q.type === 'multi') v[q.id] = (a as string[]) ?? [];
+      else v[q.id] = a == null ? '' : String(a);
+      if (q.other) v[`${q.id}:other`] = String(old[`${q.id}:other`] ?? '');
+      if (q.type === 'yes_no') v[`${q.id}:reason`] = String(old[`${q.id}:reason`] ?? '');
+    }
+    setRValues(v); setRKeep(k); setRNewFiles({}); setRErrors({}); setRError(null); setROpen(true);
+  }
+
+  async function submitReport() {
+    const e: Record<string, string> = {};
+    for (const q of rep?.questions ?? []) {
+      const v = rValues[q.id];
+      const n = q.type === 'file' ? (rKeep[q.id]?.length ?? 0) + (rNewFiles[q.id]?.length ?? 0) : 0;
+      const empty = q.type === 'file' ? !n : Array.isArray(v) ? !v.length : !String(v ?? '').trim();
+      if (q.required && empty) e[q.id] = q.type === 'file' ? 'Vui lòng tải file lên.' : 'Vui lòng trả lời câu hỏi này.';
+    }
+    if (Object.keys(e).length) {
+      setRErrors(e); setRError('Bài làm chưa đủ, vui lòng kiểm tra các câu được đánh dấu đỏ.');
+      document.getElementById(`r-${Object.keys(e)[0]}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!window.confirm('Nộp bài thu hoạch? Đã nộp thì không sửa được (trừ khi được yêu cầu sửa).')) return;
+    const fd = new FormData();
+    const answers: Record<string, unknown> = {};
+    for (const q of rep?.questions ?? []) {
+      if (q.type === 'file') {
+        fd.set(`keep:${q.id}`, JSON.stringify(rKeep[q.id] ?? []));
+        (rNewFiles[q.id] ?? []).forEach((f) => fd.append(`file:${q.id}`, f));
+        continue;
+      }
+      answers[q.id] = rValues[q.id];
+      if (q.other) answers[`${q.id}:other`] = rValues[`${q.id}:other`] ?? '';
+      if (q.type === 'yes_no' && rValues[q.id] === 'no') answers[`${q.id}:reason`] = rValues[`${q.id}:reason`] ?? '';
+    }
+    fd.set('answers', JSON.stringify(answers));
+    setRBusy(true); setRError(null);
+    try {
+      const d = await api.volunteer.report(eventId, fd);
+      setData(d); setROpen(false); setFlash('Đã nộp bài thu hoạch.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      if (err instanceof ApiError) { setRErrors((err.data.errors ?? {}) as Record<string, string>); setRError(err.message); }
+      else setRError('Không nộp được bài. Kiểm tra kết nối rồi thử lại.');
+    } finally { setRBusy(false); }
+  }
+
+  const steps = comp && [
+    { key: 'reg', label: 'Đăng ký', done: true, hint: 'Được chọn' },
+    ...(comp.methods.includes('attendance') ? [{ key: 'att', label: 'Điểm danh', done: !!comp.attendance_done,
+      hint: comp.attendance_done ? 'Đã xong' : att?.checkin_at ? 'Chờ check-out' : 'Quét mã QR tại sự kiện' }] : []),
+    ...(comp.methods.includes('report') ? [{ key: 'rep', label: 'Bài thu hoạch', done: sub?.state === 'passed',
+      hint: sub ? sub.state_label + (sub.score != null && rep?.mode === 'score' ? ` · ${sub.score}/${rep?.max_score}` : '') : (rep?.can_submit ? 'Đang mở' : 'Chưa làm') }] : []),
+    { key: 'done', label: 'Hoàn thành', done: comp.done, hint: comp.done ? 'Đã ghi nhận' : '' },
+  ];
+  const progressBox = comp && !editing && steps && (
+    <section className={ui.card}>
+      <div className={ui.cardHeader}>
+        <h2 className={ui.sectionTitle}><BadgeCheck size={16} className="text-slate-500" />Tiến độ hoàn thành</h2>
+        {comp.done && <span className={cn(badge.base, badge.success)}>Hoàn thành</span>}
+      </div>
+      <ol className="grid gap-2 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((s, i) => (
+          <li key={s.key} className={cn('flex items-center gap-3 rounded-lg border px-3 py-2.5', s.done ? 'border-[#86efac] bg-[#f0fdf4]' : 'border-line bg-white')}>
+            <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.8rem] font-semibold',
+              s.done ? 'bg-[#16a34a] text-white' : 'bg-slate-100 text-slate-500')}>{s.done ? <CheckCircle2 size={15} /> : i + 1}</span>
+            <div className="min-w-0"><p className="text-sm font-medium text-ink">{s.label}</p>{s.hint && <p className="truncate text-[0.75rem] text-muted">{s.hint}</p>}</div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+
+  const reportBox = rep && !editing && (
+    <section className={ui.card}>
+      <div className={ui.cardHeader}>
+        <h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" />Bài thu hoạch</h2>
+        {sub && <span className={cn(badge.base, STATE_BADGE[sub.state ?? ''] ?? badge.neutral)}>{sub.state_label}</span>}
+      </div>
+      <div className="space-y-4 px-5 py-4">
+        {rep.instructions && <p className="whitespace-pre-line border-l-[3px] border-primary-line pl-3 text-[0.85rem] text-muted">{rep.instructions}</p>}
+        <p className="text-[0.8rem] text-muted">
+          {rep.mode === 'score' ? `Chấm điểm · đạt từ ${rep.pass_score}/${rep.max_score} điểm` : 'Phòng CTSV duyệt Đạt / Không đạt'}
+          {rep.closes_at ? ` · hạn nộp ${hmdmy(rep.closes_at)}` : ''}
+        </p>
+        {sub?.note && <div className={cn(notice.base, sub.state === 'revise' ? notice.warning : notice.neutral)}><Info className={sub.state === 'revise' ? noticeIcon.warning : noticeIcon.neutral} />
+          <p><span className="font-medium">{sub.state === 'revise' ? 'Cần sửa: ' : 'Nhận xét: '}</span>{sub.note}</p></div>}
+        {sub && sub.state === 'submitted' && <div className={cn(notice.base, notice.info)}><Hourglass className={noticeIcon.info} /><p>Đã nộp lúc {hmdmy(sub.submitted_at)}. Phòng CTSV đang {rep.mode === 'score' ? 'chấm' : 'duyệt'} bài.</p></div>}
+        {sub && sub.score != null && rep.mode === 'score' && sub.state !== 'submitted' && <p className="text-sm">Điểm: <span className="font-semibold text-ink">{sub.score}</span> / {rep.max_score}</p>}
+        {sub && !rOpen && (
+          <div>
+            {rep.questions.map((q) => {
+              const text = answerText(q, sub.answers);
+              return <div key={q.id} className={ui.dtRow}><span className={ui.dtLabel}>{q.title}</span>
+                <span className={cn(ui.dtValue, 'whitespace-pre-line', !text && 'font-normal italic text-slate-400')}>{text || 'Không trả lời'}</span></div>;
+            })}
+          </div>
+        )}
+        {!rOpen && rep.can_submit && (
+          <button type="button" className={cn(ui.btnPrimary, 'w-full sm:w-auto')} onClick={openReport}>
+            <Pencil size={14} />{sub?.state === 'revise' ? 'Sửa và nộp lại' : 'Làm bài thu hoạch'}
+          </button>
+        )}
+        {!rOpen && !rep.can_submit && !sub && rep.blocker && (
+          <div className={cn(notice.base, notice.neutral)}><Lock className={noticeIcon.neutral} /><p>{rep.blocker}{rep.opens_at && rep.blocker.includes('giờ mở') ? ` Mở lúc ${hmdmy(rep.opens_at)}.` : ''}</p></div>
+        )}
+        {rOpen && (
+          <div className="space-y-5">
+            {rep.questions.map((q, i) => (
+              <div key={q.id} id={`r-${q.id}`} className={cn(i > 0 && 'border-t border-line2 pt-5')}>
+                <p className="mb-1.5 text-[0.9rem] font-semibold text-ink">{i + 1}. {q.title}{q.required && <span className="ml-0.5 text-danger-text">*</span>}
+                  {rep.mode === 'score' && q.points != null && <span className="ml-1 font-normal text-muted">({q.points} điểm)</span>}</p>
+                {q.note && <p className="mb-2 whitespace-pre-line border-l-[3px] border-primary-line pl-3 text-[0.8rem] text-muted">{q.note}</p>}
+                {q.note_image_url && <NoteImage path={q.note_image_url} />}
+                {renderInput(q, repCtx)}
+                {rErrors[q.id] && <p className="mt-1.5 flex items-center gap-1 text-[0.78rem] text-danger-text"><AlertCircle size={13} />{rErrors[q.id]}</p>}
+              </div>
+            ))}
+            {rError && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{rError}</p></div>}
+            <div className={ui.formFooter}>
+              <button type="button" className={cn(ui.btnGhost, ui.formFooterBtn)} onClick={() => setROpen(false)}>Thôi</button>
+              <button type="button" className={cn(ui.btnPrimary, ui.formFooterBtn)} disabled={rBusy} onClick={submitReport}>
+                {rBusy && <Loader2 size={15} className="animate-spin" />}Nộp bài
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -595,7 +761,9 @@ export default function VolunteerEventPage() {
               <div className="px-5 py-4"><div className={RICH} dangerouslySetInnerHTML={{ __html: data.description }} /></div>
             </section>
           )}
+          {progressBox}
           {attendanceBox}
+          {reportBox}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
             <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancelled_by_staff

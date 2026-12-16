@@ -290,11 +290,11 @@ ATTENDANCE_KEY = "_attendance"
 ATT_IN_OUT, ATT_IN_ONLY = "in_out", "in_only"
 ATTENDANCE_MODES = {ATT_IN_OUT: "Check-in + Check-out", ATT_IN_ONLY: "Chỉ check-in"}
 QR_PREFIX = "IUEV"
-EVENT_SETTINGS = ("auto_approve", "attendance")          # khoá cài đặt sự kiện nằm chung form_schema
+EVENT_SETTINGS = ("auto_approve", "attendance", "completion")   # khoá cài đặt sự kiện nằm chung form_schema
 
 
 def attendance_mode(schema):
-    mode = (schema or {}).get("attendance")
+    mode = completion_of(schema).get("attendance") or (schema or {}).get("attendance")   # khoá cũ (sandbox 16/12)
     return mode if mode in ATTENDANCE_MODES else ATT_IN_OUT
 
 
@@ -309,6 +309,250 @@ def attendance_done(schema, answers):
     if not att.get("in"):
         return False
     return attendance_mode(schema) == ATT_IN_ONLY or bool(att.get("out"))
+
+
+# ── Ghi nhận hoàn thành: Điểm danh và / hoặc Bài thu hoạch (chốt 16/12/2026) ──
+# Cấu hình `form_schema.completion`:
+#     {"methods": ["attendance", "report"],                   # [] = sự kiện không xét hoàn thành
+#      "attendance": "in_out" | "in_only",
+#      "report": {"mode": "review" | "score", "opens_at": iso, "closes_at": iso, "pass_score": 5,
+#                 "instructions": "…", "questions": [câu như form + "points": 2, "correct": [...]]}}
+# Bài làm `answers["_report"]`:
+#     {"answers": {qid: …}, "submitted_at": iso, "state": "submitted|revise|passed|failed", "rounds": 1,
+#      "scores": {qid: điểm}, "score": tổng, "note": "…", "reviewed_by": id, "reviewed_at": iso}
+# SV hoàn thành = đạt MỌI cách đã chọn. Cả hai cách ⇒ phải xong điểm danh mới làm bài (và trong giờ mở bài staff đặt).
+# Nộp là khoá; staff trả "Cần sửa" ⇒ SV nộp lại. Chấm điểm: câu có `correct` TỰ chấm (đúng hết = đủ điểm, sai = 0),
+# câu còn lại chấm tay; chấm đủ ⇒ Đạt khi tổng ≥ pass_score. TÍNH khi đọc ⇒ đổi cấu hình không phải sửa dữ liệu.
+M_ATTENDANCE, M_REPORT = "attendance", "report"
+COMPLETION_METHODS = {M_ATTENDANCE: "Điểm danh", M_REPORT: "Bài thu hoạch"}
+REPORT_KEY = "_report"
+R_REVIEW, R_SCORE = "review", "score"
+REPORT_MODES = {R_REVIEW: "Duyệt Đạt / Không đạt", R_SCORE: "Chấm điểm"}
+RS_SUBMITTED, RS_REVISE, RS_PASSED, RS_FAILED = "submitted", "revise", "passed", "failed"
+REPORT_STATES = {RS_SUBMITTED: "Chờ duyệt", RS_REVISE: "Cần sửa", RS_PASSED: "Đạt", RS_FAILED: "Không đạt"}
+AUTO_TYPES = ("single", "dropdown", "yes_no", "multi", "short_text", "number", "date")   # có thể nhập đáp án
+MAX_POINTS = 100
+
+
+def completion_of(schema):
+    c = (schema or {}).get("completion")
+    return c if isinstance(c, dict) else {}
+
+
+def methods_of(schema):
+    return [m for m in completion_of(schema).get("methods") or [] if m in COMPLETION_METHODS]
+
+
+def report_of(schema):
+    r = completion_of(schema).get("report")
+    return r if isinstance(r, dict) else {}
+
+
+def report_sub(answers):
+    rep = (answers or {}).get(REPORT_KEY)
+    return rep if isinstance(rep, dict) else {}
+
+
+def report_questions(schema):
+    return [q for q in report_of(schema).get("questions") or [] if isinstance(q, dict) and q.get("id")]
+
+
+def report_max(schema):
+    return round(sum(float(q.get("points") or 0) for q in report_questions(schema)), 2)
+
+
+def is_auto(q):
+    """Câu tự chấm được: loại có đáp án và staff đã nhập đáp án."""
+    return q.get("type") in AUTO_TYPES and bool(q.get("correct"))
+
+
+def _dt(value):
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
+def clean_report(raw, old=None, locked=False):
+    """Bài thu hoạch từ trình soạn → (cấu hình, [lỗi]). `locked` (đã có bài nộp): giữ nguyên câu, loại câu, lựa chọn —
+    chỉ đổi chữ, ghi chú, điểm, đáp án, điểm đạt, giờ."""
+    raw = raw if isinstance(raw, dict) else {}
+    errors, used = [], set()
+    mode = raw.get("mode") if raw.get("mode") in REPORT_MODES else R_REVIEW
+    out = {"mode": mode, "instructions": str(raw.get("instructions") or "").strip()[:MAX_NOTE],
+           "opens_at": raw.get("opens_at") or None, "closes_at": raw.get("closes_at") or None}
+    a, b = _dt(out["opens_at"]), _dt(out["closes_at"])
+    if (out["opens_at"] and not a) or (out["closes_at"] and not b):
+        errors.append("Thời gian mở / đóng bài không hợp lệ.")
+    elif a and b and b <= a:
+        errors.append("Giờ đóng bài phải sau giờ mở bài.")
+    questions = []
+    items = raw.get("questions") or []
+    if len(items) > MAX_QUESTIONS:
+        errors.append(f"Tối đa {MAX_QUESTIONS} câu hỏi.")
+    for i, item in enumerate(items[:MAX_QUESTIONS], start=1):
+        q, err = clean_question(item, used)
+        if err:
+            errors.append(f"Câu {i}: {err}")
+        if not q:
+            continue
+        q.pop("section", None)
+        if mode == R_SCORE:
+            try:
+                pts = float(str(item.get("points", 1)).replace(",", "."))
+            except ValueError:
+                pts = -1
+            if not 0 <= pts <= MAX_POINTS:
+                errors.append(f"Câu {i}: điểm phải từ 0 đến {MAX_POINTS}.")
+                pts = 0
+            q["points"] = int(pts) if pts == int(pts) else round(pts, 2)
+            correct = _clean_correct(q, item.get("correct"))
+            if correct:
+                q["correct"] = correct
+        questions.append(q)
+    if not questions:
+        errors.append("Bài thu hoạch chưa có câu hỏi.")
+    out["questions"] = questions
+    if mode == R_SCORE:
+        total = round(sum(float(q.get("points") or 0) for q in questions), 2)
+        try:
+            pass_score = float(str(raw.get("pass_score", "")).replace(",", "."))
+        except ValueError:
+            pass_score = -1
+        if total <= 0:
+            errors.append("Tổng điểm các câu phải lớn hơn 0.")
+        elif not 0 < pass_score <= total:
+            errors.append(f"Điểm đạt phải lớn hơn 0 và không quá tổng điểm ({_fmt_num(total)}).")
+        out["pass_score"] = int(pass_score) if pass_score == int(pass_score) else round(pass_score, 2)
+    if locked and old:
+        before = {q["id"]: q for q in old.get("questions") or []}
+        now = {q["id"]: q for q in questions}
+        if set(before) != set(now) or any(before[k]["type"] != now[k]["type"] for k in now) or any(
+                [o["id"] for o in before[k].get("options") or []] != [o["id"] for o in now[k].get("options") or []]
+                for k in now):
+            errors.append("Đã có sinh viên nộp bài — không thêm / xoá câu, đổi loại câu hay thêm / xoá lựa chọn được; "
+                          "chỉ sửa chữ, ghi chú, điểm, đáp án.")
+        if old.get("mode") != mode:
+            errors.append("Đã có sinh viên nộp bài — không đổi cách đánh giá được.")
+    return out, errors
+
+
+def _clean_correct(q, raw):
+    raw = raw if isinstance(raw, list) else ([raw] if raw not in (None, "") else [])
+    t = q["type"]
+    if t in ("single", "dropdown", "multi"):
+        ids = {o["id"] for o in q.get("options") or []}
+        got = [v for v in dict.fromkeys(str(x) for x in raw) if v in ids]
+        return got[:1] if t != "multi" else got
+    if t == "yes_no":
+        return [v for v in raw if v in YES_NO_LABELS][:1]
+    if t == "short_text":
+        return [s for s in dict.fromkeys(_text(x, MAX_SHORT) for x in raw) if s][:20]
+    if t == "number":
+        return [str(n) for n in (_num(x) for x in raw) if n is not None][:5]
+    if t == "date":
+        out = []
+        for x in raw:
+            try:
+                out.append(date.fromisoformat(str(x).strip()).isoformat())
+            except ValueError:
+                pass
+        return out[:5]
+    return []
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", str(s or "")).strip().lower()
+
+
+def is_correct(q, value):
+    c = q.get("correct") or []
+    if value in (None, "", []):
+        return False
+    t = q["type"]
+    if t == "multi":
+        picked = value if isinstance(value, list) else [value]
+        return set(picked) == set(c)
+    if t == "short_text":
+        return _norm(value) in {_norm(x) for x in c}
+    if t == "number":
+        n = _num(value)
+        return n is not None and any(abs(n - float(x)) < 1e-9 for x in c)
+    return str(value) in c
+
+
+def auto_scores(schema, answers):
+    """Điểm các câu tự chấm → {qid: điểm}."""
+    return {q["id"]: (float(q.get("points") or 0) if is_correct(q, (answers or {}).get(q["id"])) else 0.0)
+            for q in report_questions(schema) if is_auto(q)}
+
+
+def report_outcome(schema, rep):
+    """Bài làm → (trạng thái, tổng điểm | None, số câu chờ chấm). Chế độ Duyệt: trạng thái staff đặt.
+    Chế độ Chấm điểm: còn câu chưa chấm ⇒ Chờ chấm; chấm đủ ⇒ Đạt / Không đạt theo điểm đạt (trừ khi staff trả Cần sửa)."""
+    if not rep.get("submitted_at"):
+        return None, None, 0
+    state = rep.get("state") or RS_SUBMITTED
+    cfg = report_of(schema)
+    if cfg.get("mode") != R_SCORE:
+        return state, None, 0
+    answers = rep.get("answers") or {}
+    scores = {**(rep.get("scores") or {}), **auto_scores(schema, answers)}
+    qs = report_questions(schema)
+    for q in qs:                                       # câu chấm tay SV bỏ trống ⇒ 0 điểm, không bắt staff chấm
+        if q["id"] not in scores and _blank(answers.get(q["id"])):
+            scores[q["id"]] = 0.0
+    pending = sum(1 for q in qs if q["id"] not in scores)
+    total = round(sum(float(scores.get(q["id"]) or 0) for q in qs), 2)
+    if state == RS_REVISE:
+        return state, total, pending
+    if pending:
+        return RS_SUBMITTED, total, pending
+    return (RS_PASSED if total >= float(cfg.get("pass_score") or 0) else RS_FAILED), total, 0
+
+
+def report_window(schema, now):
+    """→ "upcoming" | "open" | "closed" | "unset" theo giờ staff đặt (thiếu giờ mở ⇒ chưa mở)."""
+    cfg = report_of(schema)
+    a, b = _dt(cfg.get("opens_at")), _dt(cfg.get("closes_at"))
+    if not a or not report_questions(schema):
+        return "unset"
+    if now < a:
+        return "upcoming"
+    if b and now >= b:
+        return "closed"
+    return "open"
+
+
+def completion_status(schema, answers):
+    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool}."""
+    methods = methods_of(schema)
+    att = attendance_done(schema, answers) if M_ATTENDANCE in methods else None
+    rep = report_outcome(schema, report_sub(answers))[0] if M_REPORT in methods else None
+    done = bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
+    return {"methods": methods, "attendance": att, "report": rep, "done": done}
+
+
+def report_blocker(schema, answers, now):
+    """Vì sao SV chưa làm bài được (None = làm được). Gọi cho SV Được chọn."""
+    if M_REPORT not in methods_of(schema):
+        return "Sự kiện không có bài thu hoạch."
+    rep = report_sub(answers)
+    state = report_outcome(schema, rep)[0]
+    if state and state != RS_REVISE:
+        return "Bài đã nộp."
+    if M_ATTENDANCE in methods_of(schema) and not attendance_done(schema, answers):
+        return ("Hoàn thành check-in để làm bài." if attendance_mode(schema) == ATT_IN_ONLY
+                else "Hoàn thành check-in và check-out để làm bài.")
+    win = report_window(schema, now)
+    if win == "unset":
+        return "Bài thu hoạch chưa mở."
+    if win == "upcoming":
+        return "Chưa tới giờ mở bài."
+    if win == "closed":
+        return "Đã hết hạn nộp bài."
+    return None
 
 
 def qr_payload(event_id, reg_id, token):

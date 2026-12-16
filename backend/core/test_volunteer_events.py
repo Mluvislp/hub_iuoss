@@ -306,6 +306,65 @@ class VolunteerHubTests(TestCase):
         self.register(**{'file:q_00000003': png()})
         self.assertIsNone(self.client.get(self.url()).data['registration']['attendance'])
 
+    def _report_event(self, methods=('attendance', 'report'), opens=-1):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        now = timezone.now()
+        self.event.form_schema = {**self.event.form_schema, 'completion': {
+            'methods': list(methods), 'attendance': 'in_only',
+            'report': {'mode': 'score', 'pass_score': 2, 'opens_at': (now + timedelta(hours=opens)).isoformat(), 'closes_at': None,
+                       'questions': [
+                           {'id': 'q_000000c1', 'type': 'single', 'title': 'Chủ đề', 'required': True, 'points': 2,
+                            'options': [{'id': 'o_000000c1', 'label': 'AI'}, {'id': 'o_000000c2', 'label': 'Khác'}],
+                            'correct': ['o_000000c1']},
+                           {'id': 'q_000000c2', 'type': 'file', 'title': 'File', 'required': False, 'points': 1,
+                            'accept': 'image', 'max_files': 1}]}}}
+        self.event.save()
+        return a
+
+    def post_report(self, answers, **files):
+        return self.client.post(self.url('report/'), {'answers': json.dumps(answers), **files}, format='multipart')
+
+    def test_report_needs_attendance_then_auto_scored_and_locked(self):
+        a = self._report_event()
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['report']['can_submit'], comp['report']['blocker']), (False, 'Hoàn thành check-in để làm bài.'))
+        self.assertNotIn('correct', comp['report']['questions'][0])                       # không lộ đáp án
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c1'}).status_code, 409)  # chưa điểm danh
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.ATTENDANCE_KEY: {'in': timezone.now().isoformat()}}
+        r.save()
+        resp = self.post_report({'q_000000c1': 'o_000000c1'}, **{'file:q_000000c2': png()})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        comp = resp.data['registration']['completion']
+        self.assertEqual((comp['report']['submission']['state'], comp['report']['submission']['score'], comp['done']),
+                         ('submitted', 2.0, False))                                       # còn câu file chấm tay
+        key = R.objects.get(event=self.event, student=a).answers[fs.REPORT_KEY]['answers']['q_000000c2'][0]['key']
+        self.assertIn('/report/', key)
+        media = self.client.get(self.url('media/'), {'key': key}); media.close()
+        self.assertEqual(media.status_code, 200)                                           # SV tải lại file của mình
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c2'}).status_code, 409)  # nộp là khoá
+        # Staff trả Cần sửa ⇒ nộp lại được (giữ file cũ bằng keep), rounds tăng.
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.REPORT_KEY: {**r.answers[fs.REPORT_KEY], 'state': 'revise', 'note': 'Thêm ảnh rõ hơn'}}
+        r.save()
+        self.assertTrue(self.client.get(self.url()).data['registration']['completion']['report']['can_submit'])
+        resp = self.post_report({'q_000000c1': 'o_000000c1'}, **{'keep:q_000000c2': '[0]'})
+        rep = R.objects.get(event=self.event, student=a).answers[fs.REPORT_KEY]
+        self.assertEqual((resp.status_code, rep['rounds'], rep['state'], len(rep['answers']['q_000000c2'])), (200, 2, 'submitted', 1))
+        self.send(a, note='sửa đăng ký')                                                   # sửa đăng ký không mất bài
+        self.assertIn(fs.REPORT_KEY, R.objects.get(event=self.event, student=a).answers)
+
+    def test_report_window_and_report_only(self):
+        self._report_event(methods=('report',), opens=2)
+        rep = self.client.get(self.url()).data['registration']['completion']['report']
+        self.assertEqual(rep['blocker'], 'Chưa tới giờ mở bài.')
+        self.event.form_schema['completion']['report']['opens_at'] = (timezone.now() - timedelta(minutes=1)).isoformat()
+        self.event.save()
+        resp = self.post_report({'q_000000c1': 'o_000000c1'})
+        comp = resp.data['registration']['completion']
+        self.assertEqual((comp['report']['submission']['state'], comp['done']), ('passed', True))   # câu file bỏ trống = 0đ, 2/2 ⇒ đạt
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),
