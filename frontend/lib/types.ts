@@ -1271,6 +1271,8 @@ export interface VolunteerRegistration {
 export interface VolunteerCompletion {
   methods: ('attendance' | 'report')[];
   done: boolean;
+  /** Phòng CTSV đã chốt kết quả ⇒ `done` theo danh sách đã chốt, không làm bài / quét thêm. */
+  finalized?: boolean;
   attendance_done: boolean | null;
   report: VolunteerReport | null;
 }

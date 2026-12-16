@@ -205,8 +205,9 @@ def _completion_info(event, reg, now=None):
     if not methods or (reg.status != R.APPROVED and not fs.report_sub(reg.answers).get('submitted_at')):
         return None
     now = now or timezone.now()
-    status = fs.completion_status(schema, reg.answers, approved=reg.status == R.APPROVED)
-    info = {'methods': methods, 'done': status['done'], 'attendance_done': status['attendance'], 'report': None}
+    status = fs.completion_status(schema, reg.answers, approved=reg.status == R.APPROVED, reg_id=reg.pk)
+    info = {'methods': methods, 'done': status['done'], 'attendance_done': status['attendance'], 'report': None,
+            'finalized': status['final']}
     if fs.M_REPORT in methods:
         cfg = fs.report_of(schema)
         rep = fs.report_sub(reg.answers)

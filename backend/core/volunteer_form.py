@@ -532,20 +532,34 @@ def report_window(schema, now):
     return "open"
 
 
-def completion_status(schema, answers, approved=True):
-    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool}.
-    `approved` = đăng ký đang Được chọn — bị hủy / loại sau đó thì không còn tính hoàn thành (dữ liệu vẫn giữ)."""
+def finalized_of(schema):
+    """Kết quả đã CHỐT? → {"at": iso, "by": id, "done_ids": [id đăng ký hoàn thành]} hoặc None.
+    Đã chốt ⇒ danh sách hoàn thành lấy từ ảnh chụp này (đổi cài đặt / dữ liệu không làm đổi), và mọi thao tác làm đổi
+    kết quả bị khoá (cài đặt, điểm danh, đề, chấm, SV nộp bài) cho tới khi staff "Mở lại"."""
+    f = completion_of(schema).get("finalized")
+    return f if isinstance(f, dict) and isinstance(f.get("done_ids"), list) else None
+
+
+def completion_status(schema, answers, approved=True, reg_id=None):
+    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool, "final": bool}.
+    `approved` = đăng ký đang Được chọn — bị hủy / loại sau đó thì không còn tính hoàn thành (dữ liệu vẫn giữ).
+    Đã chốt (và biết `reg_id`) ⇒ `done` theo danh sách đã chốt."""
     methods = methods_of(schema)
     att = attendance_done(schema, answers) if M_ATTENDANCE in methods else None
     rep = report_outcome(schema, report_sub(answers))[0] if M_REPORT in methods else None
     done = approved and bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
-    return {"methods": methods, "attendance": att, "report": rep, "done": done}
+    final = finalized_of(schema)
+    if final is not None and reg_id is not None:
+        done = reg_id in set(final["done_ids"])
+    return {"methods": methods, "attendance": att, "report": rep, "done": done, "final": final is not None}
 
 
 def report_blocker(schema, answers, now):
     """Vì sao SV chưa làm bài được (None = làm được). Gọi cho SV Được chọn."""
     if M_REPORT not in methods_of(schema):
         return "Sự kiện không có bài thu hoạch."
+    if finalized_of(schema):
+        return "Kết quả hoàn thành của sự kiện đã chốt."
     rep = report_sub(answers)
     state = report_outcome(schema, rep)[0]
     if state and state != RS_REVISE:
