@@ -23,6 +23,10 @@ nói phần Hub làm.
   bấm "Đã kiểm tra bổ sung".
 - Cả 4 ảnh (kể cả CCCD 2 mặt) thay được khi sửa và gửi lại. Không tải ảnh mới ⇒ giữ ảnh cũ; ảnh cũ không xoá (đường
   dẫn còn trong diff event). Lỗi validate ⇒ cuộn tới ô lỗi đầu tiên (`permanent_*` → `permanent.*`).
+- **Chuyên viên thay ảnh giúp SV** (Dashboard): event `IMAGES_REPLACED` nguồn `Dashboard`, file ghi thẳng vào
+  `MEDIA_ROOT/insurance_private/<id>/staff-*` (Dashboard dùng chung thư mục qua `HUB_MEDIA_ROOT`), chỉ đổi cột ảnh của đơn —
+  **không** ghi kho `student_images`. Timeline hiện "Chuyên viên thay ảnh"; `timeline()` chỉ gộp `IMAGES_REPLACED` vào
+  `STUDENT_UPDATED` khi cùng nguồn và liền kề.
 - **Khai nơi khác**: mở theo **đợt khai nơi khác** — bảng riêng `hub_insurance_external_configs` (4 slot, Dashboard quản
   lý), độc lập với đợt đăng ký nên hết đợt đăng ký SV vẫn khai được. Sửa / gửi lại cập nhật chính bản khai (không
   snapshot thay thế); `intake_year`/`intake_period` lưu riêng với năm thẻ — **không suy từ hạn thẻ**. Có bảng event riêng

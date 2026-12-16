@@ -232,6 +232,15 @@ class EditingTests(TestCase):
         self.assertNotEqual(row.cccd_image, before[0])
         self.assertNotEqual(row.cccd_image_back, before[1])
         self.assertTrue(row.events.filter(event_type='IMAGES_REPLACED').exists())
+        # Lần sửa của SV gộp làm một bước; chuyên viên thay ảnh sau đó (Dashboard) là bước riêng.
+        from core.insurance_history import append_event, timeline
+        append_event(row, 'IMAGES_REPLACED', source='Dashboard', actor_id=1, actor_name='Cán bộ',
+                     payload={'changes': {'bhyt_image': {'before': 'a', 'after': 'b'}}})
+        items = timeline(row, lambda e: '')
+        self.assertEqual([(i['event_type'], i['source_app']) for i in items[-2:]],
+                         [('STUDENT_UPDATED', 'Hub'), ('IMAGES_REPLACED', 'Dashboard')])
+        self.assertEqual(sorted(items[-2]['payload']['images']), ['cccd_image', 'cccd_image_back'])
+        self.assertEqual((items[-1]['label'], items[-1]['payload']['images']), ('Chuyên viên thay ảnh', ['bhyt_image']))
         external = self.external()
         images = dict(external.images)
         response = self.edit(external, cccd_image_back=picture(color='green'))

@@ -123,8 +123,10 @@ def timeline(reg, evidence_url):
     events = list(reg.events.select_related('assessment').prefetch_related('evidences').order_by('event_no'))
     payloads = readable_payloads([event.payload for event in events])
     for event, payload in zip(events, payloads):
-        if event.event_type == 'IMAGES_REPLACED' and items and items[-1]['event_type'] == 'STUDENT_UPDATED':
-            # Cùng một lần sửa ghi hai sự kiện (append-only); hiển thị gộp làm một.
+        if (event.event_type == 'IMAGES_REPLACED' and items and items[-1]['event_type'] == 'STUDENT_UPDATED'
+                and items[-1]['source_app'] == event.source_app and items[-1]['event_no'] == event.event_no - 1):
+            # Cùng một lần sửa ghi hai sự kiện (append-only); hiển thị gộp làm một. Chuyên viên
+            # thay ảnh (nguồn Dashboard) là bước riêng, không được gộp vào lần sửa của SV.
             items[-1]['payload'].setdefault('images', []).extend(payload.get('images', []))
             continue
         a = getattr(event, 'assessment', None)
@@ -134,7 +136,8 @@ def timeline(reg, evidence_url):
         from_status = event.from_status if event.from_status != event.to_status else None
         to_status = event.to_status if event.from_status != event.to_status else None
         items.append(dict(id=event.pk, event_no=event.event_no, event_type=event.event_type,
-            label=EVENT_LABELS.get(event.event_type, event.event_type), created_at=event.created_at,
+            label=('Chuyên viên thay ảnh' if event.event_type == 'IMAGES_REPLACED' and event.source_app == 'Dashboard'
+                   else EVENT_LABELS.get(event.event_type, event.event_type)), created_at=event.created_at,
             actor_type=event.actor_type, actor_id=event.actor_id, source_app=event.source_app,
             from_status=from_status, to_status=to_status,
             reason_code=event.reason_code, reason_label=REASONS.get(event.reason_code, ''),
