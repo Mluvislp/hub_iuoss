@@ -276,7 +276,7 @@ def serialize_registration(event, reg, now=None):
     if reg is None:
         return None
     state = registration_state(event, now)
-    answers = {k: v for k, v in (reg.answers or {}).items() if k not in (fs.ATTENDANCE_KEY, fs.REPORT_KEY)}   # khoá hệ thống không lộ
+    answers = {k: v for k, v in (reg.answers or {}).items() if k not in fs.SYSTEM_KEYS}   # khoá hệ thống không lộ
     for q in fs.questions_of(event.form_schema):
         if q['type'] == 'file' and q['id'] in answers:
             answers[q['id']] = _public_files(answers[q['id']])
@@ -287,12 +287,24 @@ def serialize_registration(event, reg, now=None):
         'can_edit': state == 'open' and can_edit(event, reg),
         'can_cancel': state == 'open' and reg.status in CANCELLABLE,
         'can_reregister': state == 'open' and reg.status == R.CANCELLED,
+        'can_request_cancel': state == 'closed' and cancel_request_blocker(event, reg, now) is None,
+        'cancel_request': _cancel_request_info(reg),
         'attendance': _attendance_info(event, reg),
         'completion': _completion_info(event, reg, now),
         # Staff hủy hộ (Dashboard `cancel_for_student`): ghi reviewed_by + reviewed_at = cancelled_at; SV tự hủy thì không.
         'cancelled_by_staff': (reg.status == R.CANCELLED and reg.reviewed_by_id is not None and reg.reviewed_at is not None
                                and reg.cancelled_at is not None and reg.reviewed_at >= reg.cancelled_at),
     }
+
+
+def _cancel_request_info(reg):
+    req = fs.cancel_req_of(reg.answers)
+    if req.get('state') not in fs.CANCEL_REQ_STATES or req['state'] == fs.CR_WITHDRAWN:
+        return None
+    if req['state'] == fs.CR_PENDING and reg.status not in CANCELLABLE:     # đăng ký đã đổi hướng khác (VD bị hủy hộ)
+        return None
+    return {'state': req['state'], 'state_label': fs.CANCEL_REQ_STATES[req['state']], 'reason': req.get('reason') or '',
+            'at': req.get('at') or '', 'note': req.get('note') or '', 'decided_at': req.get('decided_at') or ''}
 
 
 def serialize_detail(student, event, now=None):
@@ -523,6 +535,8 @@ def submit(student, event, data, files, now=None):
                 if reg is not None and isinstance((reg.answers or {}).get(key), dict):
                     payload[key] = reg.answers[key]
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
+            if not fresh and isinstance((reg.answers or {}).get(fs.CANCEL_REQ_KEY), dict):
+                payload[fs.CANCEL_REQ_KEY] = reg.answers[fs.CANCEL_REQ_KEY]
             status = (_auto_status(event, reg.pk if reg else None) if auto else R.PENDING) if fresh else reg.status
             reviewed_at = now if fresh and auto else (None if fresh else reg.reviewed_at)
             if reg is None:
@@ -551,7 +565,7 @@ def submit(student, event, data, files, now=None):
 
 def cancel(student, event, now=None):
     if registration_state(event, now) != 'open':
-        raise VolunteerError('Đã hết thời gian đăng ký, không hủy được. Liên hệ Phòng CTSV nếu cần.', code='closed')
+        raise VolunteerError('Đã hết thời gian đăng ký — gửi "Yêu cầu hủy đăng ký" để Phòng CTSV xét.', code='closed')
     with transaction.atomic():
         auto = fs.auto_approve(event.form_schema)
         if auto:
@@ -561,9 +575,64 @@ def cancel(student, event, now=None):
             raise VolunteerError('Không có đăng ký để hủy.', code='closed')
         was_approved = reg.status == R.APPROVED
         reg.status, reg.cancelled_at = R.CANCELLED, timezone.now()
-        reg.save(update_fields=['status', 'cancelled_at', 'updated_at'])
+        if fs.cancel_req_pending(reg.answers):          # yêu cầu hủy còn treo (staff vừa mở lại hạn) ⇒ tự hủy thay
+            reg.answers = {**reg.answers, fs.CANCEL_REQ_KEY: {**fs.cancel_req_of(reg.answers), 'state': fs.CR_WITHDRAWN}}
+        reg.save(update_fields=['status', 'cancelled_at', 'answers', 'updated_at'])
         if auto and was_approved and fs.auto_approve(event.form_schema):
             _promote_waitlist(event, reg.cancelled_at)
+    return reg
+
+
+def cancel_request_blocker(event, reg, now=None):
+    """Hết hạn đăng ký: lý do SV KHÔNG gửi được yêu cầu hủy (None = được)."""
+    now = now or timezone.now()
+    if reg is None or reg.status not in CANCELLABLE:
+        return 'Không có đăng ký để hủy.'
+    if registration_state(event, now) != 'closed':
+        return 'Còn thời gian đăng ký — hủy trực tiếp ở trang sự kiện.'
+    if event.starts_at and now >= event.starts_at:
+        return 'Sự kiện đã bắt đầu hoặc đã kết thúc — không gửi yêu cầu hủy được nữa.'
+    if fs.attendance_of(reg.answers).get('in'):
+        return 'Sinh viên đã điểm danh — không gửi yêu cầu hủy được.'
+    if fs.completion_of(event.form_schema).get('finalized'):
+        return 'Phòng CTSV đã chốt kết quả sự kiện — không gửi yêu cầu hủy được.'
+    state = fs.cancel_req_of(reg.answers).get('state')
+    if state == fs.CR_PENDING:
+        return 'Đã gửi yêu cầu hủy — đang chờ Phòng CTSV xét.'
+    if state == fs.CR_REJECTED:
+        return 'Yêu cầu hủy không được chấp thuận. Liên hệ Phòng CTSV nếu cần.'
+    return None
+
+
+def request_cancel(student, event, reason, now=None):
+    """Hết hạn đăng ký, sự kiện chưa bắt đầu: SV gửi yêu cầu hủy (lý do bắt buộc) — Phòng CTSV xét ở Dashboard."""
+    now = now or timezone.now()
+    reason = (reason or '').strip() if isinstance(reason, str) else ''
+    if not reason:
+        raise VolunteerError('Nhập lý do hủy đăng ký.', errors={'reason': 'Nhập lý do hủy đăng ký.'})
+    if len(reason) > fs.CANCEL_REASON_MAX:
+        raise VolunteerError(f'Lý do tối đa {fs.CANCEL_REASON_MAX} ký tự.', errors={'reason': f'Tối đa {fs.CANCEL_REASON_MAX} ký tự.'})
+    with transaction.atomic():
+        event = _lock_event_shared(event.pk)
+        reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
+        blocker = cancel_request_blocker(event, reg, now)
+        if blocker:
+            raise VolunteerError(blocker, code='closed')
+        reg.answers = {**(reg.answers or {}), fs.CANCEL_REQ_KEY: {'state': fs.CR_PENDING, 'reason': reason, 'at': now.isoformat()}}
+        reg.save(update_fields=['answers', 'updated_at'])
+    return reg
+
+
+def withdraw_cancel_request(student, event, now=None):
+    """SV rút yêu cầu hủy còn chờ xét (giữ đăng ký như cũ)."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
+        if reg is None or reg.status not in CANCELLABLE or not fs.cancel_req_pending(reg.answers):
+            raise VolunteerError('Không có yêu cầu hủy đang chờ xét.', code='closed')
+        reg.answers = {**reg.answers, fs.CANCEL_REQ_KEY: {**fs.cancel_req_of(reg.answers), 'state': fs.CR_WITHDRAWN,
+                                                          'withdrawn_at': now.isoformat()}}
+        reg.save(update_fields=['answers', 'updated_at'])
     return reg
 
 

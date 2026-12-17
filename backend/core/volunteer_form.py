@@ -353,6 +353,30 @@ def report_sub(answers):
     return rep if isinstance(rep, dict) else {}
 
 
+# ── Yêu cầu hủy sau hạn đăng ký (chốt 17/12/2026) ──
+# Còn hạn đăng ký: SV tự hủy ngay trên Hub. Hết hạn đăng ký và sự kiện CHƯA bắt đầu: SV gửi "Yêu cầu hủy" (lý do bắt
+# buộc), Phòng CTSV xét ở Dashboard — Chấp thuận ⇒ Đã hủy (như hủy hộ), Không chấp thuận ⇒ giữ đăng ký, ghi chú hiện cho
+# SV (không gửi lại được). Sự kiện đã bắt đầu / kết thúc, SV đã check-in, đã chốt hoàn thành ⇒ không gửi yêu cầu được nữa.
+# `answers["_cancel_req"]`:
+#     {"state": "pending|approved|rejected|withdrawn", "reason": "…", "at": iso,
+#      "note": "…", "by": <user id>, "decided_at": iso}
+CANCEL_REQ_KEY = "_cancel_req"
+CR_PENDING, CR_APPROVED, CR_REJECTED, CR_WITHDRAWN = "pending", "approved", "rejected", "withdrawn"
+CANCEL_REQ_STATES = {CR_PENDING: "Chờ xét hủy", CR_APPROVED: "Đã chấp thuận hủy", CR_REJECTED: "Không chấp thuận hủy",
+                     CR_WITHDRAWN: "Sinh viên đã rút yêu cầu"}
+CANCEL_REASON_MAX = 500
+SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY)      # khoá "_" của hệ thống trong answers
+
+
+def cancel_req_of(answers):
+    req = (answers or {}).get(CANCEL_REQ_KEY)
+    return req if isinstance(req, dict) else {}
+
+
+def cancel_req_pending(answers):
+    return cancel_req_of(answers).get("state") == CR_PENDING
+
+
 def report_questions(schema):
     return [q for q in report_of(schema).get("questions") or [] if isinstance(q, dict) and q.get("id")]
 

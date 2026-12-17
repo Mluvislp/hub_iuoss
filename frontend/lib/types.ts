@@ -1262,10 +1262,22 @@ export interface VolunteerRegistration {
   can_edit: boolean;
   can_cancel: boolean;
   can_reregister: boolean;
+  /** Hết hạn đăng ký, sự kiện chưa bắt đầu ⇒ gửi yêu cầu hủy cho Phòng CTSV xét. */
+  can_request_cancel?: boolean;
+  cancel_request?: VolunteerCancelRequest | null;
   /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
   attendance?: VolunteerAttendance | null;
   /** Ghi nhận hoàn thành (Điểm danh và / hoặc Bài thu hoạch) — null khi sự kiện không xét. */
   completion?: VolunteerCompletion | null;
+}
+
+export interface VolunteerCancelRequest {
+  state: 'pending' | 'approved' | 'rejected';
+  state_label: string;
+  reason: string;
+  at: string;
+  note: string;
+  decided_at: string;
 }
 
 export interface VolunteerCompletion {
