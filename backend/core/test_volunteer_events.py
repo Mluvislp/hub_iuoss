@@ -281,6 +281,55 @@ class VolunteerHubTests(TestCase):
         self.client.post(self.url('cancel/'))                                                   # không còn gì để hủy
         self.assertEqual(self.send(a).data['registration']['status'], 'approved')               # đăng ký lại được
 
+    # ── Yêu cầu hủy sau hạn đăng ký ──
+    def _closed_with_reg(self, status='approved'):
+        self.register(**{'file:q_00000003': png()})
+        R.objects.filter(event=self.event, student=self.student).update(status=status)
+        self.event.registration_closes_at = timezone.now() - timedelta(minutes=1)
+        self.event.save()
+
+    def test_cancel_request_after_close(self):
+        self._closed_with_reg()
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['can_cancel'], reg['can_request_cancel'], reg['cancel_request']), (False, True, None))
+        self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)                  # không tự hủy được
+        self.assertEqual(self.client.post(self.url('cancel-request/'), {'reason': '  '}, format='json').status_code, 400)
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'Trùng lịch thi'}, format='json')
+        reg = r.data['registration']
+        self.assertEqual((reg['status'], reg['can_request_cancel'], reg['cancel_request']['state'], reg['cancel_request']['reason']),
+                         ('approved', False, 'pending', 'Trùng lịch thi'))
+        self.assertNotIn(fs.CANCEL_REQ_KEY, reg['answers'])
+        self.assertEqual(self.client.post(self.url('cancel-request/'), {'reason': 'lần 2'}, format='json').status_code, 409)
+        r = self.client.delete(self.url('cancel-request/'))                                      # rút yêu cầu
+        self.assertEqual((r.data['registration']['cancel_request'], r.data['registration']['can_request_cancel']), (None, True))
+        # Phòng CTSV không chấp thuận ⇒ không gửi lại được, thấy ghi chú
+        self.client.post(self.url('cancel-request/'), {'reason': 'Ốm'}, format='json')
+        obj = R.objects.get(event=self.event, student=self.student)
+        obj.answers = {**obj.answers, fs.CANCEL_REQ_KEY: {**obj.answers[fs.CANCEL_REQ_KEY], 'state': 'rejected', 'note': 'Sát giờ'}}
+        obj.save()
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['cancel_request']['state'], reg['cancel_request']['note'], reg['can_request_cancel']), ('rejected', 'Sát giờ', False))
+
+    def test_cancel_request_blocked_when_started_or_checked_in(self):
+        self._closed_with_reg()
+        obj = R.objects.get(event=self.event, student=self.student)
+        obj.answers = {**obj.answers, fs.ATTENDANCE_KEY: {'token': 't', 'in': timezone.now().isoformat()}}
+        obj.save()
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_request_cancel'])
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'x'}, format='json')
+        self.assertIn('đã điểm danh', r.data['detail'])
+        obj.answers = {k: v for k, v in obj.answers.items() if k != fs.ATTENDANCE_KEY}
+        obj.save()
+        self.event.starts_at = timezone.now() - timedelta(minutes=5)                             # đang diễn ra
+        self.event.save()
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'x'}, format='json')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('đã bắt đầu', r.data['detail'])
+        self.event.starts_at = timezone.now() + timedelta(days=1)
+        self.event.save()
+        R.objects.filter(pk=obj.pk).update(status='rejected')                                     # không còn gì để hủy
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_request_cancel'])
+
     def test_no_qr_when_event_does_not_use_attendance(self):
         a, _, _ = self._auto(capacity=None)
         self.send(a)

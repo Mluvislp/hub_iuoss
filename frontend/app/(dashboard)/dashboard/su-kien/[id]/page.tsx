@@ -77,6 +77,9 @@ export default function VolunteerEventPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cOpen, setCOpen] = useState(false);          // khung Yêu cầu hủy (sau hạn đăng ký)
+  const [cReason, setCReason] = useState('');
+  const [cError, setCError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [pos, setPos] = useState(0);                 // trang (phần) đang xem trên đường đi
   // Bài thu hoạch (bộ state riêng, cùng cách nhập như form đăng ký)
@@ -143,6 +146,7 @@ export default function VolunteerEventPage() {
   }
 
   const reg = data.registration;
+  const creq = reg?.cancel_request;
   const state = data.registration_state;
   const showForm = state === 'open' && data.eligible && (!reg || editing || reg.status === 'cancelled');
   const set = (key: string, v: string | string[]) => { setValues((s) => ({ ...s, [key]: v })); setErrors((e) => ({ ...e, [key.split(':')[0]]: '' })); };
@@ -259,6 +263,30 @@ export default function VolunteerEventPage() {
         showErrors(fe, err.message);
         if (err.status === 409) api.volunteer.detail(eventId).then((d) => { setData(d); setEditing(false); });
       } else setFormError('Không gửi được đăng ký. Kiểm tra kết nối rồi thử lại.');
+    } finally { setBusy(false); }
+  }
+
+  async function requestCancel() {
+    const reason = cReason.trim();
+    if (!reason) { setCError('Nhập lý do hủy đăng ký.'); return; }
+    setBusy(true); setCError(null);
+    try {
+      const d = await api.volunteer.requestCancel(eventId, reason);
+      setData(d); setCOpen(false); setCReason(''); setFlash('Đã gửi yêu cầu hủy. Phòng Công tác Sinh viên sẽ xét và cập nhật tại đây.');
+    } catch (err) {
+      setCError(err instanceof ApiError ? err.message : 'Không gửi được yêu cầu.');
+      if (err instanceof ApiError && err.status === 409) api.volunteer.detail(eventId).then(setData);
+    } finally { setBusy(false); }
+  }
+
+  async function withdrawCancel() {
+    if (!window.confirm('Rút yêu cầu hủy? Đăng ký giữ nguyên như cũ.')) return;
+    setBusy(true);
+    try {
+      const d = await api.volunteer.withdrawCancel(eventId);
+      setData(d); setFlash('Đã rút yêu cầu hủy.');
+    } catch (err) {
+      setFlash(null); setFormError(err instanceof ApiError ? err.message : 'Không rút được yêu cầu.');
     } finally { setBusy(false); }
   }
 
@@ -606,6 +634,32 @@ export default function VolunteerEventPage() {
           : 'Sinh viên nằm trong danh sách chờ — được chọn bổ sung nếu còn chỗ.'}</p></div>}
         {reg.status === 'rejected' && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Sinh viên không được chọn ở sự kiện này.</p></div>}
         {reg.review_note && <div className={cn(subtle, 'px-4 py-3 text-sm')}><p className="mb-0.5 text-[0.75rem] font-medium text-muted">Ghi chú của Phòng Công tác Sinh viên</p><p className="whitespace-pre-line text-ink">{reg.review_note}</p></div>}
+        {creq?.state === 'pending' && (
+          <div className={cn(notice.base, notice.warning)}><Hourglass className={noticeIcon.warning} /><div>
+            <p>Đã gửi yêu cầu hủy {hmdmy(creq.at)} — đang chờ Phòng CTSV xét. Trước khi được chấp thuận, sinh viên vẫn trong danh sách tham gia.</p>
+            <p className="mt-1 text-[0.8rem]">Lý do: {creq.reason}</p>
+            <button type="button" disabled={busy} onClick={withdrawCancel} className="mt-1.5 text-[0.8rem] font-medium underline underline-offset-2">Rút yêu cầu</button>
+          </div></div>
+        )}
+        {creq?.state === 'rejected' && (
+          <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><div>
+            <p>Phòng CTSV không chấp thuận yêu cầu hủy — đăng ký giữ nguyên.</p>
+            {creq.note && <p className="mt-1 text-[0.8rem]">Ghi chú: {creq.note}</p>}
+          </div></div>
+        )}
+        {cOpen && reg.can_request_cancel && (
+          <div className="rounded-lg border border-line px-4 py-3">
+            <p className="text-[0.88rem] font-semibold text-ink">Yêu cầu hủy đăng ký</p>
+            <p className="mb-2 mt-0.5 text-[0.8rem] text-muted">Đã hết thời gian đăng ký nên không tự hủy được. Phòng Công tác Sinh viên sẽ xét yêu cầu và cập nhật kết quả tại đây.</p>
+            <textarea className={cn(ui.input, 'h-auto min-h-[5rem] py-2', cError && 'border-danger-text')} maxLength={500} value={cReason}
+              placeholder="Lý do hủy (bắt buộc)" onChange={(e) => { setCReason(e.target.value); setCError(null); }} />
+            {cError && <p className="mt-1 text-[0.78rem] text-danger-text">{cError}</p>}
+            <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" className={ui.btnGhost} onClick={() => { setCOpen(false); setCError(null); }}>Thôi</button>
+              <button type="button" disabled={busy} onClick={requestCancel} className={ui.btnPrimary}>{busy && <Loader2 size={15} className="animate-spin" />}Gửi yêu cầu</button>
+            </div>
+          </div>
+        )}
         <div>
           {data.form.profile.map((p) => (
             <div key={p.key} className={ui.dtRow}><span className={ui.dtLabel}>{p.label}</span>
@@ -627,9 +681,10 @@ export default function VolunteerEventPage() {
             );
           })}
         </div>
-        {(reg.can_edit || reg.can_cancel) && (
+        {(reg.can_edit || reg.can_cancel || (reg.can_request_cancel && !cOpen)) && (
           <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
             {reg.can_cancel && <button type="button" disabled={busy} onClick={cancel} className={cn(ui.btnGhost, 'text-danger-text hover:text-danger-text')}>Hủy đăng ký</button>}
+            {reg.can_request_cancel && !cOpen && <button type="button" disabled={busy} onClick={() => { setCOpen(true); setFlash(null); }} className={cn(ui.btnGhost, 'text-danger-text hover:text-danger-text')}>Yêu cầu hủy đăng ký</button>}
             {reg.can_edit && <button type="button" disabled={busy} onClick={() => { setEditing(true); setFlash(null); setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth' }), 50); }} className={ui.btnSecondary}><Pencil size={14} />Sửa đăng ký</button>}
           </div>
         )}
@@ -771,7 +826,9 @@ export default function VolunteerEventPage() {
           {reportBox}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
-            <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancelled_by_staff
+            <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancel_request?.state === 'approved'
+              ? `Phòng Công tác Sinh viên đã chấp thuận yêu cầu hủy đăng ký${reg.cancel_request.decided_at ? ` (${hmdmy(reg.cancel_request.decided_at)})` : ''}.`
+              : reg.cancelled_by_staff
               ? `Phòng Công tác Sinh viên đã hủy đăng ký của sinh viên.${reg.review_note ? ` Lý do: ${reg.review_note}` : ''}`
               : 'Sinh viên đã hủy đăng ký sự kiện này.'}</p></div>
           )}

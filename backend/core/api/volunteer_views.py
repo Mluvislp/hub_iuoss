@@ -143,6 +143,30 @@ class VolunteerCancelView(VolunteerRequiredMixin, APIView):
         return Response(ve.serialize_detail(student, event))
 
 
+class VolunteerCancelRequestView(VolunteerRequiredMixin, APIView):
+    """Hết hạn đăng ký: POST {reason} gửi yêu cầu hủy; DELETE rút yêu cầu đang chờ."""
+
+    def post(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.request_cancel(student, event, request.data.get('reason'))
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_CANCEL_REQUEST | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+    def delete(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.withdraw_cancel_request(student, event)
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_CANCEL_WITHDRAW | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+
 class VolunteerMediaView(VolunteerRequiredMixin, APIView):
     """Ảnh bìa, ảnh ghi chú câu hỏi, file SV đã nộp — chỉ của sự kiện SV được thấy."""
 

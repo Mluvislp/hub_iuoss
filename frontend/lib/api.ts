@@ -656,6 +656,12 @@ export const api = {
     cancel(id: number): Promise<import('./types').VolunteerEventDetail> {
       return request(`/volunteer-events/${id}/cancel/`, { method: 'POST' });
     },
+    requestCancel(id: number, reason: string): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/cancel-request/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    },
+    withdrawCancel(id: number): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/cancel-request/`, { method: 'DELETE' });
+    },
     report(id: number, body: FormData): Promise<import('./types').VolunteerEventDetail> {
       return requestMultipart(`/volunteer-events/${id}/report/`, body);
     },
