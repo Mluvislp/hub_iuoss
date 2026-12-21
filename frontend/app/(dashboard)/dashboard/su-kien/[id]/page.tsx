@@ -14,7 +14,7 @@ import { useParams } from 'next/navigation';
 import QRCode from 'react-qr-code';
 import {
   AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, QrCode, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
-  Paperclip, Pencil, Upload, Users, X,
+  Paperclip, Pencil, Upload, X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
@@ -804,12 +804,10 @@ export default function VolunteerEventPage() {
                 <div><p className="text-[0.75rem] text-muted">Nhận đăng ký</p>
                   <p className="font-medium text-ink">{hmdmy(data.registration_opens_at)} – {hmdmy(data.registration_closes_at)}</p>
                   {state === 'open' && <p className="text-[0.78rem] text-[#b45309]">{timeLeft(data.registration_closes_at)}</p>}</div></div>
-              {data.capacity && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />
-                <div><p className="text-[0.75rem] text-muted">Số lượng cần</p><p className="font-medium text-ink">{data.capacity} sinh viên</p></div></div>}
               <div className="flex gap-3"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-slate-400" />
                 <div><p className="text-[0.75rem] text-muted">Xét duyệt</p>
                   <p className="font-medium text-ink">{data.auto_approve ? 'Tự động — gửi là được chọn' : 'Phòng CTSV xét duyệt'}</p>
-                  {data.auto_approve && <p className="text-[0.78rem] text-muted">{data.capacity ? `Theo thứ tự gửi, tối đa ${data.capacity} sinh viên; sau đó vào danh sách chờ.` : 'Không giới hạn số lượng.'}</p>}</div></div>
+                  {data.auto_approve && <p className="text-[0.78rem] text-muted">{data.capacity ? 'Theo thứ tự gửi đến khi đủ số lượng; sau đó vào danh sách chờ.' : 'Không giới hạn số lượng.'}</p>}</div></div>
             </div>
           </section>
         </aside>
