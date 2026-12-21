@@ -124,8 +124,7 @@ export default function PublicVolunteerEventPage() {
                     {data.location && <div className="flex gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" />
                       <div><p className="text-[0.75rem] text-muted">Địa điểm</p><p className="font-medium text-ink">{data.location}</p></div></div>}
                     {data.audience && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />
-                      <div><p className="text-[0.75rem] text-muted">Đối tượng</p><p className="font-medium text-ink">{AUDIENCE[data.audience]}</p>
-                        {data.capacity ? <p className="text-[0.78rem] text-muted">Số lượng cần: {data.capacity} sinh viên</p> : null}</div></div>}
+                      <div><p className="text-[0.75rem] text-muted">Đối tượng</p><p className="font-medium text-ink">{AUDIENCE[data.audience]}</p></div></div>}
                   </div>
                 </section>
                 {cta}
