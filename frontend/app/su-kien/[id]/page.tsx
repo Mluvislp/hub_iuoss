@@ -29,7 +29,7 @@ const RICH =
   '[&_blockquote]:bg-slate-50 [&_blockquote]:px-3 [&_blockquote]:py-1 [&_a]:text-primary-text [&_a]:underline';
 
 const AUDIENCE: Record<string, string> = {
-  all: 'Sinh viên đại học đang học',
+  all: 'Sinh viên đại học đang học, tạm dừng',
   list: 'Sinh viên trong danh sách Phòng Công tác Sinh viên mời',
 };
 
