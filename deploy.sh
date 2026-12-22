@@ -38,6 +38,25 @@ deploy_backend() {
   wait_healthy "$BACKEND_HEALTH" "Backend (:8002)"
 }
 
+# next/font đặt mã font (vd __variable_3c6d0b) ở cả HTML lẫn CSS. Cache build cũ có thể làm hai bên lệch mã
+# ⇒ mất font toàn trang (chữ có chân, lệch bố cục) mà build vẫn báo thành công. Mã nào HTML dùng thì CSS phải có.
+check_font_codes() {
+  local next_dir=$1 html css missing
+  html=$(grep -rhoE '__variable_[0-9a-f]{6}' "$next_dir/server" --include='*.js' --include='*.html' --include='*.rsc' | sort -u || true)
+  css=$(grep -rhoE '__variable_[0-9a-f]{6}' "$next_dir/static/css" | sort -u || true)
+  if [ -z "$html" ]; then
+    log "WARNING: không thấy mã font trong bản build — bỏ qua bước kiểm tra font."
+    return 0
+  fi
+  missing=$(comm -23 <(echo "$html") <(echo "$css"))
+  if [ -n "$missing" ]; then
+    log "LỖI: HTML dùng mã font không có trong CSS: $(echo $missing)"
+    log "     Chưa restart frontend. Chạy lại: bash deploy.sh frontend"
+    return 1
+  fi
+  log "Mã font HTML/CSS khớp ✓"
+}
+
 deploy_frontend() {
   section "Deploying FRONTEND (Next.js)"
   cd "$APP_ROOT/frontend"
@@ -51,7 +70,10 @@ deploy_frontend() {
   fi
 
   npm ci
+  # Luôn build sạch: cache cũ làm lệch mã font (xem check_font_codes).
+  rm -rf .next/cache
   npm run build
+  check_font_codes .next
   pm2 restart iuoss_hub_front
   wait_healthy "$FRONTEND_HEALTH" "Frontend (:3000)"
 }
