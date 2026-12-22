@@ -145,12 +145,179 @@ export interface InsurancePeriodConfig extends InsurancePeriod {
   bank_account_name: string;
 }
 
-export interface CivicActivity {
+// ── Sinh hoạt công dân (core/civic.py) ──
+export type CivicComponent = 'DK' | 'GK1' | 'GK2' | 'CK';
+export type CivicStatus = 'registered' | 'cancelled' | 'completed' | 'absent' | 'failed';
+export type CivicMethod = 'attendance' | 'quiz' | 'evidence';
+
+export interface CivicCompletionItem {
+  method: CivicMethod;
+  label: string;
+  state: string;
+  state_label: string;
+  /** Quiz / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
+  locked?: boolean;
+  window?: 'unset' | 'upcoming' | 'open' | 'closed';
+  ready?: boolean;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  questions?: number;
+  max_score?: string;
+  pass_score?: string;
+  score?: string;
+  instructions?: string;
+  accept?: 'any' | 'image' | 'pdf';
+  accept_label?: string;
+  max_files?: number;
+  files?: { name: string; size: number }[];
+  note?: string;
+  passed?: number;
+  total?: number;
+  /** Số bài quiz Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
+  /** Minh chứng: false = chưa công khai nơi nộp. */
+  published?: boolean;
+  quizzes?: CivicQuizSummary[];
+}
+
+export interface CivicQuizSummary {
+  id: string;
+  title: string;
+  ready: boolean;
+  window: 'unset' | 'upcoming' | 'open' | 'closed';
+  opens_at: string | null;
+  closes_at: string | null;
+  questions: number;
+  max_score: string;
+  pass_score: string;
+  /** Phút làm bài (null = không giới hạn); started / expired: lượt làm bài đã bắt đầu / đã quá giờ mà chưa nộp. */
+  time_limit: number | null;
+  started: boolean;
+  expired: boolean;
+  state: string;
+  state_label: string;
+  score: string;
+}
+
+export interface CivicQuizQuestion {
+  id: string;
+  type: 'short_text' | 'long_text' | 'single' | 'multi' | 'date' | 'number';
+  title: string;
+  required: boolean;
+  note: string;
+  note_image_url: string | null;
+  points: string;
+  options?: { id: string; label: string }[];
+  min?: string | number | null;
+  max?: string | number | null;
+  integer?: boolean;
+}
+
+export interface CivicQuiz {
+  id: string;
+  title: string;
+  session_title: string;
+  quiz_count: number;
+  window: 'unset' | 'upcoming' | 'open' | 'closed';
+  opens_at: string | null;
+  closes_at: string | null;
+  max_score: string;
+  pass_score: string;
+  ready: boolean;
+  /** Chưa được điểm danh Có mặt ⇒ chưa có đề, chưa làm được. */
+  need_attendance: boolean;
+  /** Có giới hạn thời gian: đề (`questions`) chỉ có sau khi bắt đầu và còn giờ. Giờ tính theo máy chủ (`server_now`). */
+  time_limit: number | null;
+  started: boolean;
+  expired: boolean;
+  started_at: string | null;
+  deadline: string | null;
+  server_now: string;
+  question_count: number;
+  questions: CivicQuizQuestion[];
+  registered: boolean;
+  submitted_at: string | null;
+  answers: Record<string, string | string[]>;
+  state: string;
+  state_label: string;
+  score: string;
+}
+
+export interface CivicProgress {
+  track: string | null;
+  track_label: string;
+  requirement: string;
+  result: 'done' | 'missing' | 'unknown' | 'not_applicable';
+  result_label: string;
+  missing_groups: string[];
+  items: {
+    component: CivicComponent;
+    label: string;
+    required: boolean;
+    done: boolean;
+    missing: boolean;
+    sessions: { title: string; date: string | null }[];
+  }[];
+}
+
+export interface CivicSlot {
+  id: string;
+  label: string;
+  starts_at: string;
+  ends_at: string;
+  location: string;
+  capacity: number | null;
+  taken: number;
+  full: boolean;
+}
+
+export interface CivicSessionSummary {
   id: number;
-  activity_code: string;
-  attempt_no: number;
-  result_value: 'YES' | 'NO' | 'UNKNOWN';
-  completed_at: string | null;
+  title: string;
+  component: CivicComponent;
+  component_label: string;
+  location: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  ended: boolean;
+  registration_state: 'unset' | 'upcoming' | 'open' | 'closed';
+  registration_opens_at: string | null;
+  registration_closes_at: string | null;
+  slot_count: number;
+  my: { status: CivicStatus; status_label: string; slot_id: string | null; slot_label: string; note: string } | null;
+  eligible: boolean;
+  reason: string;
+  /** Nhóm đang mở đợt bổ sung "chỉ nhận đăng ký mới" mà SV đã đăng ký ⇒ câu giải thích (không hủy / đổi buổi được). */
+  locked_note: string;
+}
+
+/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */
+export interface CivicSessionPublic {
+  id: number;
+  title: string;
+  component: string;
+  component_label: string;
+  description: string;
+  location: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  ended: boolean;
+  registration_state: 'unset' | 'upcoming' | 'open' | 'closed';
+  registration_opens_at: string | null;
+  registration_closes_at: string | null;
+  audience: 'all' | 'filter' | 'list' | null;
+  /** Nhóm đăng ký (đối tượng Theo bộ lọc): tiêu chí + thời gian đăng ký / hủy riêng; `slots` = tên buổi riêng của nhóm
+   *  (trống = mọi buổi). */
+  groups: { label: string; criteria: string; slots: string[]; registration_opens_at: string | null; registration_closes_at: string | null;
+    registration_state: 'unset' | 'upcoming' | 'open' | 'closed' }[];
+  slots: { label: string; starts_at: string; ends_at: string; location: string }[];
+}
+
+export interface CivicSessionDetail extends CivicSessionSummary {
+  description: string;
+  slots: CivicSlot[];
+  /** Nhóm đăng ký của SV (đối tượng Theo bộ lọc): thời gian ở registration_* là của nhóm; `full` = nhóm hết suất. */
+  group: { label: string; capacity: number | null; taken: number; full: boolean } | null;
+  completion: { methods: CivicMethod[]; items: CivicCompletionItem[] };
 }
 
 export type RequestType = 'enrollment' | 'graduation' | 'deferment' | 'thuong_binh' | 'bank_loan' | 'english_form' | 'conduct_score' | 'other';
@@ -470,7 +637,6 @@ export interface FeaturesResponse extends FeatureFlags {
 export interface DashboardData {
   student: Student | null;
   health_insurance: HealthInsuranceCard | null;
-  civic_activities: CivicActivity[];
   confirmation_requests: ConfirmationRequest[];
   features: FeatureFlags;
 }
@@ -1249,7 +1415,7 @@ export interface SubmissionDetail extends SubmissionSummary {
   returned_at: string | null;
 }
 
-// ── Sự kiện cộng tác viên — backend `core/volunteer_events.py` ──────────────────
+// ── Sự kiện phòng CTSV — backend `core/volunteer_events.py` ──────────────────
 export type VolunteerRegState = 'unset' | 'upcoming' | 'open' | 'closed';
 export type VolunteerStatus = 'pending' | 'approved' | 'waitlist' | 'rejected' | 'cancelled';
 export type VolunteerQuestionType = 'short_text' | 'long_text' | 'yes_no' | 'single' | 'multi' | 'dropdown' | 'date' | 'number' | 'file';
@@ -1266,6 +1432,8 @@ export interface VolunteerEventSummary {
   registration_state: VolunteerRegState;
   ended: boolean;
   capacity: number | null;
+  /** Tự động duyệt: gửi là Được chọn (trong giới hạn), hết chỗ ⇒ Danh sách chờ, tự chọn bổ sung khi có người hủy. */
+  auto_approve: boolean;
   cover_url: string | null;
   my_status: VolunteerStatus | null;
   my_status_label: string | null;
@@ -1288,12 +1456,23 @@ export interface VolunteerQuestion {
   max_files?: number;
   /** Có / Không: nhãn ô lý do (không bắt buộc) hiện khi chọn Không. */
   reason_label?: string;
+  /** Id phần chứa câu (form cũ: phần ngầm định). */
+  section: string;
+  /** Rẽ nhánh: câu trả lời (id lựa chọn / yes / no / __other__) → id phần | "__submit__" | "" (theo phần). */
+  goto?: Record<string, string>;
+  /** Câu rẽ nhánh: xong nhánh thì đi tới phần này ("" = tự động: sau phần đích cuối; "__submit__" = gửi). */
+  merge?: string;
 }
+
+/** Một phần (trang) của form — như Google Forms. `next`: "" = phần kế tiếp, id phần, "__submit__" = gửi. */
+export interface VolunteerSection { id: string; title: string; description: string; next: string }
 
 export interface VolunteerFile { idx: number; name: string; size: number; mime: string }
 
 export interface VolunteerRegistration {
   status: VolunteerStatus;
+  /** Phòng CTSV hủy hộ (lý do ở review_note). */
+  cancelled_by_staff?: boolean;
   status_label: string;
   review_note: string;
   submitted_at: string;
@@ -1301,6 +1480,63 @@ export interface VolunteerRegistration {
   can_edit: boolean;
   can_cancel: boolean;
   can_reregister: boolean;
+  /** Hết hạn đăng ký, sự kiện chưa bắt đầu ⇒ gửi yêu cầu hủy cho Phòng CTSV xét. */
+  can_request_cancel?: boolean;
+  cancel_request?: VolunteerCancelRequest | null;
+  /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
+  attendance?: VolunteerAttendance | null;
+  /** Ghi nhận hoàn thành (Điểm danh và / hoặc Bài thu hoạch) — null khi sự kiện không xét. */
+  completion?: VolunteerCompletion | null;
+}
+
+export interface VolunteerCancelRequest {
+  state: 'pending' | 'approved' | 'rejected';
+  state_label: string;
+  reason: string;
+  at: string;
+  note: string;
+  decided_at: string;
+}
+
+export interface VolunteerCompletion {
+  methods: ('attendance' | 'report')[];
+  done: boolean;
+  /** Phòng CTSV đã chốt kết quả ⇒ `done` theo danh sách đã chốt, không làm bài / quét thêm. */
+  finalized?: boolean;
+  attendance_done: boolean | null;
+  report: VolunteerReport | null;
+}
+
+export interface VolunteerReport {
+  mode: 'review' | 'score';
+  instructions: string;
+  opens_at: string | null;
+  closes_at: string | null;
+  max_score: number | null;
+  pass_score: number | null;
+  questions: (VolunteerQuestion & { points?: number })[];
+  /** Vì sao chưa làm được (null = làm được). */
+  blocker: string | null;
+  can_submit: boolean;
+  submission: {
+    state: 'submitted' | 'revise' | 'passed' | 'failed' | null;
+    state_label: string;
+    score: number | null;
+    pending: number;
+    note: string;
+    submitted_at: string | null;
+    rounds: number;
+    answers: Record<string, unknown>;
+  } | null;
+}
+
+export interface VolunteerAttendance {
+  mode: 'in_out' | 'in_only';
+  /** Nội dung mã QR (staff quét ở Dashboard); null khi không còn được chọn. */
+  qr: string | null;
+  checkin_at: string | null;
+  checkout_at: string | null;
+  completed: boolean;
 }
 
 export interface VolunteerEventDetail extends VolunteerEventSummary {
@@ -1308,6 +1544,7 @@ export interface VolunteerEventDetail extends VolunteerEventSummary {
   eligible: boolean;
   form: {
     profile: { key: string; label: string; value: string; editable: boolean }[];
+    sections: VolunteerSection[];
     questions: VolunteerQuestion[];
     max_file_bytes: number;
   };

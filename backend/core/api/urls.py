@@ -1,5 +1,5 @@
 from django.urls import path
-from . import diploma_views, volunteer_views
+from . import civic_views, diploma_views, volunteer_views
 from . import graduation_views as gv
 from . import health_check_views, submission_views, ticket_views, tuition_exemption_views, views
 from .student_image_views import StudentImageFileView, StudentImagesView
@@ -108,11 +108,25 @@ urlpatterns = [
     path("tuition-exemption/applications/<int:pk>/documents/<int:document_id>/",
          tuition_exemption_views.TuitionExemptionDocumentView.as_view(),
          name="api_tuition_exemption_document"),
-    # Sự kiện cộng tác viên — core/volunteer_events.py
+
+    # Sinh hoạt công dân — core/civic.py
+    path("civic/", civic_views.CivicOverviewView.as_view(), name="api_civic"),
+    path("civic/sessions/<int:pk>/", civic_views.CivicSessionDetailView.as_view(), name="api_civic_session"),
+    path("civic/sessions/<int:pk>/register/", civic_views.CivicRegisterView.as_view(), name="api_civic_register"),
+    path("civic/sessions/<int:pk>/cancel/", civic_views.CivicCancelView.as_view(), name="api_civic_cancel"),
+    path("civic/sessions/<int:pk>/quiz/<str:zid>/", civic_views.CivicQuizView.as_view(), name="api_civic_quiz"),
+    path("civic/sessions/<int:pk>/quiz/<str:zid>/start/", civic_views.CivicQuizStartView.as_view(), name="api_civic_quiz_start"),
+    path("civic/sessions/<int:pk>/evidence/", civic_views.CivicEvidenceView.as_view(), name="api_civic_evidence"),
+    path("civic/sessions/<int:pk>/media/", civic_views.CivicMediaView.as_view(), name="api_civic_media"),
+    path("public/civic-sessions/<int:pk>/", civic_views.PublicCivicSessionView.as_view(), name="api_public_civic_session"),
+    # Sự kiện phòng CTSV — core/volunteer_events.py
     path("volunteer-events/", volunteer_views.VolunteerEventListView.as_view(), name="api_volunteer_events"),
     path("volunteer-events/<int:pk>/", volunteer_views.VolunteerEventDetailView.as_view(), name="api_volunteer_event"),
     path("volunteer-events/<int:pk>/register/", volunteer_views.VolunteerRegisterView.as_view(), name="api_volunteer_register"),
     path("volunteer-events/<int:pk>/cancel/", volunteer_views.VolunteerCancelView.as_view(), name="api_volunteer_cancel"),
+    path("volunteer-events/<int:pk>/cancel-request/", volunteer_views.VolunteerCancelRequestView.as_view(),
+         name="api_volunteer_cancel_request"),
+    path("volunteer-events/<int:pk>/report/", volunteer_views.VolunteerReportView.as_view(), name="api_volunteer_report"),
     path("volunteer-events/<int:pk>/media/", volunteer_views.VolunteerMediaView.as_view(), name="api_volunteer_media"),
     # Công khai (link / QR chia sẻ) — không cần đăng nhập, chỉ sự kiện đã công bố, không có câu hỏi.
     path("public/volunteer-events/<int:pk>/", volunteer_views.PublicVolunteerEventView.as_view(), name="api_public_volunteer_event"),

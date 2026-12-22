@@ -1,4 +1,4 @@
-"""API "Sự kiện cộng tác viên" — nghiệp vụ ở `core/volunteer_events.py`."""
+"""API "Sự kiện phòng CTSV" — nghiệp vụ ở `core/volunteer_events.py`."""
 import logging
 import mimetypes
 
@@ -26,7 +26,7 @@ class VolunteerRequiredMixin:
 
     def initial(self, request, *args, **kwargs):
         if not settings.FEATURE_VOLUNTEER_EVENTS:
-            raise NotFound('Chức năng sự kiện cộng tác viên đang tạm ngưng.')
+            raise NotFound('Chức năng sự kiện phòng CTSV đang tạm ngưng.')
         super().initial(request, *args, **kwargs)
 
     def student(self, request):
@@ -114,6 +114,23 @@ class VolunteerRegisterView(VolunteerRequiredMixin, APIView):
         return Response(ve.serialize_detail(student, event))
 
 
+class VolunteerReportView(VolunteerRequiredMixin, APIView):
+    """POST multipart: `answers` (JSON) · `file:<id câu>` · `keep:<id câu>` — nộp bài thu hoạch."""
+
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    throttle_scope = 'create_request'
+
+    def post(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.submit_report(student, event, request.data, request.FILES)
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_REPORT | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+
 class VolunteerCancelView(VolunteerRequiredMixin, APIView):
     def post(self, request, pk):
         student = self.student(request)
@@ -123,6 +140,30 @@ class VolunteerCancelView(VolunteerRequiredMixin, APIView):
         except ve.VolunteerError as exc:
             return _error(exc)
         logger.info('VOLUNTEER_CANCEL | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+
+class VolunteerCancelRequestView(VolunteerRequiredMixin, APIView):
+    """Hết hạn đăng ký: POST {reason} gửi yêu cầu hủy; DELETE rút yêu cầu đang chờ."""
+
+    def post(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.request_cancel(student, event, request.data.get('reason'))
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_CANCEL_REQUEST | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
+        return Response(ve.serialize_detail(student, event))
+
+    def delete(self, request, pk):
+        student = self.student(request)
+        event = self.event(student, pk)
+        try:
+            ve.withdraw_cancel_request(student, event)
+        except ve.VolunteerError as exc:
+            return _error(exc)
+        logger.info('VOLUNTEER_CANCEL_WITHDRAW | uid=%s | student_id=%s | event=%s', request.user.ldap_uid, student.pk, event.pk)
         return Response(ve.serialize_detail(student, event))
 
 

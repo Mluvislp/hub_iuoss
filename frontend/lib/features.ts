@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { CalendarHeart, ClipboardList, FileText, FileUp, GraduationCap, HeartPulse, MessagesSquare, Percent, UserRound } from 'lucide-react';
+import { CalendarHeart, FileText, Flag, FileUp, GraduationCap, HeartPulse, MessagesSquare, Percent, UserRound } from 'lucide-react';
 import { api } from './api';
 import type { FeatureFlags } from './types';
 
@@ -35,7 +35,7 @@ export const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
   civic_activities: {
     label: 'Sinh hoạt công dân',
     href: '/dashboard/sinh-hoat-cong-dan',
-    icon: ClipboardList,
+    icon: Flag,
   },
   health_check: {
     label: 'Khám sức khỏe',
@@ -68,7 +68,7 @@ export const FEATURE_META: Record<FeatureKey, FeatureMeta> = {
     icon: FileUp,
   },
   volunteer_events: {
-    label: 'Sự kiện cộng tác viên',
+    label: 'Sự kiện phòng CTSV',
     href: '/dashboard/su-kien',
     icon: CalendarHeart,
   },

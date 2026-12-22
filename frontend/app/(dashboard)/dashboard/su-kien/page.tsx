@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Sự kiện cộng tác viên — danh sách sự kiện sinh viên được mời tham gia hỗ trợ.
+ * Sự kiện phòng CTSV — danh sách sự kiện sinh viên được mời tham gia.
  * Một card, mỗi sự kiện một dòng (resource list); sự kiện đang nhận đăng ký đứng đầu.
  */
 
@@ -50,7 +50,7 @@ export default function VolunteerEventsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-xl font-semibold text-ink">Sự kiện cộng tác viên</h1>
+      <h1 className="text-xl font-semibold text-ink">Sự kiện phòng CTSV</h1>
 
       {error && (
         <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3">

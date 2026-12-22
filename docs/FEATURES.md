@@ -13,7 +13,6 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 | Cờ | Mặc định | Chi phối |
 |---|---|---|
 | `FEATURE_DOCUMENT_REQUESTS` | `not IS_PRODUCTION` | `/dashboard/requests/*`, `/api/requests/*`, khối yêu cầu gần đây ở trang chủ |
-| `FEATURE_CIVIC_ACTIVITIES` | `not IS_PRODUCTION` | `/dashboard/sinh-hoat-cong-dan`, khối SHCD trang chủ |
 | `FEATURE_HEALTH_CHECK` | **bật** mọi môi trường | `/dashboard/kham-suc-khoe`, `/api/health-check/*` |
 | `FEATURE_TUITION_WAIVER` | `not IS_PRODUCTION` | `/dashboard/mien-giam-hoc-phi/*`, `/api/tuition-exemption/*` (Dashboard `/tuition/` không bị cờ chặn) |
 | `FEATURE_SUPPORT_TICKETS` | `not IS_PRODUCTION` (Dashboard có cờ cùng tên) | `/dashboard/hoi-dap/*`, `/api/tickets/*` |
@@ -21,6 +20,7 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 | `FEATURE_DIPLOMA` | `not IS_PRODUCTION` | `/dashboard/bang-tot-nghiep`, `/api/diploma/*` |
 | `FEATURE_DIRECT_SUBMISSIONS` | `not IS_PRODUCTION` | `/dashboard/nap-giay-to/*`, `/api/submissions/*` |
 | `FEATURE_VOLUNTEER_EVENTS` | `not IS_PRODUCTION` | `/dashboard/su-kien/*`, `/api/volunteer-events/*` |
+| `FEATURE_CIVIC_ACTIVITIES` | `not IS_PRODUCTION` | `/dashboard/sinh-hoat-cong-dan/*`, `/api/civic/*`, khối SHCD trang chủ |
 | `FEATURE_OFFCAMPUS` | **tắt** | `/api/offcampus/*`; trang `/dashboard/khai-bao-ngoai-tru` tự đọc cờ (không qua `FEATURE_ROUTES`), tắt thì hiện thông báo + nút sang Khai báo địa chỉ, không có trong menu. Khám sức khỏe vẫn dùng form, không phụ thuộc cờ |
 
 Giá trị thật trên prod/sandbox nằm ở `backend/.env` của từng môi trường — kiểm ở đó, đừng suy từ bảng này.
@@ -39,7 +39,7 @@ quyền vào cổng**). "Quên mật khẩu" trỏ `https://ldap.hcmiu.edu.vn/iu
 
 ## 2. Trang chủ & xem thẻ BHYT
 
-- Trang chủ (`GET /api/dashboard/`): stat card từ `students` (read-only), thẻ BHYT, SHCD, yêu cầu gần đây.
+- Trang chủ (`GET /api/dashboard/`): stat card từ `students` (read-only), thẻ BHYT, yêu cầu gần đây.
 - `/dashboard/bao-hiem-y-te` (`GET /api/health-insurance/` → `{current, history[]}`), luôn bật. Đăng ký theo đợt, workflow,
   khai nơi khác, đổi nơi KCB: [`INSURANCE.md`](INSURANCE.md).
 - **"Còn hiệu lực" tính theo `valid_until`**, không theo `is_current` (= thẻ đang dùng): NULL ⇒ "Chưa có thông tin hạn" ·
@@ -63,7 +63,8 @@ quyền vào cổng**). "Quên mật khẩu" trỏ `https://ldap.hcmiu.edu.vn/iu
 | Bằng THPT | `core/diploma.py` | `DIPLOMA.md` |
 | Lễ tốt nghiệp | `core/graduation.py` | `GRADUATION.md` |
 | Hỏi đáp | `core/tickets.py` | `SUPPORT_TICKETS.md` |
-| Sự kiện cộng tác viên | `core/volunteer_events.py` | `VOLUNTEER_EVENTS.md` |
+| Sự kiện phòng CTSV | `core/volunteer_events.py` | `VOLUNTEER_EVENTS.md` |
+| Sinh hoạt công dân | `core/civic.py` | `CIVIC_ACTIVITIES.md` |
 
 Luật "SV trao đổi được ở trạng thái nào" viết ở **hai nơi**: `ConfirmationRequest.STUDENT_CAN_COMMENT_STATUSES` (Hub) ↔
 `DocumentRequest.STUDENT_CAN_COMMENT_STATUSES` (Dashboard).

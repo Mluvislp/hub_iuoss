@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Trang CÔNG KHAI của một sự kiện cộng tác viên — đích của link / QR staff chia sẻ (Dashboard → Chia sẻ).
+ * Trang CÔNG KHAI của một sự kiện phòng CTSV — đích của link / QR staff chia sẻ (Dashboard → Chia sẻ).
  *
  * - Không cần đăng nhập (middleware cho qua `/su-kien/*`). Chỉ hiện thông tin chung: ảnh, thời gian, địa
  *   điểm, hạn đăng ký, mô tả, đối tượng. KHÔNG có câu hỏi của form (API công khai không trả).
@@ -18,6 +18,7 @@ import { getToken } from '@/lib/auth';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { eventRange, hmdmy, timeLeft } from '@/components/volunteer';
+import { PublicBrand } from '@/components/public-brand';
 import type { VolunteerEventPublic } from '@/lib/types';
 
 const RICH =
@@ -28,26 +29,9 @@ const RICH =
   '[&_blockquote]:bg-slate-50 [&_blockquote]:px-3 [&_blockquote]:py-1 [&_a]:text-primary-text [&_a]:underline';
 
 const AUDIENCE: Record<string, string> = {
-  all: 'Sinh viên đại học đang học',
+  all: 'Sinh viên đại học đang học, tạm dừng',
   list: 'Sinh viên trong danh sách Phòng Công tác Sinh viên mời',
 };
-
-function Brand() {
-  return (
-    <header className="border-b border-line bg-white">
-      <div className="h-1 bg-primary" />
-      <div className="mx-auto flex h-14 max-w-content items-center px-4 sm:px-6">
-        <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-[0.82rem] font-bold tracking-tight text-white shadow-sm shadow-primary/25">IU</div>
-          <div className="leading-tight">
-            <div className="text-[0.9rem] font-semibold text-ink">IUOSS Hub</div>
-            <div className="text-[0.68rem] text-muted">Cổng dịch vụ sinh viên</div>
-          </div>
-        </Link>
-      </div>
-    </header>
-  );
-}
 
 export default function PublicVolunteerEventPage() {
   const { id } = useParams<{ id: string }>();
@@ -110,7 +94,7 @@ export default function PublicVolunteerEventPage() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <Brand />
+      <PublicBrand />
       <main className="mx-auto max-w-content px-4 pb-24 pt-6 sm:px-6">
         {error && (
           <div className="mx-auto max-w-xl space-y-4 py-10 text-center">
@@ -140,8 +124,7 @@ export default function PublicVolunteerEventPage() {
                     {data.location && <div className="flex gap-3"><MapPin size={16} className="mt-0.5 shrink-0 text-slate-400" />
                       <div><p className="text-[0.75rem] text-muted">Địa điểm</p><p className="font-medium text-ink">{data.location}</p></div></div>}
                     {data.audience && <div className="flex gap-3"><Users size={16} className="mt-0.5 shrink-0 text-slate-400" />
-                      <div><p className="text-[0.75rem] text-muted">Đối tượng</p><p className="font-medium text-ink">{AUDIENCE[data.audience]}</p>
-                        {data.capacity ? <p className="text-[0.78rem] text-muted">Số lượng cần: {data.capacity} sinh viên</p> : null}</div></div>}
+                      <div><p className="text-[0.75rem] text-muted">Đối tượng</p><p className="font-medium text-ink">{AUDIENCE[data.audience]}</p></div></div>}
                   </div>
                 </section>
                 {cta}

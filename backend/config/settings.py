@@ -32,7 +32,6 @@ ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
 # set biến env tương ứng = True rồi restart backend — KHÔNG cần sửa code.
 # Backend là nguồn sự thật duy nhất; frontend đọc qua GET /api/features/.
 FEATURE_DOCUMENT_REQUESTS = env_bool("FEATURE_DOCUMENT_REQUESTS", default=not IS_PRODUCTION)
-FEATURE_CIVIC_ACTIVITIES = env_bool("FEATURE_CIVIC_ACTIVITIES", default=not IS_PRODUCTION)
 # Khám sức khỏe đã mở cho sinh viên (23/10/2026) — bật ở mọi môi trường; tắt bằng FEATURE_HEALTH_CHECK=False.
 FEATURE_HEALTH_CHECK = env_bool("FEATURE_HEALTH_CHECK", default=True)
 FEATURE_TUITION_WAIVER = env_bool("FEATURE_TUITION_WAIVER", default=not IS_PRODUCTION)
@@ -44,8 +43,10 @@ FEATURE_DIRECT_SUBMISSIONS = env_bool("FEATURE_DIRECT_SUBMISSIONS", default=not 
 # Khai báo ngoại trú TẠM ĐÓNG (11/2026), thay bằng "Khai báo địa chỉ" (luôn mở). Mở lại
 # bằng FEATURE_OFFCAMPUS=1. Trang Khám sức khỏe vẫn khai theo luật ngoại trú, không phụ thuộc cờ.
 FEATURE_OFFCAMPUS = env_bool("FEATURE_OFFCAMPUS", default=False)
-# Sự kiện cộng tác viên (core/volunteer_events.py) — production bật bằng FEATURE_VOLUNTEER_EVENTS=1.
+# Sự kiện phòng CTSV (core/volunteer_events.py) — production bật bằng FEATURE_VOLUNTEER_EVENTS=1.
 FEATURE_VOLUNTEER_EVENTS = env_bool("FEATURE_VOLUNTEER_EVENTS", default=not IS_PRODUCTION)
+# Sinh hoạt công dân (core/civic.py) — production bật bằng FEATURE_CIVIC_ACTIVITIES=1.
+FEATURE_CIVIC_ACTIVITIES = env_bool("FEATURE_CIVIC_ACTIVITIES", default=not IS_PRODUCTION)
 
 # Địa chỉ Dashboard — link "mở ticket" trong thư gửi người phụ trách.
 # Sandbox khai `DASHBOARD_PUBLIC_URL=https://dashboard-sandbox.iuoss.com`.

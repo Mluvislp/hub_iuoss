@@ -599,6 +599,50 @@ export const api = {
       return `${API_BASE}${path.slice(4)}`;   // path dạng /api/public/… — ảnh công khai, dùng thẳng trong <img>
     },
   },
+  /** Trang công khai của đợt SHCD (link / QR chia sẻ) — KHÔNG gửi token, không chuyển về /login. */
+  civicPublic: {
+    async get(id: number): Promise<import('./types').CivicSessionPublic> {
+      const res = await fetch(`${API_BASE}/public/civic-sessions/${id}/`);
+      const data = res.headers.get('Content-Type')?.includes('application/json') ? await res.json() : {};
+      if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);
+      return data as import('./types').CivicSessionPublic;
+    },
+  },
+  civic: {
+    overview(): Promise<{ progress: import('./types').CivicProgress; sessions: import('./types').CivicSessionSummary[] }> {
+      return request('/civic/');
+    },
+    detail(id: number): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/`);
+    },
+    register(id: number, slotId: string): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/register/`, { method: 'POST', body: JSON.stringify({ slot_id: slotId }) });
+    },
+    cancel(id: number): Promise<import('./types').CivicSessionDetail> {
+      return request(`/civic/sessions/${id}/cancel/`, { method: 'POST' });
+    },
+    quiz(id: number, zid: string): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`);
+    },
+    /** `auto` = trình duyệt tự nộp lúc hết giờ (máy chủ nhận phần đã làm, bỏ qua câu bắt buộc còn trống). */
+    submitQuiz(id: number, zid: string, answers: Record<string, string | string[]>, auto = false): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/`, { method: 'POST', body: JSON.stringify({ answers, auto }) });
+    },
+    /** Bắt đầu lượt làm bài có giới hạn thời gian — máy chủ ghi giờ bắt đầu một lần, trả đề + hạn nộp. */
+    startQuiz(id: number, zid: string): Promise<import('./types').CivicQuiz> {
+      return request(`/civic/sessions/${id}/quiz/${encodeURIComponent(zid)}/start/`, { method: 'POST', body: '{}' });
+    },
+    evidence(id: number, body: FormData): Promise<import('./types').CivicSessionDetail> {
+      return requestMultipart(`/civic/sessions/${id}/evidence/`, body);
+    },
+    /** Ảnh minh hoạ ghi chú câu quiz — cần token nên tải qua fetch rồi dựng blob URL. */
+    async media(path: string): Promise<Blob> {
+      if (!/^\/api\/civic\/sessions\/\d+\/media\/\?key=civic\/[\w./-]+$/.test(path)) throw new Error('Đường dẫn file không hợp lệ.');
+      const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!res.ok) throw new Error('Không tải được ảnh.');
+      return res.blob();
+    },
+  },
   volunteer: {
     list(): Promise<{ events: import('./types').VolunteerEventSummary[] }> {
       return request('/volunteer-events/');
@@ -611,6 +655,15 @@ export const api = {
     },
     cancel(id: number): Promise<import('./types').VolunteerEventDetail> {
       return request(`/volunteer-events/${id}/cancel/`, { method: 'POST' });
+    },
+    requestCancel(id: number, reason: string): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/cancel-request/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    },
+    withdrawCancel(id: number): Promise<import('./types').VolunteerEventDetail> {
+      return request(`/volunteer-events/${id}/cancel-request/`, { method: 'DELETE' });
+    },
+    report(id: number, body: FormData): Promise<import('./types').VolunteerEventDetail> {
+      return requestMultipart(`/volunteer-events/${id}/report/`, body);
     },
     /** Ảnh bìa / ảnh ghi chú / file đã nộp — cần token nên tải qua fetch rồi dựng blob URL. */
     async media(path: string): Promise<Blob> {

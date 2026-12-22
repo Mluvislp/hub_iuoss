@@ -1,13 +1,70 @@
 'use client';
 
-/** Phần dùng chung 2 trang Sự kiện cộng tác viên: ảnh cần token, nhãn trạng thái, định dạng thời gian. */
+/** Phần dùng chung 2 trang Sự kiện phòng CTSV: ảnh cần token, nhãn trạng thái, định dạng thời gian. */
 
 import { useEffect, useState } from 'react';
 import { CalendarHeart } from 'lucide-react';
 import { api } from '@/lib/api';
 import { badge } from '@/lib/ui';
 import { cn } from '@/lib/utils';
-import type { VolunteerEventSummary, VolunteerStatus } from '@/lib/types';
+import type { VolunteerEventSummary, VolunteerQuestion, VolunteerSection, VolunteerStatus } from '@/lib/types';
+
+export const SUBMIT = '__submit__';
+const BRANCH_TYPES = ['single', 'dropdown', 'yes_no'];
+
+type Frame = { targets: Set<number>; merge: number; chosen: number };
+
+/**
+ * Các phần SV đi qua theo câu trả lời hiện tại — GIỐNG `flow_step` / `section_path` ở backend
+ * (`core/volunteer_form.py`). Chỉ nhảy tới phía sau ⇒ luôn dừng. Nhánh tự hợp lại: "Tiếp tục" ở cuối một nhánh
+ * nhảy qua các nhánh anh em tới điểm hợp nhánh (`merge` của câu rẽ nhánh, mặc định = sau phần đích cuối).
+ */
+export function sectionPath(sections: VolunteerSection[], questions: VolunteerQuestion[], answers: Record<string, unknown>): string[] {
+  const n = sections.length;
+  const index = new Map(sections.map((s, i) => [s.id, i]));
+  const branchQ = (sid: string) => questions.find((q) => q.section === sid && q.goto && BRANCH_TYPES.includes(q.type));
+  const keysOf = (q: VolunteerQuestion) => (q.type === 'yes_no' ? ['yes', 'no']
+    : [...(q.options ?? []).map((o) => o.id), ...(q.other ? ['__other__'] : [])]);
+  const cont = (start: number, stack: Frame[]): [number, Frame[]] => {
+    let nxt = start;
+    const st = [...stack];
+    while (st.length && nxt < n) {
+      const top = st[st.length - 1];
+      if (nxt >= top.merge) st.pop();
+      else if (top.targets.has(nxt) && nxt !== top.chosen) { nxt = top.merge; st.pop(); }
+      else break;
+    }
+    return [nxt, st];
+  };
+  const path: string[] = [];
+  let stack: Frame[] = [];
+  let i = 0;
+  while (i < n) {
+    const s = sections[i];
+    path.push(s.id);
+    const toIdx = (t: string | undefined): number | null => {
+      if (t === SUBMIT) return n;
+      const j = t ? index.get(t) : undefined;
+      return j !== undefined && j > i ? j : null;
+    };
+    const explicit = toIdx(s.next || '');
+    const base: [number, Frame[]] = explicit !== null ? [explicit, [...stack]] : cont(i + 1, stack);
+    const bq = branchQ(s.id);
+    if (!bq) { [i, stack] = base; continue; }
+    const dest = (t: string | undefined): [number, Frame[]] => { const j = toIdx(t); return j !== null ? [j, [...stack]] : base; };
+    const keys = keysOf(bq);
+    let v = answers[bq.id];
+    if (Array.isArray(v)) v = v[0] ?? '';
+    const chosen = typeof v === 'string' && keys.includes(v) ? dest(bq.goto![v] || '') : base;
+    const targets = new Set([...keys.map((k) => dest(bq.goto![k] || '')[0]), base[0]].filter((t) => t < n));
+    const m = toIdx(bq.merge || '');
+    const merge = m !== null ? m : (targets.size ? Math.max(...targets) + 1 : n);
+    let [j, st] = chosen;
+    if (j < n && targets.size) st = [...st, { targets: new Set([...targets].filter((t) => t < merge)), merge, chosen: j }];
+    [i, stack] = [j, st];
+  }
+  return path;
+}
 
 /** Ảnh qua API có xác thực → blob URL (thu hồi khi đổi ảnh / rời trang). */
 export function useBlobUrl(path: string | null | undefined) {

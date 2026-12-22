@@ -1,4 +1,4 @@
-"""Sự kiện cộng tác viên phía Hub — ai thấy, gửi / sửa / hủy, file, ảnh.
+"""Sự kiện phòng CTSV phía Hub — ai thấy, gửi / sửa / hủy, file, ảnh.
 
     python manage.py test core.test_volunteer_events --settings=config.insurance_test_settings
 """
@@ -86,6 +86,14 @@ class VolunteerHubTests(TestCase):
         self.assertEqual(self.client.get('/api/volunteer-events/').data['events'], [])
         self.assertEqual(self.client.get(self.url()).status_code, 404)
 
+    def test_all_mode_open_to_suspended(self):
+        sus = StudentStatus.objects.create(code='SUSPENDED', name_vi='Tạm dừng/tạm nghỉ', status_group='SUSPENDED')
+        self.student.current_status = sus
+        self.student.save()
+        self.assertEqual(len(self.client.get('/api/volunteer-events/').data['events']), 1)
+        self.assertTrue(self.client.get(self.url()).data['eligible'])
+        self.assertEqual(self.register(**{'file:q_00000003': png()}).status_code, 200)
+
     def test_list_mode_and_unpublished(self):
         self.event.audience_mode = 'list'
         self.event.save()
@@ -152,6 +160,36 @@ class VolunteerHubTests(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(R.objects.get(event=self.event).answers['q_000000aa:reason'], 'Trùng lịch thi')
 
+    def test_sections_branching_skips_questions_and_files(self):
+        s1, s2 = 's_00000001', 's_00000002'
+        self.event.form_schema = {'profile': {'fields': [], 'editable': []},
+            'sections': [{'id': s1, 'title': 'Xác nhận', 'next': ''}, {'id': s2, 'title': 'Hồ sơ', 'next': ''}],
+            'questions': [
+                {'id': 'q_000000a1', 'type': 'yes_no', 'title': 'Tham gia?', 'required': True, 'section': s1,
+                 'goto': {'yes': '', 'no': fs.SUBMIT}},
+                {'id': 'q_000000a2', 'type': 'file', 'title': 'Ảnh', 'required': True, 'section': s2,
+                 'accept': 'image', 'max_files': 1}]}
+        self.event.save()
+        d = self.client.get(self.url()).data
+        self.assertEqual([s['title'] for s in d['form']['sections']], ['Xác nhận', 'Hồ sơ'])
+        self.assertEqual(d['form']['questions'][1]['section'], s2)
+        # Chọn "Không" ⇒ gửi luôn: câu file phần 2 không bắt buộc, file gửi kèm không được lưu.
+        r = self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000a1': 'no'}),
+                                                    'file:q_000000a2': png()}, format='multipart')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(R.objects.get(event=self.event).answers, {'profile': {}, 'q_000000a1': 'no'})
+        reg_dir = f'{self.temp.name}/volunteer_events/{self.event.pk}/reg'
+        import os
+        self.assertFalse(os.path.isdir(reg_dir) and any(os.scandir(reg_dir)))
+        # Chọn "Có" ⇒ phải nộp ảnh.
+        r = self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000a1': 'yes'})}, format='multipart')
+        self.assertEqual((r.status_code, set(r.data['errors'])), (400, {'q_000000a2'}))
+
+    def test_old_form_detail_has_one_section(self):
+        d = self.client.get(self.url()).data
+        self.assertEqual(len(d['form']['sections']), 1)
+        self.assertTrue(all(q['section'] == fs.FIRST_SECTION for q in d['form']['questions']))
+
     def test_submit_checks_latest_form_after_type_change(self):
         # Tab SV mở lúc câu còn "Chọn một" (gửi 1 giá trị), staff đã đổi sang "Chọn nhiều" ⇒ lưu đúng dạng mới.
         schema = json.loads(json.dumps(SCHEMA))
@@ -180,6 +218,227 @@ class VolunteerHubTests(TestCase):
         self.assertTrue(r.data['registration']['can_reregister'])
         r = self.register(**{'keep:q_00000003': '[0]'})
         self.assertEqual(r.data['registration']['status'], 'pending')
+
+    # ── Tự động duyệt ──
+    def _auto(self, capacity):
+        self.event.form_schema = {'profile': {'fields': [], 'editable': []}, 'auto_approve': True, 'questions': [
+            {'id': 'q_000000b1', 'type': 'short_text', 'title': 'Ghi chú', 'required': False}]}
+        self.event.capacity = capacity
+        self.event.save()
+        bach, active = self.student.current_degree_level, self.student.current_status
+        return [Student.objects.create(current_student_code=f'ITITIU2590{i}', full_name=f'SV {i}',
+                                       current_degree_level=bach, current_status=active) for i in range(3)]
+
+    def send(self, s, note='x'):
+        self.login(s)
+        return self.client.post(self.url('register/'), {'answers': json.dumps({'q_000000b1': note})}, format='multipart')
+
+    def test_auto_approve_until_full_then_waitlist_and_promote_on_cancel(self):
+        a, b, c = self._auto(capacity=2)
+        self.assertTrue(self.client.get(self.url()).data['auto_approve'])
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')
+        self.assertEqual(self.send(b).data['registration']['status'], 'approved')
+        r = self.send(c)
+        self.assertEqual(r.data['registration']['status'], 'waitlist')                    # hết chỗ
+        self.assertTrue(r.data['registration']['can_edit'])                                 # hệ thống xếp ⇒ vẫn sửa được
+        first = R.objects.get(event=self.event, student=c).submitted_at
+        self.send(c, note='sửa')                                                          # sửa: giữ chỗ trong hàng chờ
+        reg_c = R.objects.get(event=self.event, student=c)
+        self.assertEqual((reg_c.status, reg_c.submitted_at, reg_c.answers['q_000000b1']), ('waitlist', first, 'sửa'))
+        # SV được chọn tự hủy ⇒ người chờ lâu nhất được chọn bổ sung.
+        self.login(a)
+        self.client.post(self.url('cancel/'))
+        self.assertEqual(R.objects.get(event=self.event, student=c).status, 'approved')
+        # Đăng ký lại khi đã đủ chỗ ⇒ vào hàng chờ.
+        self.assertEqual(self.send(a).data['registration']['status'], 'waitlist')
+
+    def test_auto_approve_respects_staff_decisions(self):
+        a, b, c = self._auto(capacity=1)
+        self.send(a)
+        self.send(b)
+        R.objects.filter(event=self.event, student=b).update(reviewed_by_id=1)            # staff tự đưa vào hàng chờ
+        self.send(c)
+        self.login(a)
+        self.client.post(self.url('cancel/'))
+        self.assertEqual(R.objects.get(event=self.event, student=b).status, 'waitlist')   # không đụng quyết định của staff
+        self.assertEqual(R.objects.get(event=self.event, student=c).status, 'approved')
+        # Staff đã duyệt tay ⇒ SV không sửa được nữa.
+        R.objects.filter(event=self.event, student=c).update(reviewed_by_id=1)
+        self.assertEqual(self.send(c).status_code, 409)
+
+    def test_auto_approve_without_capacity_and_off(self):
+        a, b, _ = self._auto(capacity=None)
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')
+        schema = dict(self.event.form_schema, auto_approve=False)
+        self.event.form_schema = schema
+        self.event.save()
+        r = self.send(b)
+        self.assertEqual(r.data['registration']['status'], 'pending')                     # tắt ⇒ chờ duyệt như cũ
+        self.login(a)
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_edit'])     # tắt ⇒ đăng ký đã chọn bị khoá
+
+    def test_staff_cancel_shown_to_student(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        self.assertFalse(self.client.get(self.url()).data['registration']['cancelled_by_staff'])
+        now = timezone.now()
+        R.objects.filter(event=self.event, student=a).update(status='cancelled', cancelled_at=now, reviewed_at=now,
+                                                            reviewed_by_id=1, review_note='SV gọi điện xin rút')
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['cancelled_by_staff'], reg['review_note'], reg['can_reregister']), (True, 'SV gọi điện xin rút', True))
+        self.client.post(self.url('cancel/'))                                                   # không còn gì để hủy
+        self.assertEqual(self.send(a).data['registration']['status'], 'approved')               # đăng ký lại được
+
+    # ── Yêu cầu hủy sau hạn đăng ký ──
+    def _closed_with_reg(self, status='approved'):
+        self.register(**{'file:q_00000003': png()})
+        R.objects.filter(event=self.event, student=self.student).update(status=status)
+        self.event.registration_closes_at = timezone.now() - timedelta(minutes=1)
+        self.event.save()
+
+    def test_cancel_request_after_close(self):
+        self._closed_with_reg()
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['can_cancel'], reg['can_request_cancel'], reg['cancel_request']), (False, True, None))
+        self.assertEqual(self.client.post(self.url('cancel/')).status_code, 409)                  # không tự hủy được
+        self.assertEqual(self.client.post(self.url('cancel-request/'), {'reason': '  '}, format='json').status_code, 400)
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'Trùng lịch thi'}, format='json')
+        reg = r.data['registration']
+        self.assertEqual((reg['status'], reg['can_request_cancel'], reg['cancel_request']['state'], reg['cancel_request']['reason']),
+                         ('approved', False, 'pending', 'Trùng lịch thi'))
+        self.assertNotIn(fs.CANCEL_REQ_KEY, reg['answers'])
+        self.assertEqual(self.client.post(self.url('cancel-request/'), {'reason': 'lần 2'}, format='json').status_code, 409)
+        r = self.client.delete(self.url('cancel-request/'))                                      # rút yêu cầu
+        self.assertEqual((r.data['registration']['cancel_request'], r.data['registration']['can_request_cancel']), (None, True))
+        # Phòng CTSV không chấp thuận ⇒ không gửi lại được, thấy ghi chú
+        self.client.post(self.url('cancel-request/'), {'reason': 'Ốm'}, format='json')
+        obj = R.objects.get(event=self.event, student=self.student)
+        obj.answers = {**obj.answers, fs.CANCEL_REQ_KEY: {**obj.answers[fs.CANCEL_REQ_KEY], 'state': 'rejected', 'note': 'Sát giờ'}}
+        obj.save()
+        reg = self.client.get(self.url()).data['registration']
+        self.assertEqual((reg['cancel_request']['state'], reg['cancel_request']['note'], reg['can_request_cancel']), ('rejected', 'Sát giờ', False))
+
+    def test_cancel_request_blocked_when_started_or_checked_in(self):
+        self._closed_with_reg()
+        obj = R.objects.get(event=self.event, student=self.student)
+        obj.answers = {**obj.answers, fs.ATTENDANCE_KEY: {'token': 't', 'in': timezone.now().isoformat()}}
+        obj.save()
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_request_cancel'])
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'x'}, format='json')
+        self.assertIn('đã điểm danh', r.data['detail'])
+        obj.answers = {k: v for k, v in obj.answers.items() if k != fs.ATTENDANCE_KEY}
+        obj.save()
+        self.event.starts_at = timezone.now() - timedelta(minutes=5)                             # đang diễn ra
+        self.event.save()
+        r = self.client.post(self.url('cancel-request/'), {'reason': 'x'}, format='json')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('đã bắt đầu', r.data['detail'])
+        self.event.starts_at = timezone.now() + timedelta(days=1)
+        self.event.save()
+        R.objects.filter(pk=obj.pk).update(status='rejected')                                     # không còn gì để hủy
+        self.assertFalse(self.client.get(self.url()).data['registration']['can_request_cancel'])
+
+    def test_no_qr_when_event_does_not_use_attendance(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        self.assertIsNone(self.client.get(self.url()).data['registration']['attendance'])
+        self.assertNotIn(fs.ATTENDANCE_KEY, R.objects.get(event=self.event, student=a).answers)   # không ghi gì
+
+    def test_attendance_qr_issued_to_approved_and_kept_on_edit(self):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        self.event.form_schema = {**self.event.form_schema, 'completion': {'methods': ['attendance']}}
+        self.event.save()
+        reg = self.client.get(self.url()).data['registration']
+        qr = reg['attendance']['qr']
+        self.assertTrue(qr.startswith(f'IUEV|{self.event.pk}|'))
+        self.assertNotIn(fs.ATTENDANCE_KEY, reg['answers'])                                # token không lộ ở answers
+        token = R.objects.get(event=self.event, student=a).answers[fs.ATTENDANCE_KEY]['token']
+        self.assertEqual(fs.parse_qr(qr)[2], token)
+        self.assertEqual(self.client.get(self.url()).data['registration']['attendance']['qr'], qr)   # không đổi mã
+        # Staff check-in (Dashboard ghi) rồi SV sửa đăng ký ⇒ điểm danh + token giữ nguyên.
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.ATTENDANCE_KEY: {'token': token, 'in': timezone.now().isoformat(), 'in_by': 1}}
+        r.save()
+        self.send(a, note='sửa')
+        r.refresh_from_db()
+        self.assertEqual((r.answers['q_000000b1'], r.answers[fs.ATTENDANCE_KEY]['token']), ('sửa', token))
+        att = self.client.get(self.url()).data['registration']['attendance']
+        self.assertTrue(att['checkin_at'])
+        self.assertFalse(att['completed'])                                                  # chế độ mặc định cần check-out
+
+    def test_no_qr_for_pending(self):
+        self.register(**{'file:q_00000003': png()})
+        self.assertIsNone(self.client.get(self.url()).data['registration']['attendance'])
+
+    def _report_event(self, methods=('attendance', 'report'), opens=-1):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        now = timezone.now()
+        self.event.form_schema = {**self.event.form_schema, 'completion': {
+            'methods': list(methods), 'attendance': 'in_only',
+            'report': {'mode': 'score', 'pass_score': 2, 'opens_at': (now + timedelta(hours=opens)).isoformat(), 'closes_at': None,
+                       'questions': [
+                           {'id': 'q_000000c1', 'type': 'single', 'title': 'Chủ đề', 'required': True, 'points': 2,
+                            'options': [{'id': 'o_000000c1', 'label': 'AI'}, {'id': 'o_000000c2', 'label': 'Khác'}],
+                            'correct': ['o_000000c1']},
+                           {'id': 'q_000000c2', 'type': 'file', 'title': 'File', 'required': False, 'points': 1,
+                            'accept': 'image', 'max_files': 1}]}}}
+        self.event.save()
+        return a
+
+    def post_report(self, answers, **files):
+        return self.client.post(self.url('report/'), {'answers': json.dumps(answers), **files}, format='multipart')
+
+    def test_report_needs_attendance_then_auto_scored_and_locked(self):
+        a = self._report_event()
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['report']['can_submit'], comp['report']['blocker']), (False, 'Hoàn thành check-in để làm bài.'))
+        self.assertNotIn('correct', comp['report']['questions'][0])                       # không lộ đáp án
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c1'}).status_code, 409)  # chưa điểm danh
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.ATTENDANCE_KEY: {'in': timezone.now().isoformat()}}
+        r.save()
+        resp = self.post_report({'q_000000c1': 'o_000000c1'}, **{'file:q_000000c2': png()})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        comp = resp.data['registration']['completion']
+        self.assertEqual((comp['report']['submission']['state'], comp['report']['submission']['score'], comp['done']),
+                         ('submitted', 2.0, False))                                       # còn câu file chấm tay
+        key = R.objects.get(event=self.event, student=a).answers[fs.REPORT_KEY]['answers']['q_000000c2'][0]['key']
+        self.assertIn('/report/', key)
+        media = self.client.get(self.url('media/'), {'key': key}); media.close()
+        self.assertEqual(media.status_code, 200)                                           # SV tải lại file của mình
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c2'}).status_code, 409)  # nộp là khoá
+        # Staff trả Cần sửa ⇒ nộp lại được (giữ file cũ bằng keep), rounds tăng.
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.REPORT_KEY: {**r.answers[fs.REPORT_KEY], 'state': 'revise', 'note': 'Thêm ảnh rõ hơn'}}
+        r.save()
+        self.assertTrue(self.client.get(self.url()).data['registration']['completion']['report']['can_submit'])
+        resp = self.post_report({'q_000000c1': 'o_000000c1'}, **{'keep:q_000000c2': '[0]'})
+        rep = R.objects.get(event=self.event, student=a).answers[fs.REPORT_KEY]
+        self.assertEqual((resp.status_code, rep['rounds'], rep['state'], len(rep['answers']['q_000000c2'])), (200, 2, 'submitted', 1))
+        self.send(a, note='sửa đăng ký')                                                   # sửa đăng ký không mất bài
+        self.assertIn(fs.REPORT_KEY, R.objects.get(event=self.event, student=a).answers)
+
+    def test_finalized_blocks_report_and_uses_snapshot(self):
+        a = self._report_event(methods=('report',))
+        reg = R.objects.get(event=self.event, student=a)
+        self.event.form_schema['completion']['finalized'] = {'at': timezone.now().isoformat(), 'by': 1, 'done_ids': [reg.pk]}
+        self.event.save()
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['done'], comp['finalized'], comp['report']['blocker']),
+                         (True, True, 'Kết quả hoàn thành của sự kiện đã chốt.'))
+        self.assertEqual(self.post_report({'q_000000c1': 'o_000000c1'}).status_code, 409)
+
+    def test_report_window_and_report_only(self):
+        self._report_event(methods=('report',), opens=2)
+        rep = self.client.get(self.url()).data['registration']['completion']['report']
+        self.assertEqual(rep['blocker'], 'Chưa tới giờ mở bài.')
+        self.event.form_schema['completion']['report']['opens_at'] = (timezone.now() - timedelta(minutes=1)).isoformat()
+        self.event.save()
+        resp = self.post_report({'q_000000c1': 'o_000000c1'})
+        comp = resp.data['registration']['completion']
+        self.assertEqual((comp['report']['submission']['state'], comp['done']), ('passed', True))   # câu file bỏ trống = 0đ, 2/2 ⇒ đạt
 
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
