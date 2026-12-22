@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BadgeCheck, FileText, FileUp, History, Info, ListChecks, Loader2, Send, UserRound, X } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, FileText, FileUp, History, Info, ListChecks, Loader2, Send, UserRound } from 'lucide-react';
 import { InsuranceModal } from '@/components/insurance-modal';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError, newRequestKey } from '@/lib/api';
@@ -10,7 +10,10 @@ import { accentIcon, badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward } from '@/lib/types';
 import { AwardDetails } from './award';
-import { ErrorBox, fmtDate, fmtDateTime, MODE_BADGE, REVIEW_BADGE, REVIEW_LABEL, StatusBadge } from './shared';
+import {
+  DocumentSlot, ErrorBox, fileProblem, fmtDate, fmtDateTime, MODE_BADGE, REVIEW_BADGE, REVIEW_LABEL, StatusBadge,
+  type FileLimits,
+} from './shared';
 
 /**
  * Pop-up chi tiết một đơn Miễn giảm học phí — cùng khuôn "Chi tiết" đơn BHYT
@@ -27,10 +30,13 @@ const SNAPSHOT_ROWS: [string, string][] = [
   ['guardian_relationship', 'Quan hệ'],
 ];
 
-const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
-
-function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
+/**
+ * Bổ sung giấy tờ — cùng ô tải giấy `DocumentSlot` với form nộp (chụp ảnh, chọn thêm, ảnh thu nhỏ, kiểm tra
+ * loại/dung lượng), để lúc bị trả về SV không phải dùng một bộ tải file kém hơn lúc nộp.
+ */
+function SupplementForm({ app, limits, saving, setSaving, onDone, onCancel }: {
   app: TuitionExemptionApplication;
+  limits?: FileLimits;
   saving: boolean;
   setSaving: (v: boolean) => void;
   onDone: (a: TuitionExemptionApplication) => void;
@@ -41,20 +47,41 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [requestKey] = useState(newRequestKey);
 
+  function focusField(name: string) {
+    // Đợi lần render có viền lỗi rồi mới focus ô chọn file của giấy đó.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[name="${CSS.escape(name)}"]`)?.focus());
+  }
+
   async function send() {
     setError('');
     setErrors({});
+    const picked = Object.entries(files).filter(([, fs]) => fs.length);
+    if (!picked.length) { setError('Chọn ít nhất một file để bổ sung.'); return; }
+    const broken = picked.filter(([, fs]) => fs.some((f) => fileProblem(f, limits)));
+    if (broken.length) {
+      setErrors(Object.fromEntries(broken.map(([k]) => [k, ['Bỏ file bị đánh dấu đỏ rồi chọn lại.']])));
+      setError(`Có ${broken.length} giấy kèm file không hợp lệ.`);
+      focusField(broken[0][0]);
+      return;
+    }
+    const count = picked.reduce((n, [, fs]) => n + fs.length, 0);
+    if (limits && count > limits.max_files) { setError(`Tối đa ${limits.max_files} file mỗi lần gửi. Bạn đang chọn ${count} file.`); return; }
+
     const body = new FormData();
     body.set('request_key', requestKey);
     body.set('row_version', String(app.row_version));
-    Object.entries(files).forEach(([key, fs]) => fs.forEach((f) => body.append(key, f)));
-    if (![...body.keys()].some((k) => k.startsWith('doc_'))) { setError('Chọn ít nhất một file để bổ sung.'); return; }
+    picked.forEach(([key, fs]) => fs.forEach((f) => body.append(key, f)));
     setSaving(true);
     try {
       onDone(await api.tuitionExemption.supplement(app.id, body));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Không gửi được hồ sơ bổ sung.');
-      if (e instanceof ApiError && e.data.errors) setErrors(e.data.errors as Record<string, string[]>);
+      setError(e instanceof ApiError ? e.message : 'Không gửi được hồ sơ bổ sung. Kiểm tra kết nối rồi gửi lại.');
+      if (e instanceof ApiError && e.data.errors) {
+        const errs = e.data.errors as Record<string, string[]>;
+        setErrors(errs);
+        const first = Object.keys(errs).find((k) => k.startsWith('doc_'));
+        if (first) focusField(first);
+      }
     } finally {
       setSaving(false);
     }
@@ -62,41 +89,25 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
 
   return (
     <div className="space-y-4 rounded-lg border border-line bg-white p-4">
+      <p className="text-meta text-muted">
+        Chụp thẳng, rõ cả 4 góc, không lóa.
+        {limits && ` PDF tối đa ${limits.max_pdf_mb} MB, ảnh JPG/PNG/HEIC tối đa ${limits.max_image_mb} MB mỗi ảnh.`}
+      </p>
       {(app.supplement_targets ?? []).map((c) => (
         <div key={c.code} className="space-y-2">
           <div className="text-sm font-semibold text-ink">{c.name}</div>
           {c.review_note && <p className="text-meta text-warning-text">{c.review_note}</p>}
           {c.documents.map((d) => {
             const key = `doc_${c.code}__${d.doc_type}`;
-            const list = files[key] ?? [];
             return (
-              <div key={key} className="rounded-lg border border-line2 bg-surface-subtle px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-[160px] flex-1 text-meta text-ink">
-                    {d.label}
-                    {d.invalid_note && <span className="block text-xs text-warning-text">Lý do không hợp lệ: {d.invalid_note}</span>}
-                  </span>
-                  <label className={cn(ui.btnOutline, 'h-9 cursor-pointer coarse:h-11')}>
-                    <FileUp size={15} /> {list.length ? `${list.length} file` : 'Chọn file'}
-                    <input type="file" multiple accept={ACCEPT} className="hidden"
-                           onChange={(e) => { const fs = Array.from(e.target.files ?? []); setFiles((cur) => ({ ...cur, [key]: fs })); e.target.value = ''; }} />
-                  </label>
-                </div>
-                {list.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5">
-                    {list.map((f, i) => (
-                      <li key={`${f.name}-${i}`} className="flex items-center gap-1.5 text-xs text-muted">
-                        <span className="truncate">{f.name}</span>
-                        <button type="button" aria-label="Bỏ file" className="touch-target text-muted hover:text-danger-text"
-                                onClick={() => setFiles((cur) => ({ ...cur, [key]: list.filter((_, j) => j !== i) }))}>
-                          <X size={13} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {errors[key] && <p className="mt-1 text-xs text-danger-text">{errors[key][0]}</p>}
-              </div>
+              <DocumentSlot key={key} name={key} label={d.label} emptyLabel="Chưa chọn"
+                            required={app.status === 'awaiting_supplement' && !!d.invalid_note}
+                            note={d.invalid_note ? `Lý do không hợp lệ: ${d.invalid_note}` : undefined}
+                            list={files[key] ?? []} limits={limits} error={errors[key]?.[0]}
+                            onFiles={(l) => {
+                              setFiles((cur) => ({ ...cur, [key]: l }));
+                              setErrors((cur) => { const { [key]: _drop, ...rest } = cur; return rest; });
+                            }} />
             );
           })}
         </div>
@@ -116,17 +127,21 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
   );
 }
 
-function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: {
+function ApplicationBody({ app, award, limits, startSupplement, saving, setSaving, onUpdated, onError }: {
   app: TuitionExemptionApplication;
   award?: TuitionExemptionAward;
+  limits?: FileLimits;
+  /** Mở từ nút "Bổ sung / Nộp lại giấy tờ" ở trang tổng quan: hiện sẵn form, khỏi bấm lại cùng một nhãn. */
+  startSupplement?: boolean;
   saving: boolean;
   setSaving: (v: boolean) => void;
   onUpdated: (a: TuitionExemptionApplication) => void;
   onError: (msg: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const rejected = app.status === 'rejected';
   const awaiting = app.status === 'awaiting_supplement';
+  const [editing, setEditing] = useState(
+    !!startSupplement && (awaiting || (rejected && app.can_supplement && !app.supplement_overdue)));
   const snapshotRows = app.snapshot ? SNAPSHOT_ROWS.filter(([k]) => app.snapshot![k]) : [];
 
   const [opening, setOpening] = useState<number | null>(null);
@@ -169,7 +184,7 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
             ))}
           </ul>
           {editing ? (
-            <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
+            <SupplementForm key={app.row_version} app={app} limits={limits} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
             <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
@@ -187,7 +202,7 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
               Đợt đã đóng nên không bổ sung được nữa. Vui lòng liên hệ Phòng Công tác Sinh viên.
             </p>
           ) : app.can_supplement && (editing ? (
-            <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
+            <SupplementForm key={app.row_version} app={app} limits={limits} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
             <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
@@ -324,10 +339,14 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
   );
 }
 
-export function TuitionApplicationModal({ id, award, onClose, onUpdated }: {
+export function TuitionApplicationModal({ id, award, limits, startSupplement, onClose, onUpdated }: {
   id: number;
   /** Kết quả miễn giảm của kỳ chứa đơn (nếu Phòng CTSV đã nạp danh sách). */
   award?: TuitionExemptionAward;
+  /** Giới hạn file (từ state trang tổng quan) — có thì form bổ sung kiểm tra dung lượng ngay khi chọn. */
+  limits?: FileLimits;
+  /** Mở sẵn form bổ sung (đến từ nút "Bổ sung / Nộp lại giấy tờ"). */
+  startSupplement?: boolean;
   onClose: () => void;
   /** Gọi sau khi bổ sung thành công — trang tổng quan tải lại danh sách. */
   onUpdated?: () => void;
@@ -352,11 +371,12 @@ export function TuitionApplicationModal({ id, award, onClose, onUpdated }: {
         </div>
       )}
       {app ? (
-        <ApplicationBody app={app} award={award} saving={saving} setSaving={setSaving} onError={setError}
+        <ApplicationBody app={app} award={award} limits={limits} startSupplement={startSupplement}
+                         saving={saving} setSaving={setSaving} onError={setError}
                          onUpdated={(a) => { setApp(a); setError(''); onUpdated?.(); }} />
       ) : !error && (
-        <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
-          <Loader2 size={16} className="animate-spin" />Đang tải…
+        <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
+          <Loader2 size={16} className="animate-spin" aria-hidden />Đang tải…
         </p>
       )}
     </InsuranceModal>

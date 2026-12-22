@@ -2,8 +2,7 @@
 
 import { useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
-import { BASE } from '../../shared';
+import { BASE, LoadingBlock } from '../../shared';
 
 /**
  * Chi tiết đơn nay là pop-up trên trang tổng quan (như "Chi tiết" đơn BHYT).
@@ -18,9 +17,5 @@ export default function TuitionWaiverDetailRedirect() {
     router.replace(id ? `${BASE}?don=${id}` : BASE);
   }, [id, router]);
 
-  return (
-    <div className="flex h-48 items-center justify-center text-muted">
-      <Loader2 size={24} className="animate-spin" />
-    </div>
-  );
+  return <LoadingBlock className="h-48" />;
 }

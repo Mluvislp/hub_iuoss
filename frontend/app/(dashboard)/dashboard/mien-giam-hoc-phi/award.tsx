@@ -147,7 +147,7 @@ export function AwardCard({ awards }: { awards: TuitionExemptionAward[] }) {
             {awards.map((a) => (
               <button key={a.term_code} type="button" aria-pressed={a.term_code === award.term_code}
                       onClick={() => setTermCode(a.term_code)}
-                      className={cn(badge.base, 'px-2.5 py-1 transition-colors',
+                      className={cn(badge.base, 'px-2.5 py-1 transition-colors coarse:min-h-11',
                                     a.term_code === award.term_code ? badge.info : cn(badge.neutral, 'hover:bg-surface-muted'))}>
                 {a.term_label}
               </button>

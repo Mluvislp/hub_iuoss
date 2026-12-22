@@ -32,6 +32,7 @@ const DISABLED_BTN = cn(ui.btnOutline, 'w-full cursor-not-allowed border-line bg
 const SUBMITTED_BTN = cn(ui.btnOutline, 'w-full cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500');
 
 type AwardOf = (app: TuitionExemptionApplication) => TuitionExemptionAward | undefined;
+type OpenApp = (id: number, supplement?: boolean) => void;
 
 /** Ô kết quả của một đơn: số được giảm (kèm %) khi đã có kết quả; đơn Hoàn thành mà chưa có thì báo chờ. */
 function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAward | undefined): React.ReactNode {
@@ -80,7 +81,7 @@ function ActionNotice({ app, onOpen }: { app: TuitionExemptionApplication; onOpe
  * Danh sách dưới xl, bảng từ xl (bảng nhiều cột trong trang có sidebar bị ép cột ở md/lg).
  */
 function HistoryCard({ history, awardOf, onOpen }: {
-  history: TuitionExemptionApplication[]; awardOf: AwardOf; onOpen: (id: number) => void;
+  history: TuitionExemptionApplication[]; awardOf: AwardOf; onOpen: OpenApp;
 }) {
   return (
     <section className={ui.card}>
@@ -233,12 +234,14 @@ export default function TuitionWaiverPage() {
   const [state, setState] = useState<TuitionExemptionState | null>(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<number | null>(null);
+  const [openSupplement, setOpenSupplement] = useState(false);
   // Một kết quả / kỳ: đơn nào thuộc kỳ đó thì hiện kết quả của kỳ.
   const awardOf = useCallback<AwardOf>(
     (app) => state?.awards.find((a) => a.term_code === app.term_code), [state]);
   const openApp = openId ? state?.history.find((a) => a.id === openId) : undefined;
 
   const load = useCallback(() => {
+    setError('');
     api.tuitionExemption.state()
       .then(setState)
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Không tải được dữ liệu.'));
@@ -251,8 +254,14 @@ export default function TuitionWaiverPage() {
     if (id) setOpenId(id);
   }, [load]);
 
+  const open: OpenApp = (id, supplement = false) => {
+    setOpenSupplement(supplement);
+    setOpenId(id);
+  };
+
   function closeModal() {
     setOpenId(null);
+    setOpenSupplement(false);
     if (window.location.search) router.replace(BASE, { scroll: false });
   }
 
@@ -279,15 +288,16 @@ export default function TuitionWaiverPage() {
 
       {state && (
         <>
-          {state.application && <ActionNotice app={state.application} onOpen={setOpenId} />}
+          {state.application && <ActionNotice app={state.application} onOpen={(id) => open(id, true)} />}
           <AwardCard awards={state.awards} />
-          {state.history.length > 0 && <HistoryCard history={state.history} awardOf={awardOf} onOpen={setOpenId} />}
+          {state.history.length > 0 && <HistoryCard history={state.history} awardOf={awardOf} onOpen={open} />}
           <RoundsCard state={state} />
         </>
       )}
 
       {openId && (
-        <TuitionApplicationModal id={openId} award={openApp && awardOf(openApp)} onClose={closeModal} onUpdated={load} />
+        <TuitionApplicationModal id={openId} award={openApp && awardOf(openApp)} limits={state?.limits}
+                                 startSupplement={openSupplement} onClose={closeModal} onUpdated={load} />
       )}
 
       <p className="text-xs text-muted">

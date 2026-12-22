@@ -78,8 +78,12 @@ phải giữ:
   nằm ở `CODEBASE.md`.
 - **Dữ liệu là của phòng:** Hub không ghi vào bảng Dashboard sở hữu, trừ các ngoại lệ đã
   chốt. Giao diện không được hứa với sinh viên những việc backend không làm.
-- **Đang dở:** form nộp MGHP mới là khung (backend trả 501). Thông báo chung từ phòng
-  (`hub_announcements`) và SSO với WordPress chưa có.
+- **MGHP đã chạy đủ luồng sinh viên** (xác nhận với người dùng): nộp lần đầu, xác nhận
+  gia hạn ở đợt mới, bổ sung giấy khi bị từ chối vì thiếu/sai/hết hạn (hạn = giờ đóng
+  đợt), xem trạng thái và kết quả miễn giảm. Mỗi đợt chọn **đúng một** trong 11 nhóm đối
+  tượng và tải giấy tờ của nhóm đó. Tính năng bật bằng cờ `FEATURE_TUITION_WAIVER`, hiện
+  **tắt mặc định trên production**. Nghiệp vụ chi tiết: `dashboard_iuoss/docs/TUITION_EXEMPTION.md`.
+- **Đang dở:** thông báo chung từ phòng (`hub_announcements`) và SSO với WordPress chưa có.
 
 ## Brand Commitments
 
