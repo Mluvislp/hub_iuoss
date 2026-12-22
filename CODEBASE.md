@@ -28,6 +28,7 @@ trước giấy tờ (`core/document_preview.py` → Dashboard `/documents/inter
 | Địa chỉ & cá nhân | `offcampus.py` (`mode` ngoại trú / địa chỉ) · `profile_changes.py` ⇄ · `personal_info.py` · `address_service.py` / `address_validators.py` ⇄ · `cccd.py` (đọc QR) |
 | BHYT | `insurance_contract.py` ⇄ (giống hệt) · `insurance_workflow.py` · `insurance_history*.py` ⇄ · `insurance_submission.py` · `insurance_files.py` (MIME/HEIC) · `insurance_editing.py` · `external_insurance_models.py` · `hospital_change_models.py` |
 | Khám sức khỏe | `health_check.py` · `health_check_models.py` · `health_check_result.py` (SCHEMA ⇄ `result_fields.py`) · `health_check_slots.py` ⇄ |
+| Miễn giảm học phí | `tuition_exemption_contract.py` ⇄ (giống hệt Dashboard) · `tuition_exemption.py` (đọc đợt/danh mục/đơn/kết quả; nộp + bổ sung là KHUNG) · `tuition_exemption_history.py` · `tuition_exemption_models.py` (4 bảng `hub_tuition_*`) · `api/tuition_exemption_views.py` |
 | Bằng THPT | `diploma.py` · `diploma_models.py` |
 | Lễ tốt nghiệp | `graduation.py` · `graduation_models.py` · `api/graduation_views.py` · `api/graduation_auth.py` (phiên riêng) |
 | Hỏi đáp | `tickets.py` · `ticket_models.py` · `richtext.py` ⇄ · `templates/emails/ticket_staff.html` |
@@ -43,7 +44,7 @@ Lệnh quản trị: `backfill_insurance_workflow`, `backfill_student_images` (m
 **API** — `core/api/urls.py` (~70 route), nhóm: `health/` · `features/` · `auth/…` · `dashboard/` · `health-insurance/…`
 (registrations, external, hospital-change) · `requests/…` (+ `availability/`, `preview/`, `<id>/comments|soft-copy/`,
 `<loại>/form/` ×6) · `submissions/…` · `personal-info/` · `offcampus/…` · `address-declaration/…` · `graduation/…` · `volunteer-events/…` · `civic/…` ·
-`health-check/…` · `diploma/…` · `tickets/…` · `student-images/…` · `locations/…` · `hospitals/`.
+`health-check/…` · `tuition-exemption/…` · `diploma/…` · `tickets/…` · `student-images/…` · `locations/…` · `hospitals/`.
 
 ## Frontend
 
@@ -59,6 +60,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `khai-bao-ngoai-tru` | **tạm đóng** (`FEATURE_OFFCAMPUS`) |
 | `thong-tin-ca-nhan` | thông tin cá nhân — 7 cụm gửi duyệt (`FEATURE_PERSONAL_INFO`) |
 | `kham-suc-khoe` | khám sức khỏe định kỳ |
+| `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí: đợt, đơn, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`) |
 | `bang-tot-nghiep` | nộp bằng THPT (`FEATURE_DIPLOMA`) |
 | `hoi-dap` · `/new` · `/[id]` | hỏi đáp (`FEATURE_SUPPORT_TICKETS`) |
 | `requests` · `/new` · `/[id]` · `/{other,deferment,thuong-binh,bank-loan,english,conduct-score}` | yêu cầu giấy tờ (`FEATURE_DOCUMENT_REQUESTS`) |

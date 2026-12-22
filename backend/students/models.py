@@ -399,6 +399,7 @@ class StudentFamilyMember(models.Model):
 
     REL_FATHER = "FATHER"
     REL_MOTHER = "MOTHER"
+    REL_GUARDIAN = "GUARDIAN"
 
     student = models.ForeignKey(
         Student, on_delete=models.DO_NOTHING,
@@ -437,7 +438,12 @@ class StudentHighSchool(models.Model):
 
 
 class StudentBankAccount(models.Model):
-    """Tài khoản ngân hàng — Dashboard sở hữu, Hub CHỈ ĐỌC. `bank_name` là chữ tự do."""
+    """Tài khoản ngân hàng — Dashboard sở hữu, Hub CHỈ ĐỌC. `bank_name` là chữ tự do.
+
+    MGHP dùng để điền sẵn ô tài khoản hoàn tiền; SV sửa thì chỉ sửa ảnh chụp trong
+    đơn (`hub_tuition_exemption_applications`), KHÔNG ghi vào bảng này.
+    `is_current` = dòng đang dùng, không phải "còn hiệu lực".
+    """
 
     student = models.ForeignKey(
         Student, on_delete=models.DO_NOTHING,
@@ -503,3 +509,161 @@ class VnEthnicity(models.Model):
 
     def __str__(self):
         return self.name
+
+
+# ── Miễn giảm học phí — các bảng Dashboard sở hữu, Hub CHỈ ĐỌC ───────────────
+# Bản đầy đủ (kèm ghi chú nghiệp vụ): dashboard_iuoss/tuition/models.py.
+# Schema: dashboard_iuoss/docs/sql/20260930_mghp_schema.sql.
+
+class TuitionExemptionCategory(models.Model):
+    """Đối tượng MGHP. Hub chỉ cho chọn dòng `is_active`."""
+
+    id = models.BigAutoField(primary_key=True)
+    code = models.CharField(max_length=32, unique=True)
+    name_vi = models.CharField(max_length=255)
+    description = models.TextField(null=True, blank=True)
+    required_documents = models.JSONField(null=True, blank=True)
+    resubmit_policy = models.CharField(max_length=16)
+    sort_order = models.SmallIntegerField(default=0)
+    is_active = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_categories"
+        ordering = ["sort_order", "code"]
+
+    def __str__(self):
+        return f"{self.code} — {self.name_vi}"
+
+
+class TuitionExemptionCategoryRate(models.Model):
+    """Mức % theo kỳ hiệu lực. Hub đọc để hiện mức dự kiến trên trang chọn đối tượng."""
+
+    id = models.BigAutoField(primary_key=True)
+    category = models.ForeignKey(TuitionExemptionCategory, on_delete=models.DO_NOTHING,
+                                 related_name="rates")
+    effective_from_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING,
+                                            related_name="+")
+    percent = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_category_rates"
+
+
+class TuitionExemptionRound(models.Model):
+    """Đợt nhận hồ sơ. Hub nhận đơn khi `is_active` và opens_at <= now <= closes_at."""
+
+    id = models.BigAutoField(primary_key=True)
+    academic_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
+    description = models.TextField(null=True, blank=True)
+    opens_at = models.DateTimeField()
+    closes_at = models.DateTimeField()
+    is_active = models.BooleanField(default=False)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_rounds"
+        ordering = ["-opens_at"]
+
+    @property
+    def title(self):
+        """Tên đợt suy từ học kỳ — bản đối ứng: `dashboard_iuoss/tuition/models.round_title`."""
+        t = self.academic_term
+        return f"Miễn giảm học phí Học kỳ {t.semester} - năm học {t.academic_year} - {t.academic_year + 1}"
+
+
+class TuitionExemptionBeneficiary(models.Model):
+    """SV ĐANG HƯỞNG MGHP theo từng diện — nguồn "lịch sử tham gia" để Hub quyết định
+    nút Nộp hồ sơ / Xác nhận gia hạn / Bổ sung. Dashboard ghi (nạp Excel danh sách cũ,
+    duyệt đơn); Hub CHỈ ĐỌC. Schema: 20260930_mghp_beneficiaries.sql."""
+
+    id = models.BigAutoField(primary_key=True)
+    student = models.ForeignKey(Student, on_delete=models.DO_NOTHING,
+                                related_name="tuition_exemption_benefits")
+    category = models.ForeignKey(TuitionExemptionCategory, on_delete=models.DO_NOTHING,
+                                 related_name="+")
+    status = models.CharField(max_length=16)
+    source = models.CharField(max_length=16)
+    last_verified_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
+    # Nạp Excel: thông tin riêng của diện — điền sẵn form khi SV chưa có đơn.
+    category_details = models.JSONField(null=True)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_beneficiaries"
+
+
+class StudentTuitionFee(models.Model):
+    """Học phí một SV một kỳ. Hub chỉ đọc dòng của chính SV đăng nhập."""
+
+    id = models.BigAutoField(primary_key=True)
+    student = models.ForeignKey(Student, on_delete=models.DO_NOTHING, related_name="tuition_fees")
+    academic_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
+    fee_amount_vnd = models.BigIntegerField()
+
+    class Meta:
+        managed = False
+        db_table = "student_tuition_fees"
+
+
+class TuitionExemptionAward(models.Model):
+    """Kết quả MGHP một SV một kỳ — Dashboard nạp từ Excel danh sách kèm quyết định
+    (`award_import_service.py`) hoặc tự tính từ đợt (`round_calc.py`) — cột `source`: import | calc.
+    Hub CHỈ đọc dòng của chính SV đăng nhập. Cố ý không khai cột nội bộ (lô import,
+    người sửa)."""
+
+    id = models.BigAutoField(primary_key=True)
+    student = models.ForeignKey(Student, on_delete=models.DO_NOTHING, related_name="tuition_exemption_awards")
+    academic_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
+    section_title = models.CharField(max_length=500, null=True)
+    category = models.ForeignKey(TuitionExemptionCategory, on_delete=models.DO_NOTHING, null=True,
+                                 related_name="+")
+    # Chữ trong file Excel, chỉ có khi không khớp danh mục (category NULL).
+    category_label = models.CharField(max_length=255, null=True)
+    percent = models.DecimalField(max_digits=5, decimal_places=2, null=True)
+    first_fee_vnd = models.BigIntegerField(null=True)
+    retake_fee_vnd = models.BigIntegerField(null=True)
+    base_fee_vnd = models.BigIntegerField(null=True)
+    ceiling_vnd = models.BigIntegerField(null=True)
+    decree_amount_vnd = models.BigIntegerField(null=True)
+    school_support_vnd = models.BigIntegerField(null=True)
+    received_vnd = models.BigIntegerField()
+    payment_status = models.CharField(max_length=16, null=True)
+    note = models.CharField(max_length=500, null=True)
+    # Tài khoản trong file quyết định (dòng import); dòng calc để trống → đọc từ hồ sơ SV.
+    bank_account_number = models.CharField(max_length=64, null=True)
+    bank_account_holder = models.CharField(max_length=255, null=True)
+    bank_name = models.CharField(max_length=255, null=True)
+    source = models.CharField(max_length=16, default="import")
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_awards"
+
+
+class TuitionSpecialAreaWard(models.Model):
+    """Xã/phường đặc biệt khó khăn hoặc biên giới (mã vn_wards 2025) — Dashboard ghi, Hub
+    đọc để loại SV chọn đối tượng vùng ĐBKK mà xã thường trú trong hồ sơ không thuộc
+    danh sách. Schema: dashboard_iuoss/docs/sql/20261105_mghp_ceilings_special_wards.sql."""
+
+    ward_code = models.CharField(max_length=5, primary_key=True)
+    note = models.CharField(max_length=255, null=True)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_special_area_wards"
+
+
+class TuitionRareEthnicity(models.Model):
+    """Dân tộc thiểu số RẤT ÍT NGƯỜI do cán bộ nhập (mã dân tộc 2 ký tự = phần NN của
+    students.ethnicity "NN_tên") — Dashboard ghi, Hub đọc để kiểm đối tượng TSIN."""
+
+    ethnicity_code = models.CharField(max_length=2, primary_key=True)
+    note = models.CharField(max_length=255, null=True)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_rare_ethnicities"

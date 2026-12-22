@@ -1,7 +1,7 @@
 from django.urls import path
 from . import civic_views, diploma_views, volunteer_views
 from . import graduation_views as gv
-from . import health_check_views, submission_views, ticket_views, views
+from . import health_check_views, submission_views, ticket_views, tuition_exemption_views, views
 from .student_image_views import StudentImageFileView, StudentImagesView
 from .insurance_views import InsuranceDetailView, InsuranceEvidenceView, InsuranceImageView
 from .external_insurance_views import ExternalInsuranceView, ExternalInsuranceImageView
@@ -95,6 +95,19 @@ urlpatterns = [
          name="api_health_check_citizen_id"),
     path("health-check/cancel/", health_check_views.HealthCheckCancelView.as_view(),
          name="api_health_check_cancel"),
+
+    # Miễn giảm học phí (FEATURE_TUITION_WAIVER)
+    path("tuition-exemption/", tuition_exemption_views.TuitionExemptionView.as_view(),
+         name="api_tuition_exemption"),
+    path("tuition-exemption/applications/<int:pk>/",
+         tuition_exemption_views.TuitionExemptionDetailView.as_view(),
+         name="api_tuition_exemption_detail"),
+    path("tuition-exemption/applications/<int:pk>/supplement/",
+         tuition_exemption_views.TuitionExemptionSupplementView.as_view(),
+         name="api_tuition_exemption_supplement"),
+    path("tuition-exemption/applications/<int:pk>/documents/<int:document_id>/",
+         tuition_exemption_views.TuitionExemptionDocumentView.as_view(),
+         name="api_tuition_exemption_document"),
 
     # Sinh hoạt công dân — core/civic.py
     path("civic/", civic_views.CivicOverviewView.as_view(), name="api_civic"),

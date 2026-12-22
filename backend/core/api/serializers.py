@@ -292,3 +292,30 @@ class InsuranceRegistrationSerializer(serializers.Serializer):
 
     def validate_payment_receipt_image(self, value):
         return self._validate_file(value, "Ảnh biên lai thanh toán")
+
+
+class TuitionExemptionSubmitSerializer(serializers.Serializer):
+    """Hình dạng form nộp đơn Miễn giảm học phí (multipart/form-data).
+
+    CHỈ kiểm kiểu/độ dài. Bắt buộc/định dạng (CCCD, SĐT, ít nhất một đối tượng, giấy
+    tờ theo diện…) nằm ở `tuition_exemption_contract.validate_*` — thông báo tiếng Việt
+    theo từng ô, Hub và Dashboard dùng chung. Vì vậy các ô ở đây đều không bắt buộc.
+
+    Loại đơn (lần đầu / gia hạn) do HỆ THỐNG xác định, SV không gửi.
+    File KHÔNG khai ở đây: service gom từ request.FILES theo tên trường
+    `doc_<MÃ_ĐỐI_TƯỢNG>__<doc_type>` (lặp được nhiều file), ví dụ `doc_DT02__so_ho_ngheo`;
+    diện chưa khai danh sách giấy tờ dùng doc_type `general`.
+    """
+
+    request_key = serializers.CharField(max_length=80)
+    # Ô hồ sơ SV sửa được — khác hồ sơ thì thành yêu cầu chờ duyệt, không lưu vào đơn
+    citizen_id = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    citizen_id_issued_on = serializers.DateField(required=False, allow_null=True)
+    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    bank_account_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    bank_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    # Lưu trong đơn (hồ sơ không có)
+    guardian_relationship = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    # Ghi chú + đối tượng
+    previous_review_note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    category_codes = serializers.ListField(child=serializers.CharField(max_length=32), required=False)
