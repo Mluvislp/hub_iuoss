@@ -66,7 +66,6 @@ EVENT_LABELS = {
     'COMPLETED': 'Hoàn thành',
     'REJECTED': 'Từ chối',
     'REOPENED': 'Mở lại đơn',
-    'BANK_SYNCED': 'Cập nhật tài khoản vào hồ sơ',
     # Event của bộ trạng thái cũ (trước 06/10/2026) — giữ nhãn để timeline đơn cũ đọc được.
     'REVIEW_STARTED': 'Bắt đầu xét',
     'CATEGORY_REVIEWED': 'Xét đối tượng',
@@ -146,80 +145,33 @@ def validate_reason(code, text):
 # ── Kiểm dữ liệu form nộp đơn ────────────────────────────────────────────────
 PHONE_RE = re.compile(r'0\d{9}')
 CITIZEN_ID_RE = re.compile(r'\d{12}')
-BANK_ACCOUNT_RE = re.compile(r'[0-9A-Za-z]{4,30}')
 
-TEXT_FIELDS = (
-    'full_name', 'student_code', 'citizen_id', 'class_code', 'department_code',
-    'phone_number', 'bank_account_number', 'bank_account_holder', 'bank_name',
-    'father_full_name', 'father_phone', 'mother_full_name', 'mother_phone',
-    'guardian_full_name', 'guardian_phone', 'guardian_relationship',
-    'permanent_address', 'permanent_ward_code', 'previous_review_note',
-)
-REQUIRED_FIELDS = {   # tên ô viết như trong câu "Nhập …"
-    'full_name': 'họ và tên',
-    'student_code': 'MSSV',
+# Ô hồ sơ bắt buộc phải có khi nộp đơn (tên ô viết như trong câu "Nhập …"). Đơn KHÔNG lưu lại các ô
+# này: đọc từ hồ sơ SV; SV sửa trên form thì Hub gửi vào hàng chờ duyệt "Thông tin cá nhân".
+REQUIRED_PROFILE_FIELDS = {
     'citizen_id': 'số CCCD',
+    'citizen_id_issued_on': 'ngày cấp CCCD',
     'phone_number': 'số điện thoại',
     'bank_account_number': 'số tài khoản',
-    'bank_account_holder': 'tên chủ tài khoản',
     'bank_name': 'tên ngân hàng',
-    'permanent_address': 'địa chỉ thường trú',
 }
+# Ô lưu trong đơn (hồ sơ SV không có) → độ dài tối đa.
+APPLICATION_TEXT_FIELDS = {'guardian_relationship': 64, 'previous_review_note': 500}
 
 
 def _digits(value):
     return re.sub(r'[\s.\-]', '', value or '')
 
 
-def validate_application(data, today):
-    """Kiểm + chuẩn hóa dữ liệu form nộp đơn. `today` (date, giờ VN) do app truyền vì
-    file này không phụ thuộc Django.
+def clean_application(data):
+    """Chuẩn hóa các ô lưu trong đơn: {tên: chữ hoặc ''}."""
+    return {field: ' '.join(str(data.get(field) or '').split())[:limit]
+            for field, limit in APPLICATION_TEXT_FIELDS.items()}
 
-    Trả dict đã chuẩn hóa. Lỗi → WorkflowError có thuộc tính `errors` =
-    {field: [thông báo]} để form tô đỏ đúng ô.
-    """
-    out, errors = {}, {}
-    for field in TEXT_FIELDS:
-        value = data.get(field)
-        out[field] = ' '.join(str(value).split()) if value not in (None, '') else ''
-    for field, label in REQUIRED_FIELDS.items():
-        if not out[field]:
-            errors[field] = [f'Nhập {label}.']
 
-    out['citizen_id'] = _digits(out['citizen_id'])
-    if out['citizen_id'] and not CITIZEN_ID_RE.fullmatch(out['citizen_id']):
-        errors['citizen_id'] = ['Số CCCD gồm đúng 12 chữ số.']
-    for field in ('phone_number', 'father_phone', 'mother_phone', 'guardian_phone'):
-        out[field] = _digits(out[field])
-        if out[field] and not PHONE_RE.fullmatch(out[field]):
-            errors[field] = ['Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.']
-    out['bank_account_number'] = _digits(out['bank_account_number'])
-    if out['bank_account_number'] and not BANK_ACCOUNT_RE.fullmatch(out['bank_account_number']):
-        errors['bank_account_number'] = ['Số tài khoản chỉ gồm chữ và số (4–30 ký tự).']
-    out['bank_account_holder'] = out['bank_account_holder'].upper()
-
-    issued = data.get('citizen_id_issued_on')
-    if not issued:
-        errors['citizen_id_issued_on'] = ['Nhập ngày cấp CCCD.']
-    elif issued > today:
-        errors['citizen_id_issued_on'] = ['Ngày cấp CCCD không được sau hôm nay.']
-    out['citizen_id_issued_on'] = issued
-    out['date_of_birth'] = data.get('date_of_birth')
-
-    if not any(out[f] for f in ('father_full_name', 'mother_full_name', 'guardian_full_name')):
-        errors['father_full_name'] = ['Nhập họ tên cha, mẹ hoặc người giám hộ.']
-    for name, phone in (('father_full_name', 'father_phone'), ('mother_full_name', 'mother_phone'),
-                        ('guardian_full_name', 'guardian_phone')):
-        if out[name] and not out[phone] and phone not in errors:
-            errors[phone] = ['Nhập số điện thoại đi kèm họ tên.']
-    if out['guardian_full_name'] and not out['guardian_relationship']:
-        errors['guardian_relationship'] = ['Ghi quan hệ của người giám hộ với sinh viên.']
-
-    if errors:
-        exc = WorkflowError('Thông tin chưa hợp lệ, kiểm tra các ô được đánh dấu.')
-        exc.errors = errors
-        raise exc
-    return out
+def missing_profile_fields(fields):
+    """{ô: ['Nhập …']} cho các ô hồ sơ bắt buộc còn trống."""
+    return {f: [f'Nhập {label}.'] for f, label in REQUIRED_PROFILE_FIELDS.items() if not fields.get(f)}
 
 
 MAX_CATEGORIES_PER_APPLICATION = 1

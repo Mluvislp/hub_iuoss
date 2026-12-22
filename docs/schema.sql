@@ -388,43 +388,22 @@ CREATE TABLE `health_check_responses` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
--- ── Miễn giảm học phí (30/09/2026) — nguồn: dashboard_iuoss/docs/sql/20260930_mghp_schema.sql
--- + 20260930_mghp_add_guardian.sql (3 cột guardian_* trên bảng đơn). Chỉ chép 4 bảng
+-- ── Miễn giảm học phí (30/09/2026) — nguồn: dashboard_iuoss/docs/sql/20261222_mghp_production.sql
+-- + 20261222b_mghp_3nf.sql (đơn không lưu lại thông tin có trong hồ sơ SV). Chỉ chép 4 bảng
 -- hub_* ở đây; các bảng Dashboard sở hữu mà Hub đọc (tuition_exemption_categories,
 -- _category_rates, _rounds, student_tuition_fees, tuition_exemption_awards) xem ở file
 -- nguồn — tuition_exemption_awards: dashboard_iuoss/docs/sql/20261024_mghp_awards.sql
 -- (Hub chỉ đọc dòng của chính SV; không đọc cột lô import / người sửa).
 -- 05/11/2026 — dashboard_iuoss/docs/sql/20261105_mghp_ceilings_special_wards.sql: Hub đọc
 -- thêm tuition_special_area_wards (xã ĐBKK, chặn SV chọn TSKK khi xã thường trú trong hồ
--- sơ không thuộc danh sách) và cột tuition_exemption_awards.payable_vnd.
+-- sơ không thuộc danh sách).
 -- Cột ghi [DASH] = Dashboard được ghi.
 
 CREATE TABLE `hub_tuition_exemption_applications` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `student_id` bigint NOT NULL,
   `round_id` bigint NOT NULL,
-  -- Thông tin cá nhân (ảnh chụp)
-  `student_code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'MSSV lúc nộp',
-  `full_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `date_of_birth` date DEFAULT NULL,
-  `citizen_id` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Số CCCD',
-  `citizen_id_issued_on` date DEFAULT NULL,
-  `class_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `department_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `department_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `phone_number` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  -- Tài khoản nhận hoàn tiền (ảnh chụp — phương án A)
-  `bank_account_number` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `bank_account_holder` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `bank_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  -- Cha mẹ
-  `father_full_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `father_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `mother_full_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `mother_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  -- Địa chỉ thường trú
-  `permanent_address` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Địa chỉ đầy đủ dạng chữ',
-  `permanent_ward_code` char(5) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'vn_wards.code, không FK',
+  `guardian_relationship` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Quan hệ người giám hộ – SV (hồ sơ không có cột này)',
   -- Phân loại nộp lần đầu / đã được xét
   `submission_kind` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'first_time | previously_reviewed',
   `previous_review_note` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Đã xét ở kỳ nào (SV tự khai)',
@@ -436,12 +415,8 @@ CREATE TABLE `hub_tuition_exemption_applications` (
   `supplement_pending` tinyint(1) NOT NULL DEFAULT '0'                                       COMMENT 'Hub bật khi SV gửi bổ sung; [DASH] tắt khi Xác nhận bổ sung — 20261006_mghp_fees_and_status.sql',
   `supplemented_at` datetime(6) DEFAULT NULL                                                  COMMENT 'Lúc SV gửi bổ sung gần nhất (Hub ghi)',
   `supplement_reviewed_at` datetime(6) DEFAULT NULL                                           COMMENT '[DASH] lúc cán bộ xác nhận bổ sung',
-  `supplement_deadline` datetime(6) DEFAULT NULL                                              COMMENT 'Thôi dùng từ 06/10/2026 — hạn bổ sung = giờ đóng đợt',
   `reviewed_by_id` int DEFAULT NULL                                                           COMMENT '[DASH]',
   `reviewed_at` datetime(6) DEFAULT NULL                                                      COMMENT '[DASH]',
-  `bank_synced_at` datetime(6) DEFAULT NULL                                                   COMMENT '[DASH] lúc chép TK vào student_bank_accounts',
-  `bank_synced_by_id` int DEFAULT NULL                                                        COMMENT '[DASH]',
-  `workflow_version` smallint unsigned NOT NULL DEFAULT '1',
   `row_version` int unsigned NOT NULL DEFAULT '0' COMMENT 'Khóa lạc quan — cả hai app tăng khi ghi; [DASH] được ghi',
   `submitted_at` datetime(6) NOT NULL,
   `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -450,7 +425,6 @@ CREATE TABLE `hub_tuition_exemption_applications` (
   UNIQUE KEY `uq_htea_student_round` (`student_id`, `round_id`),
   KEY `idx_htea_round_status` (`round_id`, `status`),
   KEY `idx_htea_status_updated` (`status`, `updated_at`),
-  KEY `idx_htea_student_code` (`student_code`),
   CONSTRAINT `fk_htea_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_htea_round` FOREIGN KEY (`round_id`) REFERENCES `tuition_exemption_rounds` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_htea_kind` CHECK (`submission_kind` IN ('first_time','previously_reviewed'))
@@ -499,7 +473,6 @@ CREATE TABLE `hub_tuition_exemption_events` (
 
 CREATE TABLE `hub_tuition_exemption_documents` (
   `id` bigint NOT NULL AUTO_INCREMENT,
-  `application_id` bigint NOT NULL,
   `application_category_id` bigint DEFAULT NULL COMMENT 'Giấy này chứng minh đối tượng nào; NULL = giấy chung',
   `event_id` bigint NOT NULL,
   `doc_type` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Khớp required_documents[].doc_type',
@@ -517,10 +490,8 @@ CREATE TABLE `hub_tuition_exemption_documents` (
   `verified_at` datetime(6) DEFAULT NULL                                 COMMENT '[DASH]',
   `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (`id`),
-  KEY `idx_hted_application` (`application_id`, `is_superseded`, `id`),
   KEY `idx_hted_event` (`event_id`),
   KEY `idx_hted_expiry` (`expires_at`),
-  CONSTRAINT `fk_hted_application` FOREIGN KEY (`application_id`) REFERENCES `hub_tuition_exemption_applications` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_hted_app_category` FOREIGN KEY (`application_category_id`) REFERENCES `hub_tuition_exemption_application_categories` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_hted_event` FOREIGN KEY (`event_id`) REFERENCES `hub_tuition_exemption_events` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_hted_size` CHECK (`file_size_bytes` > 0)

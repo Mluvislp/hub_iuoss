@@ -20,7 +20,8 @@ import {
  *   1. Chọn đối tượng — SV TỰ CHỌN ĐÚNG MỘT (radio, không chọn sẵn). Diện đang hưởng lên đầu;
  *      các diện khác gom theo họ (`FAMILIES`). Diện không đủ điều kiện theo hồ sơ bị tắt, nêu lý do
  *      ngay trên thẻ thay cho pop-up.
- *   2. Thông tin — dữ liệu điền sẵn hiện dạng tóm tắt, bấm "Sửa" mới mở ô; thêm ô riêng của đối tượng.
+ *   2. Thông tin — đọc từ hồ sơ SV, hiện dạng tóm tắt, bấm "Sửa" mới mở ô; thêm ô riêng của đối tượng.
+ *      Đơn không lưu lại các ô này: ô SV sửa thành yêu cầu cập nhật hồ sơ chờ Phòng CTSV duyệt.
  *   3. Giấy tờ và cam đoan — mỗi giấy một ô chụp/chọn file, có xem trước và kiểm tra loại/dung lượng.
  *
  * Việc phải làm phụ thuộc `mode` do backend tính:
@@ -43,8 +44,14 @@ type Step = 1 | 2 | 3;
 
 const STEPS = ['Chọn đối tượng', 'Thông tin của bạn', 'Giấy tờ và cam đoan'] as const;
 
-type FieldItem = { name: string; label: string; type?: string; required?: boolean; wide?: boolean; hint?: string };
-const FIELD_GROUPS: { key: string; section: string; optional?: boolean; items: FieldItem[] }[] = [
+type FieldItem = {
+  name: string; label: string; type?: string; required?: boolean; wide?: boolean; hint?: string;
+  /** Chỉ xem: SV không sửa ở form này. */
+  readOnly?: boolean;
+  /** Chỉ hiện khi ô này có giá trị. */
+  when?: string;
+};
+const FIELD_GROUPS: { key: string; section: string; items: FieldItem[] }[] = [
   {
     key: 'contact',
     section: 'Giấy tờ tùy thân và liên hệ',
@@ -52,7 +59,7 @@ const FIELD_GROUPS: { key: string; section: string; optional?: boolean; items: F
       { name: 'citizen_id', label: 'Số CCCD', required: true },
       { name: 'citizen_id_issued_on', label: 'Ngày cấp CCCD', type: 'date', required: true },
       { name: 'phone_number', label: 'Số điện thoại', type: 'tel', required: true, hint: 'Số bạn đang dùng.' },
-      { name: 'permanent_address', label: 'Địa chỉ thường trú', required: true, wide: true },
+      { name: 'permanent_address', label: 'Địa chỉ thường trú', wide: true, readOnly: true },
     ],
   },
   {
@@ -60,26 +67,27 @@ const FIELD_GROUPS: { key: string; section: string; optional?: boolean; items: F
     section: 'Tài khoản nhận tiền miễn giảm',
     items: [
       { name: 'bank_account_number', label: 'Số tài khoản', required: true, hint: 'Kiểm tra kỹ: tiền miễn giảm được chuyển vào tài khoản đứng tên bạn. Phòng CTSV không chịu trách nhiệm nếu số tài khoản bị ghi sai.' },
-      { name: 'bank_account_holder', label: 'Tên chủ tài khoản', required: true },
+      { name: 'bank_account_holder', label: 'Tên chủ tài khoản', readOnly: true, hint: 'Tài khoản phải đứng tên bạn.' },
       { name: 'bank_name', label: 'Tên ngân hàng', required: true, wide: true },
     ],
   },
   {
     key: 'family',
     section: 'Cha mẹ / người giám hộ',
-    optional: true,
     items: [
-      { name: 'father_full_name', label: 'Họ tên cha' },
-      { name: 'father_phone', label: 'Số điện thoại cha', type: 'tel' },
-      { name: 'mother_full_name', label: 'Họ tên mẹ' },
-      { name: 'mother_phone', label: 'Số điện thoại mẹ', type: 'tel' },
-      { name: 'guardian_full_name', label: 'Họ tên người giám hộ (nếu có)' },
-      { name: 'guardian_phone', label: 'Số điện thoại người giám hộ', type: 'tel' },
-      { name: 'guardian_relationship', label: 'Quan hệ với bạn' },
+      { name: 'father_full_name', label: 'Họ tên cha', readOnly: true },
+      { name: 'father_phone', label: 'Số điện thoại cha', readOnly: true },
+      { name: 'mother_full_name', label: 'Họ tên mẹ', readOnly: true },
+      { name: 'mother_phone', label: 'Số điện thoại mẹ', readOnly: true },
+      { name: 'guardian_full_name', label: 'Họ tên người giám hộ', readOnly: true },
+      { name: 'guardian_phone', label: 'Số điện thoại người giám hộ', readOnly: true },
+      { name: 'guardian_relationship', label: 'Người giám hộ là gì của bạn', when: 'guardian_full_name' },
     ],
   },
 ];
 const INFO_FIELDS = new Set(FIELD_GROUPS.flatMap((g) => g.items.map((i) => i.name)));
+/** Ô SV sửa được — chỉ các ô này được lưu nháp và gửi lên. */
+const EDITABLE_FIELDS = FIELD_GROUPS.flatMap((g) => g.items.filter((i) => !i.readOnly).map((i) => i.name));
 
 /**
  * Họ đối tượng — chỉ là nhãn điều hướng để danh sách 11 diện không phải đọc một lèo.
@@ -195,6 +203,12 @@ function docsLabel(c: TuitionExemptionCategory) {
 type Draft = { step: Step; selected: string | null; fields: Record<string, string>; details: Details; at: string };
 const draftKey = (s: TuitionExemptionState) => `mghp-draft:${s.round?.id}:${s.prefill.student_code}`;
 
+/** Ô thông tin đọc từ hồ sơ; chủ tài khoản luôn là chính SV. */
+const profileFields = (s: TuitionExemptionState): Record<string, string> => (
+  { ...s.prefill.fields, bank_account_holder: s.prefill.full_name });
+const pickEditable = (values: Record<string, string>) => (
+  Object.fromEntries(Object.entries(values ?? {}).filter(([k]) => EDITABLE_FIELDS.includes(k))));
+
 function readDraft(key: string): Draft | null {
   try {
     const raw = window.sessionStorage.getItem(key);
@@ -300,10 +314,12 @@ function InfoGroup({
   editing: boolean;
   setEditing: (v: boolean) => void;
 }) {
-  const complete = group.items.every((i) => !i.required || (fields[i.name] ?? '').trim());
-  const hasError = group.items.some((i) => errors[i.name]?.[0]);
-  const filled = group.items.filter((i) => (fields[i.name] ?? '').trim()).length;
-  const showInputs = editing || !complete || hasError;
+  const items = group.items.filter((i) => !i.when || (fields[i.when] ?? '').trim());
+  const editable = items.some((i) => !i.readOnly);
+  const complete = items.every((i) => !i.required || (fields[i.name] ?? '').trim());
+  const hasError = items.some((i) => errors[i.name]?.[0]);
+  const filled = items.filter((i) => (fields[i.name] ?? '').trim());
+  const showInputs = editable && (editing || !complete || hasError);
   const headingId = `mghp-group-${group.key}`;
 
   return (
@@ -311,17 +327,20 @@ function InfoGroup({
       <div className={ui.cardHeader}>
         <h3 id={headingId} className={ui.sectionTitle}>
           {group.section}
-          {group.optional && <span className="text-xs font-normal text-muted">Không bắt buộc</span>}
         </h3>
-        {!showInputs && (
-          <button type="button" className={ui.btnSecondary} onClick={() => setEditing(true)}>
-            {group.optional && filled === 0 ? 'Khai thông tin' : 'Sửa'}
-          </button>
+        {editable && !showInputs && (
+          <button type="button" className={ui.btnSecondary} onClick={() => setEditing(true)}>Sửa</button>
         )}
       </div>
       {showInputs ? (
         <div className="px-5 py-4 grid gap-4 sm:grid-cols-2">
-          {group.items.map((f) => (
+          {items.map((f) => (f.readOnly ? (
+            <div key={f.name} className={cn('min-w-0', f.wide && 'sm:col-span-2')}>
+              <span className={ui.fieldLabel}>{f.label}</span>
+              <p className="text-sm text-ink break-words">{fields[f.name] || '—'}</p>
+              {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
+            </div>
+          ) : (
             <label key={f.name} className={cn('min-w-0', f.wide && 'sm:col-span-2')}>
               <span className={ui.fieldLabel}>
                 {f.label}{f.required && <span className="text-danger-text" aria-hidden> *</span>}
@@ -334,13 +353,13 @@ function InfoGroup({
               {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
               <FieldError errors={errors} name={f.name} />
             </label>
-          ))}
+          )))}
         </div>
-      ) : group.optional && filled === 0 ? (
-        <p className="px-5 py-3 text-sm text-muted">Chưa khai. Đối tượng của bạn cần thông tin này thì bấm "Khai thông tin".</p>
+      ) : filled.length === 0 ? (
+        <p className="px-5 py-3 text-sm text-muted">Hồ sơ chưa có thông tin này. Liên hệ Phòng CTSV để cập nhật.</p>
       ) : (
         <div className="px-5 py-1">
-          {group.items.filter((i) => !group.optional || (fields[i.name] ?? '').trim()).map((f) => (
+          {items.filter((i) => i.required || (fields[i.name] ?? '').trim()).map((f) => (
             <div key={f.name} className={ui.dtRow}>
               <span className={ui.dtLabel}>{f.label}</span>
               <span className={ui.dtValue}>
@@ -456,13 +475,13 @@ export default function TuitionWaiverSubmitPage() {
     api.tuitionExemption.state()
       .then((s) => {
         setState(s);
-        let nextFields = s.prefill.fields;
+        let nextFields = profileFields(s);
         const d = s.round && s.plan && !s.application ? readDraft(draftKey(s)) : null;
         const all = s.plan ? [...s.plan.renewals, ...s.plan.others] : [];
         const draftCat = d?.selected ? all.find((c) => c.code === d.selected) : undefined;
         let startStep: Step = 1;
         if (d) {
-          nextFields = { ...nextFields, ...d.fields };
+          nextFields = { ...nextFields, ...pickEditable(d.fields) };
           if (draftCat && s.plan && !profileReasons(draftCat, s.plan).length) {
             setSelected(draftCat.code);
             setDetails(d.details ?? {});
@@ -483,7 +502,7 @@ export default function TuitionWaiverSubmitPage() {
   // Lưu nháp sau mỗi thay đổi do SV làm (chỉ chữ — File không lưu được).
   useEffect(() => {
     if (!state || !dirty.current || submittedId !== null) return;
-    writeDraft(draftKey(state), { step, selected, fields, details, at: new Date().toISOString() });
+    writeDraft(draftKey(state), { step, selected, fields: pickEditable(fields), details, at: new Date().toISOString() });
   }, [state, step, selected, fields, details, submittedId]);
 
   // Back/Forward của trình duyệt đổi bước (các mục lịch sử cùng URL do goTo đẩy vào).
@@ -575,7 +594,7 @@ export default function TuitionWaiverSubmitPage() {
     if (!state) return;
     clearDraft(draftKey(state));
     dirty.current = false;
-    setFields(state.prefill.fields);
+    setFields(profileFields(state));
     setSelected(null);
     setDetails({});
     setFiles({});
@@ -700,13 +719,7 @@ export default function TuitionWaiverSubmitPage() {
 
     const body = new FormData();
     body.set('request_key', requestKey.current);
-    const p = state.prefill;
-    body.set('full_name', p.full_name);
-    body.set('student_code', p.student_code);
-    if (p.date_of_birth) body.set('date_of_birth', p.date_of_birth);
-    body.set('class_code', p.class_code);
-    body.set('department_code', p.department_code);
-    Object.entries(fields).forEach(([k, v]) => { if (v) body.set(k, v.trim()); });
+    Object.entries(pickEditable(fields)).forEach(([k, v]) => { if (v) body.set(k, v.trim()); });
     body.append('category_codes', chosen.code);
     chosen.fields.forEach((f) => {
       const v = details[f.name];
@@ -949,12 +962,10 @@ export default function TuitionWaiverSubmitPage() {
                               setDetail={(n, v) => { touch(); dropError(`detail_${n}`); setDetails((cur) => ({ ...cur, [n]: v })); setIneligible(''); }} />
             )}
 
-            {p.source !== 'profile' && (
-              <p className="text-meta text-muted">
-                Thông tin dưới đây lấy từ {p.source === 'previous_application' ? 'đơn gần nhất của bạn' : 'hồ sơ miễn giảm Phòng CTSV đang lưu'}.
-                Kiểm tra lại, có thay đổi thì bấm "Sửa".
-              </p>
-            )}
+            <p className="text-meta text-muted">
+              Thông tin dưới đây lấy từ hồ sơ của bạn. Bạn sửa ở đây thì Phòng CTSV duyệt xong mới cập nhật vào hồ sơ.
+              {p.pending.length > 0 && ' Có thông tin bạn gửi trước đó đang chờ duyệt, đang hiện theo giá trị bạn đã gửi.'}
+            </p>
 
             {FIELD_GROUPS.map((g) => (
               <InfoGroup key={g.key} group={g} fields={fields} errors={errors}

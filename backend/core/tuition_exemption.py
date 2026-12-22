@@ -16,8 +16,9 @@ từng diện được ghi vào payload event SUBMITTED (`categories: {mã: conf
 Quy tắc ghi (cùng khuôn BHYT):
   - request_key chống gửi trùng; transaction.atomic; khóa dòng students (select_for_update).
   - Kiểm lại đợt còn mở Ở SERVER; UNIQUE (student, round) chặn đơn thứ hai.
-  - Thông tin form chỉ lưu vào đơn (ảnh chụp) — KHÔNG ghi students* hay
-    student_bank_accounts (Dashboard sở hữu, phương án A).
+  - Đơn KHÔNG lưu lại thông tin cá nhân: form đọc từ hồ sơ SV (`profile_fields`). SV sửa
+    CCCD / SĐT / tài khoản → `hub_profile_change_requests` chờ cán bộ duyệt ở trang "Thông tin
+    cá nhân" của Dashboard, cùng transaction với đơn. Hub không ghi thẳng vào students*.
   - File kiểm bằng NỘI DUNG (PDF: chữ ký %PDF-; ảnh: insurance_files.inspect_upload,
     HEIC → JPEG), lưu MEDIA_ROOT/tuition_private/<đơn>/<uuid>.<đuôi>; lỗi DB thì xóa file.
 """
@@ -31,8 +32,9 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from students.models import (
+    ProfileChangeRequest,
     Student,
-    StudentBankAccount,
+    StudentFamilyMember,
     TuitionExemptionAward,
     TuitionExemptionBeneficiary,
     TuitionExemptionCategory,
@@ -61,14 +63,14 @@ STORAGE_DIR = "tuition_private"
 FILE_FIELD_PREFIX = "doc_"
 FILE_FIELD_SEP = "__"          # doc_<MÃ_DIỆN>__<doc_type>
 
-# Cột ảnh chụp chép sang đơn — cũng là cột điền sẵn từ đơn trước khi gia hạn.
-SNAPSHOT_FIELDS = (
-    "citizen_id", "citizen_id_issued_on", "phone_number",
-    "bank_account_number", "bank_account_holder", "bank_name",
-    "father_full_name", "father_phone", "mother_full_name", "mother_phone",
-    "guardian_full_name", "guardian_phone", "guardian_relationship",
-    "permanent_address", "permanent_ward_code",
-)
+# Ô SV sửa được trên form → target trong `core/profile_changes.py` (luôn chờ duyệt).
+EDITABLE_FIELDS = {
+    "citizen_id": "student.citizen_id", "citizen_id_issued_on": "student.citizen_id",
+    "phone_number": "contact.mobile_phone",
+    "bank_account_number": "bank.account", "bank_name": "bank.account",
+}
+_FAMILY = {StudentFamilyMember.REL_FATHER: "father", StudentFamilyMember.REL_MOTHER: "mother",
+           StudentFamilyMember.REL_GUARDIAN: "guardian"}
 
 
 class TuitionExemptionError(ValueError):
@@ -293,67 +295,112 @@ def _iso_date(value):
     return ""
 
 
-def build_prefill(student):
-    """Giá trị điền sẵn cho form. Đã có đơn trước → chép ảnh chụp của đơn gần nhất
-    (gia hạn chỉ cần kiểm lại). Chưa có → lấy từ hồ sơ (chỉ đọc). SV sửa trên form;
-    phần sửa chỉ nằm trong đơn.
+def profile_fields(student):
+    """(các ô thông tin của form, [ô đang chờ duyệt]) đọc từ hồ sơ SV. Cụm có yêu cầu sửa đang chờ
+    duyệt thì lấy giá trị SV vừa gửi — để lần sau SV không phải nhập lại."""
+    pending = pc.pending_map(student)
+    waiting = []
 
-    TODO(mghp): cha mẹ từ student_family_members (Hub chưa có model).
-    """
+    def read(target):
+        conf = pc.spec(target)
+        if target not in pending:
+            return conf["read"](student)
+        waiting.extend(f for f, t in EDITABLE_FIELDS.items() if t == target)
+        return pc.load_value(conf, pending[target].new_value)
+
+    cccd, bank = read("student.citizen_id") or {}, read("bank.account") or {}
+    permanent = addr.get_permanent(student)
+    fields = {
+        "citizen_id": cccd.get("number") or "",
+        "citizen_id_issued_on": _iso_date(cccd.get("issue_date")),
+        "phone_number": read("contact.mobile_phone") or "",
+        "bank_account_number": bank.get("account_number") or "",
+        "bank_name": bank.get("bank_name") or "",
+        "permanent_address": addr.format_address(permanent) if permanent else "",
+    }
+    for prefix in _FAMILY.values():
+        fields[f"{prefix}_full_name"] = fields[f"{prefix}_phone"] = ""
+    seen = set()
+    for row in StudentFamilyMember.objects.filter(student=student, relationship__in=_FAMILY).order_by("-id"):
+        if row.relationship in seen:
+            continue
+        seen.add(row.relationship)
+        fields[f"{_FAMILY[row.relationship]}_full_name"] = (row.full_name or "").strip()
+        fields[f"{_FAMILY[row.relationship]}_phone"] = (row.phone or "").strip()
+    return fields, waiting
+
+
+def collect_profile_changes(student, data):
+    """So form với hồ sơ → (giá trị cuối của các ô sửa được, [(target, giá trị mới)], lỗi {ô: […]}).
+    Ô không gửi hoặc để trống = giữ như hồ sơ. Kiểm giá trị mới bằng luật của `profile_changes`."""
+    current, _ = profile_fields(student)
+    values = {}
+    for f in EDITABLE_FIELDS:
+        raw = data.get(f)
+        raw = raw.isoformat() if hasattr(raw, "isoformat") else " ".join(str(raw or "").split())
+        values[f] = raw or current[f]
+    errors = contract.missing_profile_fields(values)
+    if values["citizen_id_issued_on"] > timezone.localdate().isoformat():
+        errors["citizen_id_issued_on"] = ["Ngày cấp CCCD không được sau hôm nay."]
+
+    def changed(*names):
+        return any(values[f] != current[f] for f in names) and not any(f in errors for f in names)
+
+    proposals = []
+    if changed("citizen_id", "citizen_id_issued_on"):
+        profile = pc.spec("student.citizen_id")["read"](student)
+        issued = datetime.strptime(values["citizen_id_issued_on"], "%Y-%m-%d").strftime("%d/%m/%Y")
+        proposals.append(("citizen_id", {
+            "number": values["citizen_id"], "issue_date": issued,
+            "issue_place": profile["issue_place"] if profile["number"] == values["citizen_id"] else ""}))
+    if changed("phone_number"):
+        proposals.append(("phone_number", values["phone_number"]))
+    if changed("bank_account_number", "bank_name"):
+        profile = pc.spec("bank.account")["read"](student)
+        proposals.append(("bank_account_number", {
+            "account_number": values["bank_account_number"], "bank_name": values["bank_name"],
+            "branch_address": (profile["branch_address"]
+                               if profile["account_number"] == values["bank_account_number"] else "")}))
+    changes = []
+    for field, value in proposals:
+        target = EDITABLE_FIELDS[field]
+        try:
+            changes.append((target, pc.spec(target)["clean"](value, student)))
+        except pc.ChangeError as exc:
+            errors[field] = [str(exc)]
+    return values, changes, errors
+
+
+def build_prefill(student):
+    """Dữ liệu điền sẵn cho form: thông tin cá nhân luôn từ hồ sơ; thông tin riêng của diện (hồ sơ
+    không có) từ đơn gần nhất, chưa có đơn thì từ danh sách đang hưởng Phòng CTSV đã nạp."""
     dept = student.current_department
-    base = {
+    fields, waiting = profile_fields(student)
+    out = {
         "student_code": student.current_student_code,
         "full_name": student.full_name,
         "date_of_birth": student.date_of_birth.isoformat() if student.date_of_birth else None,
         "class_code": student.class_code or "",
-        "department_code": dept.code if dept else "",
         "department_name": dept.name_vi if dept else "",
         "major_name": student_major(student)[1],
+        "fields": fields,
+        "pending": waiting,
+        "category_details": None,
     }
     previous = (TuitionExemptionApplication.objects.filter(student=student)
                 .order_by("-submitted_at", "-id").first())
+    fields["guardian_relationship"] = (previous.guardian_relationship or "") if previous else ""
     if previous is not None:
-        fields = {f: getattr(previous, f) or "" for f in SNAPSHOT_FIELDS}
-        fields["citizen_id_issued_on"] = (previous.citizen_id_issued_on.isoformat()
-                                          if previous.citizen_id_issued_on else "")
         link = previous.categories.select_related("category").first()
-        return {**base, "fields": fields, "source": "previous_application",
-                # Thông tin riêng đã khai lần trước — form chỉ điền lại nếu SV chọn đúng đối tượng đó.
-                "category_details": ({"code": link.category.code, "values": previous.category_details}
-                                     if link and previous.category_details else None)}
-
-    # SV hưởng từ trước khi có hệ thống: Phòng CTSV nạp danh sách đang hưởng. Từ 11/2026 file
-    # chỉ còn MSSV/CCCD + đối tượng + ô riêng; thông tin chung đọc từ hồ sơ (nhánh dưới). Bản
-    # nạp cũ còn khóa "fields" (cán bộ nhập tay đủ thông tin) thì vẫn dùng.
+        if link and previous.category_details:
+            out["category_details"] = {"code": link.category.code, "values": previous.category_details}
+        return out
     imported = (TuitionExemptionBeneficiary.objects.filter(student=student, status="active",
-                                                           application_data__isnull=False)
+                                                           category_details__isnull=False)
                 .select_related("category").order_by("-updated_at", "-id").first())
-    data = (imported.application_data or {}) if imported is not None else {}
-    imported_details = ({"code": data.get("category_code") or imported.category.code,
-                         "values": data.get("category_details")}
-                        if data.get("category_details") else None)
-    if data.get("fields"):
-        fields = {f: "" for f in SNAPSHOT_FIELDS}
-        fields.update({f: str(v or "") for f, v in data["fields"].items() if f in fields})
-        return {**base, "fields": fields, "source": "beneficiary_import",
-                "category_details": imported_details}
-
-    profile = pc.read_profile(student)
-    cccd = profile.get("student.citizen_id", {}).get("value") or {}
-    bank = (StudentBankAccount.objects.filter(student=student, is_current=True)
-            .order_by("-id").first())
-    permanent = addr.get_effective(student, "CURRENT_STD") or addr.get_effective(student, "CURRENT")
-    fields = {f: "" for f in SNAPSHOT_FIELDS}
-    fields.update({
-        "citizen_id": cccd.get("number") or "",
-        "citizen_id_issued_on": _iso_date(cccd.get("issue_date")),
-        "phone_number": profile.get("contact.mobile_phone", {}).get("value") or "",
-        "bank_account_number": bank.account_number if bank else "",
-        "bank_name": bank.bank_name if bank else "",
-        "permanent_address": addr.format_address(permanent) if permanent else "",
-        "permanent_ward_code": (permanent.ward_code or "") if permanent else "",
-    })
-    return {**base, "fields": fields, "source": "profile", "category_details": imported_details}
+    if imported is not None and imported.category_details:
+        out["category_details"] = {"code": imported.category.code, "values": imported.category_details}
+    return out
 
 
 def _category_modes(app):
@@ -372,7 +419,7 @@ def serialize_application(app, *, with_details=False):
         "term_label": _term_label(_term_key(app.round.academic_term)),
         "submission_kind": app.submission_kind,
         "submission_kind_label": contract.SUBMISSION_KINDS.get(app.submission_kind, app.submission_kind),
-        "major_name": app.major_name or "",
+        "major_name": student_major(app.student)[1],
         "status": app.status,
         "status_label": contract.status_label(app.status),
         "submitted_at": app.submitted_at.isoformat(),
@@ -412,8 +459,9 @@ def serialize_application(app, *, with_details=False):
             for d in app.documents.filter(is_superseded=False)
             .select_related("application_category__category").order_by("id")
         ]
-        data["snapshot"] = {f: (getattr(app, f).isoformat() if f == "citizen_id_issued_on" and app.citizen_id_issued_on
-                                else getattr(app, f) or "") for f in SNAPSHOT_FIELDS}
+        # Theo hồ sơ hiện tại của SV (đơn không lưu ảnh chụp); ô chờ duyệt hiện giá trị vừa gửi.
+        fields, data["profile_pending"] = profile_fields(app.student)
+        data["profile"] = {**fields, "guardian_relationship": app.guardian_relationship or ""}
         data["supplement_targets"] = supplement_targets(app) if fixable else []
         link = app.categories.select_related("category").first()
         data["category_details"] = [
@@ -451,12 +499,15 @@ def awards(student):
     rows = (TuitionExemptionAward.objects.filter(student=student)
             .select_related("academic_term", "category")
             .order_by("-academic_term__academic_year", "-academic_term__semester"))
+    own_bank = pc.spec("bank.account")["read"](student)
     out = []
     for a in rows:
         term = a.academic_term
         fee = a.base_fee_vnd if a.base_fee_vnd is not None else a.first_fee_vnd
-        payable = a.payable_vnd if a.payable_vnd is not None else (
-            max(fee - a.received_vnd, 0) if fee is not None else None)
+        payable = max(fee - a.received_vnd, 0) if fee is not None else None
+        # Dòng nạp Excel: tài khoản ghi trong quyết định; dòng hệ thống tính: tài khoản trong hồ sơ.
+        account, bank_name = ((own_bank["account_number"], own_bank["bank_name"]) if a.source == "calc"
+                              else (a.bank_account_number, a.bank_name))
         # Đối tượng nhà nước chi trả bị giới hạn bởi mức trần: phần vượt trần do Trường hỗ trợ tiếp.
         capped = (a.ceiling_vnd is not None and (a.decree_amount_vnd or 0) > 0
                   and (a.school_support_vnd or 0) > 0)
@@ -465,7 +516,7 @@ def awards(student):
             "term_code": term.term_code,
             "term_label": _term_label(_term_key(term)),
             "basis": _award_basis(a.section_title),
-            "category": (a.category.name_vi if a.category else None) or a.category_label or a.category_code or "",
+            "category": (a.category.name_vi if a.category else a.category_label) or "",
             "percent": float(a.percent) if a.percent is not None else None,
             "first_fee_vnd": a.first_fee_vnd,
             "retake_fee_vnd": a.retake_fee_vnd or 0,
@@ -480,8 +531,8 @@ def awards(student):
             "payment_status": a.payment_status,
             "payment_label": PAYMENT_LABELS.get(a.payment_status, ""),
             "note": a.note or "",
-            "bank_account": _mask_account(a.bank_account_number),
-            "bank_name": a.bank_name or "",
+            "bank_account": _mask_account(account),
+            "bank_name": bank_name or "",
             "updated_at": a.updated_at.isoformat(),
         })
     return out
@@ -492,6 +543,8 @@ def build_state(student):
     round_ = open_round()
     apps = list(TuitionExemptionApplication.objects.filter(student=student)
                 .select_related("round__academic_term").order_by("-submitted_at"))
+    for a in apps:
+        a.student = student   # khỏi truy vấn lại SV cho từng đơn
     current = next((a for a in apps if round_ and a.round_id == round_.pk), None)
     return {
         "round": serialize_round(round_),
@@ -558,7 +611,7 @@ def _store(app, event, link, doc_type, upload, checked, written):
         written.append(target)
         stream.write(data)
     return TuitionExemptionDocument.objects.create(
-        application=app, application_category=link, event=event, doc_type=doc_type,
+        application_category=link, event=event, doc_type=doc_type,
         storage_key=key, original_filename=Path(upload.name.replace("\\", "/")).name[:255],
         mime_type=mime, file_size_bytes=len(data), sha256=digest)
 
@@ -582,12 +635,9 @@ def submit(student, data, uploads, *, request_key):
         raise TuitionExemptionError("Bạn đã nộp đơn cho đợt này.", code="exists")
 
     # Gom lỗi thông tin + lỗi giấy tờ để SV sửa một lần.
-    errors = {}
-    try:
-        cleaned = contract.validate_application(data, timezone.localdate())
-    except contract.WorkflowError as exc:
-        cleaned = None
-        errors.update(getattr(exc, "errors", None) or {"__all__": [str(exc)]})
+    cleaned = contract.clean_application(data)
+    profile_values, profile_edits, errors = collect_profile_changes(student, data)
+    info_ok = not errors
 
     plan = build_plan(student, round_)
     offered = {c["code"]: c for c in plan["renewals"] + plan["others"]}
@@ -650,7 +700,7 @@ def submit(student, data, uploads, *, request_key):
         if missing:
             errors[f"category_{code}"] = [f"Còn thiếu: {', '.join(missing)}."]
     if errors:
-        message = ("Thông tin chưa hợp lệ, kiểm tra các ô được đánh dấu." if cleaned is None
+        message = ("Thông tin chưa hợp lệ, kiểm tra các ô được đánh dấu." if not info_ok
                    else "Giấy tờ chưa đầy đủ hoặc chưa hợp lệ.")
         raise TuitionExemptionError(message, errors=errors)
 
@@ -659,7 +709,7 @@ def submit(student, data, uploads, *, request_key):
     # (chế độ 'new', nộp đủ giấy) là nộp lần đầu.
     kind = contract.submission_kind_for(modes[codes[0]] if codes else None)
     digest = contract.fingerprint({
-        "fields": cleaned, "codes": codes, "details": details,
+        "fields": {**profile_values, **cleaned}, "codes": codes, "details": details,
         "files": sorted(f"{c}/{dt}/{chk[3]}" for (c, dt, _), (_, chk) in checked.items()),
     })
 
@@ -680,30 +730,27 @@ def submit(student, data, uploads, *, request_key):
                 raise TuitionExemptionError("Bạn đã nộp đơn cho đợt này.", code="exists")
 
             now = timezone.now()
-            major_code, major_name = student_major(student)
             app = TuitionExemptionApplication.objects.create(
-                student=student, round=round_, major_code=major_code or None, major_name=major_name or None,
-                student_code=cleaned["student_code"], full_name=cleaned["full_name"],
-                date_of_birth=cleaned["date_of_birth"],
-                # Lớp/khoa lấy từ bảng students (SV không sửa trên form); hồ sơ trống mới dùng ô form.
-                class_code=(student.class_code or "").strip() or cleaned["class_code"] or None,
-                department_code=(student.current_department.code if student.current_department
-                                 else cleaned["department_code"] or None),
-                department_name=(student.current_department.name_vi
-                                 if student.current_department else None),
-                submission_kind=kind,
+                student=student, round=round_, submission_kind=kind,
+                guardian_relationship=cleaned["guardian_relationship"] or None,
                 previous_review_note=cleaned["previous_review_note"] or None,
-                category_details=details,
-                status="processing", submitted_at=now,
-                **{f: (cleaned[f] or None) for f in SNAPSHOT_FIELDS},
-            )
+                category_details=details, status="processing", submitted_at=now)
+            group_key = pc.new_group_key()
+            for target, value in profile_edits:
+                row, _ = pc.submit_change(student, target, value, group_key=group_key, require_approval=True,
+                                          source=ProfileChangeRequest.SOURCE_PERSONAL_INFO)
+                if row is None:   # SV sửa ngược về đúng giá trị trong hồ sơ → bỏ yêu cầu đang chờ
+                    ProfileChangeRequest.objects.filter(
+                        student=student, target=target, status=ProfileChangeRequest.STATUS_PENDING,
+                    ).update(status=ProfileChangeRequest.STATUS_CANCELLED, updated_at=now)
             links = {code: TuitionExemptionApplicationCategory.objects.create(
                 application=app, category_id=offered[code]["id"]) for code in codes}
             event = append_event(
                 app, "SUBMITTED", source="Hub", actor_id=student.pk, new="processing",
                 key=request_key,
                 payload={"request_digest": digest, "submission_kind": kind,
-                         "categories": modes, "files": len(checked)})
+                         "categories": modes, "files": len(checked),
+                         "profile_changes": [target for target, _ in profile_edits]})
             for (code, doc_type, _), (upload, chk) in checked.items():
                 _store(app, event, links[code], doc_type, upload, chk, written)
             return app
@@ -844,7 +891,7 @@ def supplement(student, application, data, uploads, *, request_key, row_version)
             for (code, doc_type, _), (upload, chk) in checked.items():
                 link_id = targets[code]["link_id"]
                 replaced += (TuitionExemptionDocument.objects
-                             .filter(application=app, application_category_id=link_id, doc_type=doc_type,
+                             .filter(event__application=app, application_category_id=link_id, doc_type=doc_type,
                                      is_superseded=False).exclude(event=event)
                              .update(is_superseded=True))
                 link = TuitionExemptionApplicationCategory.objects.get(pk=link_id)

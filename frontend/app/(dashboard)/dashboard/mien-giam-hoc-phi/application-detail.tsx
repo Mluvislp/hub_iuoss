@@ -21,10 +21,10 @@ import {
  * sai / hết hạn giấy mà đợt còn mở → bổ sung ngay trong pop-up, đơn về "Đang xử lý".
  */
 
-const SNAPSHOT_ROWS: [string, string][] = [
+const PROFILE_ROWS: [string, string][] = [
   ['citizen_id', 'Số CCCD'], ['citizen_id_issued_on', 'Ngày cấp CCCD'], ['phone_number', 'Số điện thoại'],
   ['permanent_address', 'Địa chỉ thường trú'], ['bank_account_number', 'Số tài khoản'],
-  ['bank_account_holder', 'Chủ tài khoản'], ['bank_name', 'Ngân hàng'],
+  ['bank_name', 'Ngân hàng'],
   ['father_full_name', 'Họ tên cha'], ['father_phone', 'SĐT cha'], ['mother_full_name', 'Họ tên mẹ'],
   ['mother_phone', 'SĐT mẹ'], ['guardian_full_name', 'Người giám hộ'], ['guardian_phone', 'SĐT người giám hộ'],
   ['guardian_relationship', 'Quan hệ'],
@@ -142,7 +142,7 @@ function ApplicationBody({ app, award, limits, startSupplement, saving, setSavin
   const awaiting = app.status === 'awaiting_supplement';
   const [editing, setEditing] = useState(
     !!startSupplement && (awaiting || (rejected && app.can_supplement && !app.supplement_overdue)));
-  const snapshotRows = app.snapshot ? SNAPSHOT_ROWS.filter(([k]) => app.snapshot![k]) : [];
+  const profileRows = app.profile ? PROFILE_ROWS.filter(([k]) => app.profile![k]) : [];
 
   const [opening, setOpening] = useState<number | null>(null);
 
@@ -256,11 +256,14 @@ function ApplicationBody({ app, award, limits, startSupplement, saving, setSavin
         </div>
       </section>
 
-      {(snapshotRows.length > 0 || app.major_name || (app.category_details ?? []).length > 0) && (
+      {(profileRows.length > 0 || app.major_name || (app.category_details ?? []).length > 0) && (
         <section className={cn(ui.card, 'overflow-hidden')}>
           <div className={ui.cardHeader}>
-            <h3 className={ui.sectionTitle}><UserRound size={16} className={accentIcon.primary} />Thông tin đã khai</h3>
+            <h3 className={ui.sectionTitle}><UserRound size={16} className={accentIcon.primary} />Thông tin của bạn</h3>
           </div>
+          {(app.profile_pending ?? []).length > 0 && (
+            <p className="px-5 pt-3 text-meta text-muted">Có thông tin bạn sửa đang chờ Phòng CTSV duyệt.</p>
+          )}
           <dl className="grid gap-x-8 px-5 py-2 sm:grid-cols-2">
             {app.major_name && (
               <div className={ui.dtRow}>
@@ -268,11 +271,11 @@ function ApplicationBody({ app, award, limits, startSupplement, saving, setSavin
                 <dd className={cn(ui.dtValue, 'break-words')}>{app.major_name}</dd>
               </div>
             )}
-            {snapshotRows.map(([k, label]) => (
+            {profileRows.map(([k, label]) => (
               <div key={k} className={ui.dtRow}>
                 <dt className={ui.dtLabel}>{label}</dt>
                 <dd className={cn(ui.dtValue, 'break-words')}>
-                  {k === 'citizen_id_issued_on' ? fmtDate(app.snapshot![k]) : app.snapshot![k]}
+                  {k === 'citizen_id_issued_on' ? fmtDate(app.profile![k]) : app.profile![k]}
                 </dd>
               </div>
             ))}

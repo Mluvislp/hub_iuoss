@@ -12,7 +12,11 @@ from core import tuition_exemption_contract as contract
 from students.models import (
     AcademicTerm,
     Major,
+    ProfileChangeRequest,
     Student,
+    StudentBankAccount,
+    StudentContactPoint,
+    StudentIdentityDocument,
     TuitionExemptionCategory,
     TuitionExemptionBeneficiary,
     TuitionExemptionCategoryRate,
@@ -28,7 +32,7 @@ class TuitionPlanTests(TestCase):
         cls.term = AcademicTerm.objects.create(term_code="20261", academic_year=2026, semester=1)
         now = timezone.now()
         cls.round = TuitionExemptionRound.objects.create(
-            academic_term=cls.term, round_no=1, title="HK1 2026-2027", is_active=True,
+            academic_term=cls.term, is_active=True,
             opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1))
         docs = [{"doc_type": "don", "label": "Đơn", "required": True, "has_expiry": False}]
         cls.cats = {code: TuitionExemptionCategory.objects.create(
@@ -79,6 +83,62 @@ class TuitionPlanTests(TestCase):
         self.assertIn("chưa đủ 1 năm", str(ctx.exception))
 
 
+class ProfileNotCopiedTests(TestCase):
+    """Đơn không lưu lại thông tin cá nhân: đọc từ hồ sơ, phần SV sửa vào hàng chờ duyệt."""
+
+    @classmethod
+    def setUpTestData(cls):
+        term = AcademicTerm.objects.create(term_code="20261", academic_year=2026, semester=1)
+        now = timezone.now()
+        cls.round = TuitionExemptionRound.objects.create(
+            academic_term=term, is_active=True, opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1))
+        cls.cat = TuitionExemptionCategory.objects.create(
+            code="MC2", name_vi="Mồ côi", resubmit_policy="once", is_active=True, required_documents=[])
+        cls.student = Student.objects.create(current_student_code="ITITIU21001", full_name="SV A", ethnicity="01_Kinh")
+        TuitionExemptionBeneficiary.objects.create(   # đang hưởng → chỉ xác nhận, không cần file
+            student=cls.student, category=cls.cat, status="active", source="import",
+            last_verified_term=term, updated_at=now)
+        StudentIdentityDocument.objects.create(
+            student=cls.student, document_type="CCCD", document_number="079206000001",
+            issue_date=now.date() - timedelta(days=400), is_current=True)
+        StudentContactPoint.objects.create(
+            student=cls.student, contact_type=StudentContactPoint.TYPE_MOBILE_PHONE, contact_value="0901234567",
+            normalized_contact_value="0901234567", is_current=True)
+
+    def _submit(self, key="k" * 20, **data):
+        return svc.submit(self.student, {"category_codes": ["MC2"], **data}, {}, request_key=key)
+
+    def test_round_title_comes_from_term(self):
+        self.assertEqual(self.round.title, "Miễn giảm học phí Học kỳ 1 - năm học 2026 - 2027")
+
+    def test_missing_bank_account_is_reported(self):
+        with self.assertRaises(svc.TuitionExemptionError) as ctx:
+            self._submit()
+        self.assertEqual(set(ctx.exception.errors), {"bank_account_number", "bank_name"})
+
+    def test_new_bank_account_waits_for_approval(self):
+        app = self._submit(bank_account_number="0123456789", bank_name="ACB")
+        row = ProfileChangeRequest.objects.get(student=self.student)   # CCCD, SĐT không đổi → không sinh yêu cầu
+        self.assertEqual((row.target, row.status, row.source), ("bank.account", "pending", "thong_tin_ca_nhan"))
+        self.assertFalse(StudentBankAccount.objects.filter(student=self.student).exists())
+        detail = svc.serialize_application(app, with_details=True)
+        self.assertEqual(detail["profile"]["bank_account_number"], "0123456789")
+        self.assertEqual(set(detail["profile_pending"]), {"bank_account_number", "bank_name"})
+
+    def test_resend_with_same_key_returns_same_application(self):
+        first = self._submit(bank_account_number="0123456789", bank_name="ACB")
+        again = self._submit(bank_account_number="0123456789", bank_name="ACB")
+        self.assertEqual(first.pk, again.pk)
+        self.assertEqual(ProfileChangeRequest.objects.count(), 1)
+
+    def test_invalid_new_phone_is_rejected(self):
+        StudentBankAccount.objects.create(student=self.student, bank_name="ACB", account_number="0123456789",
+                                          is_current=True)
+        with self.assertRaises(svc.TuitionExemptionError) as ctx:
+            self._submit(phone_number="12345")
+        self.assertEqual(set(ctx.exception.errors), {"phone_number"})
+
+
 class ContractTwinTests(TestCase):
     def test_every_category_field_is_wellformed(self):
         for code, fields in contract.CATEGORY_FIELDS.items():
@@ -98,7 +158,7 @@ class TuitionRenewalKindTests(TestCase):
         cls.term = AcademicTerm.objects.create(term_code="20271", academic_year=2027, semester=1)
         now = timezone.now()
         cls.round = TuitionExemptionRound.objects.create(
-            academic_term=cls.term, round_no=1, title="HK1 2027-2028", is_active=True,
+            academic_term=cls.term, is_active=True,
             opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1))
         docs = [{"doc_type": "don", "label": "Đơn", "required": True, "has_expiry": False}]
         cls.cats = {code: TuitionExemptionCategory.objects.create(

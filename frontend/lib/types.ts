@@ -962,7 +962,7 @@ export interface TuitionExemptionApplication {
   term_label: string;
   submission_kind: string;
   submission_kind_label: string;
-  /** Ngành lúc nộp đơn (ảnh chụp). */
+  /** Ngành suy từ MSSV. */
   major_name?: string;
   status: TuitionExemptionStatus;
   status_label: string;
@@ -983,7 +983,10 @@ export interface TuitionExemptionApplication {
   timeline?: { kind: string; label: string; at: string; note: string }[];
   documents?: { id: number; doc_type: string; doc_label: string; category_code: string;
                 original_filename: string; mime_type: string; expires_at: string | null }[];
-  snapshot?: Record<string, string>;
+  /** Thông tin SV theo hồ sơ hiện tại (đơn không lưu ảnh chụp). */
+  profile?: Record<string, string>;
+  /** Ô đang chờ Phòng CTSV duyệt — `profile` hiện giá trị SV vừa gửi. */
+  profile_pending?: string[];
   /** Đơn Chờ sinh viên bổ sung, hoặc Từ chối vì thiếu / sai / hết hạn giấy và đợt còn mở — hiện khu bổ sung. */
   can_supplement: boolean;
   /** Giấy cán bộ đánh dấu Không hợp lệ (đơn Chờ sinh viên bổ sung) — phải nộp lại. */
@@ -1004,13 +1007,12 @@ export interface TuitionExemptionPrefill {
   full_name: string;
   date_of_birth: string | null;
   class_code: string;
-  department_code: string;
   department_name: string;
   major_name: string;
-  /** Các ô SV sửa được — tên trùng tên trường gửi lên. */
+  /** Thông tin theo hồ sơ SV — ô sửa được có tên trùng tên trường gửi lên. */
   fields: Record<string, string>;
-  /** previous_application = chép từ đơn gần nhất; profile = từ hồ sơ SV. */
-  source: 'previous_application' | 'beneficiary_import' | 'profile';
+  /** Ô đang chờ duyệt — `fields` hiện giá trị SV vừa gửi. */
+  pending: string[];
   /** Thông tin riêng đã khai ở đơn trước — chỉ điền lại khi SV chọn đúng đối tượng `code`. */
   category_details: { code: string; values: Record<string, string | boolean> } | null;
 }
