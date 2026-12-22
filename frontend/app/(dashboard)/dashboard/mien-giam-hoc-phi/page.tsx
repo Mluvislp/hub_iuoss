@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { api, ApiError } from '@/lib/api';
-import { accentIcon, subtle, ui } from '@/lib/ui';
+import { accentIcon, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward, TuitionExemptionRoundSlot, TuitionExemptionState } from '@/lib/types';
 import { TuitionApplicationModal } from './application-detail';
@@ -210,6 +210,12 @@ function RoundsCard({ state }: { state: TuitionExemptionState }) {
             )}
           </p>
         </div>
+        {state.plan?.inactive_notice && (
+          <p className={cn(notice.base, notice.warning)} role="status">
+            <AlertTriangle className={noticeIcon.warning} aria-hidden="true" />
+            {state.plan.inactive_notice}
+          </p>
+        )}
         {state.rounds.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2">
             {state.rounds.map((r) => <RoundSlot key={r.id} r={r} state={state} />)}

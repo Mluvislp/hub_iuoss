@@ -539,6 +539,18 @@ def ineligible_message(code, reasons):
     return f'Sinh viên không đủ điều kiện hưởng đối tượng {code} do ' + '; '.join(reasons) + '.'
 
 
+def inactive_category_message(names):
+    """Diện SV từng hưởng nhưng cán bộ đã tắt — không gia hạn được (Hub chặn, báo SV)."""
+    return (f'Diện {", ".join(f"“{n}”" for n in names)} không còn được hưởng, vui lòng liên hệ '
+            f'Phòng Công tác Sinh viên.')
+
+
+def submission_kind_for(mode):
+    """Loại đơn theo chế độ của diện SV chọn: diện chưa từng hưởng ('new') là nộp lần đầu,
+    kể cả khi SV đang hưởng diện khác; 'confirm' / 'supplement' là gia hạn."""
+    return 'first_time' if mode in (None, 'new') else 'previously_reviewed'
+
+
 def details_display(code, details):
     """[(nhãn, giá trị chữ)] để hiển thị thông tin riêng (Dashboard, Hub, Excel)."""
     rows = []

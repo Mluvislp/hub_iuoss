@@ -249,15 +249,18 @@ def build_plan(student, round_):
             renewals.append(_serialize_category(c, mode, history[c.pk], percents.get(c.pk)))
         else:
             others.append(_serialize_category(c, "new", percent=percents.get(c.pk)))
-    kind = "previously_reviewed" if history else "first_time"
+    # Gia hạn chỉ khi còn diện ĐANG BẬT để gia hạn — SV chỉ từng hưởng diện nay bị tắt thì như
+    # nộp lần đầu (vẫn đăng ký mới được diện khác), kèm thông báo diện cũ không còn được hưởng.
+    kind = "previously_reviewed" if renewals else "first_time"
     if kind == "first_time":
         action = "submit"
     elif any(r["mode"] == "supplement" for r in renewals):
         action = "supplement"
     else:
         action = "confirm"
-    # Diện đã hưởng nhưng nay cán bộ tắt: không gia hạn được — báo để SV biết.
     inactive = [cid for cid in history if cid not in {c.pk for c in categories}]
+    inactive_history = [{"code": c.code, "name": c.name_vi}
+                        for c in TuitionExemptionCategory.objects.filter(pk__in=inactive).order_by("sort_order", "code")]
     return {
         "submission_kind": kind,
         "submission_kind_label": contract.SUBMISSION_KINDS[kind],
@@ -274,10 +277,9 @@ def build_plan(student, round_):
         "major": dict(zip(("code", "name"), student_major(student))),
         # Xã thường trú theo hồ sơ có thuộc danh sách xã ĐBKK không (null = hồ sơ chưa có).
         "special_area": dict(zip(("in_list", "ward"), special_area_status(student))),
-        "inactive_history": [
-            {"code": c.code, "name": c.name_vi}
-            for c in TuitionExemptionCategory.objects.filter(pk__in=inactive)
-        ],
+        "inactive_history": inactive_history,
+        "inactive_notice": (contract.inactive_category_message([c["name"] for c in inactive_history])
+                            if inactive_history else ""),
     }
 
 
@@ -589,6 +591,12 @@ def submit(student, data, uploads, *, request_key):
 
     plan = build_plan(student, round_)
     offered = {c["code"]: c for c in plan["renewals"] + plan["others"]}
+    raw_codes = data.get("category_codes") or []
+    picked_inactive = [c for c in plan["inactive_history"]
+                       if c["code"] in ([raw_codes] if isinstance(raw_codes, str) else raw_codes)]
+    if picked_inactive:
+        message = contract.inactive_category_message([c["name"] for c in picked_inactive])
+        raise TuitionExemptionError(message, code="inactive", errors={"category_codes": [message]})
     try:
         codes = contract.validate_categories(data.get("category_codes"), offered.keys())
     except contract.WorkflowError as exc:
@@ -647,6 +655,9 @@ def submit(student, data, uploads, *, request_key):
         raise TuitionExemptionError(message, errors=errors)
 
     modes = {code: offered[code]["mode"] for code in codes}
+    # Theo diện SV chọn, không theo việc SV từng hưởng diện nào: đang hưởng MC2 mà đăng ký NCC
+    # (chế độ 'new', nộp đủ giấy) là nộp lần đầu.
+    kind = contract.submission_kind_for(modes[codes[0]] if codes else None)
     digest = contract.fingerprint({
         "fields": cleaned, "codes": codes, "details": details,
         "files": sorted(f"{c}/{dt}/{chk[3]}" for (c, dt, _), (_, chk) in checked.items()),
@@ -680,7 +691,7 @@ def submit(student, data, uploads, *, request_key):
                                  else cleaned["department_code"] or None),
                 department_name=(student.current_department.name_vi
                                  if student.current_department else None),
-                submission_kind=plan["submission_kind"],
+                submission_kind=kind,
                 previous_review_note=cleaned["previous_review_note"] or None,
                 category_details=details,
                 status="processing", submitted_at=now,
@@ -691,7 +702,7 @@ def submit(student, data, uploads, *, request_key):
             event = append_event(
                 app, "SUBMITTED", source="Hub", actor_id=student.pk, new="processing",
                 key=request_key,
-                payload={"request_digest": digest, "submission_kind": plan["submission_kind"],
+                payload={"request_digest": digest, "submission_kind": kind,
                          "categories": modes, "files": len(checked)})
             for (code, doc_type, _), (upload, chk) in checked.items():
                 _store(app, event, links[code], doc_type, upload, chk, written)

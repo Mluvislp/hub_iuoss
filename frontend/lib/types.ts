@@ -946,7 +946,10 @@ export interface TuitionExemptionPlan {
   is_rare_ethnic: boolean;
   /** Ngành suy từ MSSV (rỗng nếu không suy được). */
   major: { code: string; name: string };
+  /** Diện SV từng hưởng nhưng nay bị tắt — không gia hạn được. */
   inactive_history: { code: string; name: string }[];
+  /** Câu báo cho `inactive_history` (backend soạn); rỗng nếu không có. */
+  inactive_notice: string;
 }
 
 export interface TuitionExemptionApplication {

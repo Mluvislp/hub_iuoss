@@ -61,6 +61,9 @@ def timeline(application):
             note = ' — '.join(p for p in ((event.payload or {}).get('detail', ''),
                                           REASONS.get(event.reason_code or '', ''),
                                           event.reason_text or '') if p)
+        elif event.event_type == 'SUBMITTED' and (event.payload or {}).get('manual'):
+            # Đơn gia hạn do Phòng CTSV xác nhận giúp (Dashboard `staff_renewal_service`).
+            note = (event.payload or {}).get('detail', '')
         items.append({
             'kind': event.event_type,
             'label': EVENT_LABELS.get(event.event_type, event.event_type),

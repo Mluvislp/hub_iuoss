@@ -885,6 +885,13 @@ export default function TuitionWaiverSubmitPage() {
               thuộc đối tượng này, chọn sai thì đơn sẽ bị trả về.
             </p>
 
+            {plan.inactive_notice && (
+              <div className={cn(notice.base, notice.warning)} role="status">
+                <CircleAlert className={noticeIcon.warning} aria-hidden />
+                <p>{plan.inactive_notice}</p>
+              </div>
+            )}
+
             {plan.renewals.length > 0 && (
               <div className="space-y-2" role="group" aria-labelledby="mghp-fam-renew">
                 <h3 id="mghp-fam-renew" className="text-meta font-semibold text-ink">Đối tượng bạn đang hưởng</h3>
