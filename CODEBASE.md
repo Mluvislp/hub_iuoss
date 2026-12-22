@@ -34,7 +34,7 @@ trước giấy tờ (`core/document_preview.py` → Dashboard `/documents/inter
 | Link rút gọn `/<slug>` | `short_link_models.py` (chỉ đọc + tăng lượt) · API `short-links/<slug>/` · `frontend/app/[slug]` |
 | Sự kiện phòng CTSV | `volunteer_events.py` · `volunteer_models.py` · `volunteer_form.py` ⇄ · `api/volunteer_views.py` |
 | Sinh hoạt công dân | `civic.py` · `civic_models.py` · `civic_rules.py` ⇄ · `civic_completion.py` ⇄ · `api/civic_views.py` |
-| Kho ảnh SV | `student_images.py` · `student_image_models.py` — luồng mới lấy/lưu ảnh ở đây |
+| Kho ảnh SV | `student_images.py` · `student_image_models.py` — luồng mới lấy/lưu ảnh ở đây. Ảnh thẻ (`portrait`, `storage_key` = `files:…`) do Dashboard ghi, Hub chưa đọc được file |
 | `students/` | `models.py` (read-only) · `timeline.py` ⇄ (3 luật tính mốc) |
 
 ⇄ = có bản song sinh ở Dashboard, sửa cả hai (bảng đối chiếu ở `dashboard_iuoss/docs/ECOSYSTEM.md`).
