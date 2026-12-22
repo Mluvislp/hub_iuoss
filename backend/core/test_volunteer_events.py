@@ -86,6 +86,14 @@ class VolunteerHubTests(TestCase):
         self.assertEqual(self.client.get('/api/volunteer-events/').data['events'], [])
         self.assertEqual(self.client.get(self.url()).status_code, 404)
 
+    def test_all_mode_open_to_suspended(self):
+        sus = StudentStatus.objects.create(code='SUSPENDED', name_vi='Tạm dừng/tạm nghỉ', status_group='SUSPENDED')
+        self.student.current_status = sus
+        self.student.save()
+        self.assertEqual(len(self.client.get('/api/volunteer-events/').data['events']), 1)
+        self.assertTrue(self.client.get(self.url()).data['eligible'])
+        self.assertEqual(self.register(**{'file:q_00000003': png()}).status_code, 200)
+
     def test_list_mode_and_unpublished(self):
         self.event.audience_mode = 'list'
         self.event.save()

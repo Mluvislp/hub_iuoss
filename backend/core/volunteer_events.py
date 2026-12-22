@@ -57,10 +57,13 @@ class VolunteerError(ValueError):
 
 # ── Đối tượng + trạng thái — bản đối ứng: dashboard volunteers/services.py + models.py ──
 
+REGULAR_STATUS_GROUPS = ('ACTIVE', 'SUSPENDED')       # Đang học + Tạm dừng / tạm nghỉ (mở 22/12/2026)
+
+
 def all_students_q(prefix=''):
-    """SV bậc đại học có trạng thái Đang học."""
+    """SV bậc đại học có trạng thái Đang học hoặc Tạm dừng / tạm nghỉ."""
     return Q(**{f'{prefix}current_degree_level__code': 'BACHELOR',
-                f'{prefix}current_status__status_group': 'ACTIVE'})
+                f'{prefix}current_status__status_group__in': REGULAR_STATUS_GROUPS})
 
 
 def is_regular(student):
