@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, AlertTriangle, CheckCircle2, Hourglass, ImagePlus, Images, Loader2, Lock, Upload, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Hourglass, ImagePlus, Images, Loader2, Lock, Upload, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -84,7 +84,6 @@ function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: ()
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4">
           <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{note}</p>
-          <p className="mt-3 text-[0.8rem] text-muted">Ảnh không đúng yêu cầu sẽ bị từ chối và phải nộp lại trước khi hết hạn.</p>
         </div>
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className={cn(ui.btnGhost, 'w-full sm:w-auto')}>Thôi</button>
@@ -149,14 +148,12 @@ export function ProofBox({ eventId, proof, onSaved }: {
     } finally { setBusy(false); }
   }
 
-  // Một dòng trạng thái duy nhất — nói rõ việc cần làm tiếp theo.
+  // Một dòng trạng thái ngắn (nhãn trạng thái đã ở góc khung): lý do từ chối · giờ nộp · vì sao đang khoá.
   const status = sub?.state === 'rejected'
-    ? { tone: 'error' as const, icon: AlertCircle, text: <><span className="font-medium">Bị từ chối: </span>{sub.note}{editable ? ' — bỏ ảnh chưa đạt, thêm ảnh mới rồi nộp lại.' : ''}</> }
+    ? { tone: 'error' as const, icon: AlertCircle, text: <><span className="font-medium">Lý do từ chối: </span>{sub.note}</> }
     : sub?.state === 'submitted'
-      ? { tone: 'info' as const, icon: Hourglass, text: <>Đã nộp {hmdmy(sub.submitted_at)} · đang chờ Phòng CTSV duyệt.{editable ? ' Vẫn thay ảnh được trước khi được duyệt.' : ''}</> }
-      : sub?.state === 'passed'
-        ? { tone: 'success' as const, icon: CheckCircle2, text: <>Minh chứng đã được duyệt.</> }
-        : !editable && proof.blocker
+      ? { tone: 'info' as const, icon: Hourglass, text: <>Đã nộp {hmdmy(sub.submitted_at)}.</> }
+      : !editable && sub?.state !== 'passed' && proof.blocker
           ? { tone: 'neutral' as const, icon: Lock, text: <>{proof.blocker}{proof.opens_at && proof.blocker.includes('Chưa tới') ? ` Mở lúc ${hmdmy(proof.opens_at)}.` : ''}</> }
           : null;
 
