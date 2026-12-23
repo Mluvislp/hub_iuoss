@@ -495,6 +495,16 @@ class VolunteerHubTests(TestCase):
         self.assertEqual((comp['done'], comp['proof']['blocker']), (True, 'Minh chứng đã được duyệt.'))
         self.assertEqual(self.post_proof(png()).status_code, 409)                              # Đạt là khoá
 
+    def test_manual_added_note_hidden_from_student(self):
+        reg = R.objects.create(event=self.event, student=self.student, student_code='ITITIU25001', status=R.APPROVED,
+                               submitted_at=timezone.now(), reviewed_at=timezone.now(), reviewed_by_id=1,
+                               answers={'profile': {}, fs.MANUAL_KEY: {'by': 1, 'at': timezone.now().isoformat(), 'reason': 'nội bộ'}})
+        data = self.client.get(self.url()).data['registration']
+        self.assertEqual(data['status'], 'approved')
+        self.assertNotIn(fs.MANUAL_KEY, data['answers'])
+        reg.refresh_from_db()
+        self.assertIn(fs.MANUAL_KEY, reg.answers)
+
     def test_proof_window_closed_blocks_even_rejected(self):
         a = self._proof_event(opens=2, closes=5)
         self.assertEqual(self.client.get(self.url()).data['registration']['completion']['proof']['blocker'], 'Chưa tới giờ nộp minh chứng.')

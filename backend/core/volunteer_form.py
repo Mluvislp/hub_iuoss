@@ -367,7 +367,15 @@ CANCEL_REQ_STATES = {CR_PENDING: "Chờ xét hủy", CR_APPROVED: "Đã chấp t
                      CR_WITHDRAWN: "Sinh viên đã rút yêu cầu"}
 CANCEL_REASON_MAX = 500
 PROOF_KEY = "_proof"
-SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY, PROOF_KEY)      # khoá "_" của hệ thống trong answers
+# Staff thêm tay vào danh sách (ca ngoài — SV không tự gửi form; chốt 23/12/2026): {"by": <user id>, "at": iso, "reason"}.
+# Lý do là ghi chú NỘI BỘ — Hub không trả ra (nằm trong SYSTEM_KEYS).
+MANUAL_KEY = "_added"
+SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY, PROOF_KEY, MANUAL_KEY)
+
+
+def manual_of(answers):
+    m = (answers or {}).get(MANUAL_KEY)
+    return m if isinstance(m, dict) else {}      # khoá "_" của hệ thống trong answers
 
 
 def cancel_req_of(answers):
