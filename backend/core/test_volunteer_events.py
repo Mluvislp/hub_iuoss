@@ -447,7 +447,7 @@ class VolunteerHubTests(TestCase):
         now = timezone.now()
         self.event.form_schema = {**self.event.form_schema, 'completion': {
             'methods': list(methods), 'attendance': 'in_only',
-            'proof': {'note': 'Ảnh thấy rõ mặt', 'max_files': 2, 'opens_at': (now + timedelta(hours=opens)).isoformat(),
+            'proof': {'content': 'Ảnh lúc tham dự', 'reminder': 'Ảnh thấy rõ mặt', 'max_files': 2, 'opens_at': (now + timedelta(hours=opens)).isoformat(),
                       'closes_at': (now + timedelta(hours=closes)).isoformat()}}}
         self.event.save()
         return a
@@ -461,8 +461,8 @@ class VolunteerHubTests(TestCase):
     def test_proof_submit_replace_reject_resubmit_pass(self):
         a = self._proof_event()
         proof = self.client.get(self.url()).data['registration']['completion']['proof']
-        self.assertEqual((proof['note'], proof['max_files'], proof['can_submit'], proof['submission']),
-                         ('Ảnh thấy rõ mặt', 2, True, None))
+        self.assertEqual((proof['content'], proof['reminder'], proof['max_files'], proof['can_submit'], proof['submission']),
+                         ('Ảnh lúc tham dự', 'Ảnh thấy rõ mặt', 2, True, None))
         self.assertEqual(self.post_proof().status_code, 400)                                   # chưa chọn ảnh
         self.assertEqual(self.post_proof(png(), png(), png()).status_code, 400)                # quá số ảnh
         pdf = SimpleUploadedFile('x.pdf', b'%PDF-1.4 test', content_type='application/pdf')
