@@ -35,12 +35,14 @@ Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / b�
 `correct` và long_text ⇒ NGƯỜI CHẤM cho 0..điểm câu.
 
 Tiến độ một SV (`civic_participants.progress`):
-    {"attendance": {"state": "present|absent", "by": id, "at": iso},
+    {"attendance": {"state": "present|absent", "by": id, "at": iso,
+                    "via": "api", "client": id khoá, "scanned_at": iso},   # 3 khoá sau: lượt qua API (Dashboard civic/services/external.py)
      "quizzes": {zid: {"state": "grading|passed|failed", "score": 7.5, "pending": 1, "submitted_at": iso}},
                                                                   # TÓM TẮT — bài làm đầy đủ ở bảng civic_quiz_submissions
      "evidence": {"files": [{key, name, size, mime}], "submitted_at": iso, "state": "pending|approved|rejected",
                   "note": "…", "reviewed_by": id, "reviewed_at": iso},
-     "manual": true}                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
+     "manual": true,                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
+     "slot_log": [{"from", "to", "by", "by_name", "at", "reason"}]}   # staff đổi buổi (tối đa 20 lần gần nhất)
 
 Bài làm quiz (câu trả lời + điểm từng câu + người chấm) nằm ở bảng riêng `civic_quiz_submissions` (một dòng mỗi SV ×
 bài) vì sẽ rất nhiều; `progress.quizzes` chỉ giữ tóm tắt `quiz_summary()` để trang danh sách + kết luận không phải đọc bài
