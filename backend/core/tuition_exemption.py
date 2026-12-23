@@ -34,6 +34,7 @@ from django.utils import timezone
 from students.models import (
     ProfileChangeRequest,
     Student,
+    StudentCodeHistory,
     StudentFamilyMember,
     TuitionExemptionAward,
     TuitionExemptionBeneficiary,
@@ -236,6 +237,20 @@ def special_area_status(student):
     if ward is None:
         return None, label
     return TuitionSpecialAreaWard.objects.filter(ward_code=code).exists(), label
+
+
+def sibling_code_error(student, code):
+    """Lỗi ô MSSV anh/chị ruột (ACE), '' nếu dùng được. Chỉ báo mã không tồn tại / là của chính SV:
+    gõ sai mã thì Phòng CTSV không đối chiếu và không tính tiền được, mà nộp rồi SV không sửa được ô
+    này. Thông tin LỆCH hồ sơ (cha mẹ, CCCD…) không chặn và không báo ở đây — Dashboard cảnh báo cán
+    bộ (`tuition/sibling_check.py`), Hub không để lộ dữ liệu của SV khác."""
+    sibling_id = (Student.objects.filter(current_student_code=code).values_list("pk", flat=True).first()
+                  or StudentCodeHistory.objects.filter(student_code=code).values_list("student_id", flat=True).first())
+    if sibling_id is None:
+        return "Không tìm thấy sinh viên có MSSV này. Kiểm tra lại MSSV của anh/chị ruột."
+    if sibling_id == student.pk:
+        return "Đây là MSSV của bạn. Nhập MSSV của anh/chị ruột."
+    return ""
 
 
 def build_plan(student, round_):
@@ -660,7 +675,11 @@ def submit(student, data, uploads, *, request_key):
                                     if codes[0] in contract.SPECIAL_AREA_CATEGORIES else (None, ""))
         details, detail_errors, ineligible = contract.clean_category_details(
             codes[0], data.get("category_details"), student.ethnicity, special_area, ward_label,
-            rare_ethnic=is_rare_ethnic(student), today=timezone.localdate())
+            rare_ethnic=is_rare_ethnic(student), today=timezone.localdate(), birth_date=student.date_of_birth)
+        if codes[0] in contract.SIBLING_CATEGORIES and "ace_student_code" not in detail_errors:
+            code_error = sibling_code_error(student, details["ace_student_code"])
+            if code_error:
+                detail_errors["ace_student_code"] = [code_error]
         if ineligible:
             message = contract.ineligible_message(codes[0], ineligible)
             raise TuitionExemptionError(message, code="ineligible", errors={"eligibility": [message]})
