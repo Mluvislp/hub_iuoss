@@ -20,6 +20,7 @@ import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { Cover, MY_STATUS_BADGE, eventRange, hmdmy, sectionPath, timeLeft, useBlobUrl } from '@/components/volunteer';
+import { ProofBox } from '@/components/volunteer-proof';
 import type { VolunteerEventDetail, VolunteerFile, VolunteerQuestion, VolunteerSection } from '@/lib/types';
 
 const OTHER = '__other__';
@@ -541,6 +542,8 @@ export default function VolunteerEventPage() {
       hint: comp.attendance_done ? 'Đã xong' : att?.checkin_at ? 'Chờ check-out' : 'Quét mã QR tại sự kiện' }] : []),
     ...(comp.methods.includes('report') ? [{ key: 'rep', label: 'Bài thu hoạch', done: sub?.state === 'passed',
       hint: sub ? sub.state_label + (sub.score != null && rep?.mode === 'score' ? ` · ${sub.score}/${rep?.max_score}` : '') : (rep?.can_submit ? 'Đang mở' : 'Chưa làm') }] : []),
+    ...(comp.methods.includes('proof') ? [{ key: 'proof', label: 'Ảnh minh chứng', done: comp.proof?.submission?.state === 'passed',
+      hint: comp.proof?.submission ? comp.proof.submission.state_label : (comp.proof?.can_submit ? 'Đang mở nộp' : 'Chưa nộp') }] : []),
     { key: 'done', label: 'Hoàn thành', done: comp.done, hint: comp.done ? 'Đã ghi nhận' : '' },
   ];
   const progressBox = comp && !editing && steps && (
@@ -550,7 +553,7 @@ export default function VolunteerEventPage() {
         {comp.done && <span className={cn(badge.base, badge.success)}>Hoàn thành</span>}
       </div>
       {comp.finalized && <p className="px-5 pt-3 text-[0.78rem] text-muted">Phòng CTSV đã chốt kết quả hoàn thành của sự kiện.</p>}
-      <ol className="grid grid-cols-2 gap-2 px-4 py-4 lg:grid-cols-4">
+      <ol className={cn('grid grid-cols-2 gap-2 px-4 py-4', steps.length > 4 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4')}>
         {steps.map((s, i) => (
           <li key={s.key} className={cn('flex items-center gap-2.5 rounded-lg border px-2.5 py-2', s.done ? 'border-[#86efac] bg-[#f0fdf4]' : 'border-line bg-white')}>
             <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.8rem] font-semibold',
@@ -822,6 +825,8 @@ export default function VolunteerEventPage() {
           {progressBox}
           {!qrFirst && attendanceBox}
           {reportBox}
+          {comp?.proof && !editing && <ProofBox eventId={eventId} proof={comp.proof}
+            onSaved={(d, message) => { setData(d); setFlash(message); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
             <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancel_request?.state === 'approved'
