@@ -608,7 +608,7 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
-            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY, fs.PROOF_KEY):   # điểm danh / QR / bài / minh chứng: giữ khi SV sửa
+            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY, fs.PROOF_KEY, fs.MANUAL_KEY):   # hệ thống: giữ khi SV sửa
                 if reg is not None and isinstance((reg.answers or {}).get(key), dict):
                     payload[key] = reg.answers[key]
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
