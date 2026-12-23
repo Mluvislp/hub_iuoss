@@ -1474,9 +1474,11 @@ export interface VolunteerCompletion {
   proof?: VolunteerProof | null;
 }
 
-/** Ảnh minh chứng — staff đặt lưu ý (popup mỗi lần bấm tải ảnh), giờ mở / đóng, số ảnh tối đa. */
+/** Ảnh minh chứng — staff đặt nội dung (hiện tại khung tải ảnh), nhắc nhở (popup mỗi lần bấm chọn ảnh), giờ mở / đóng,
+ * giới hạn số ảnh. */
 export interface VolunteerProof {
-  note: string;
+  content: string;
+  reminder: string;
   opens_at: string | null;
   closes_at: string | null;
   max_files: number;

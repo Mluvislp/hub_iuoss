@@ -560,7 +560,9 @@ def report_window(schema, now):
 
 # ── Ảnh minh chứng (chốt 23/12/2026) ──
 # Cấu hình `form_schema.completion.proof`:
-#     {"note": "lưu ý — Hub hiện popup MỖI lần SV bấm tải ảnh", "opens_at": iso, "closes_at": iso, "max_files": 3}
+#     {"content": "nội dung — Hub hiện ngay tại khung tải ảnh", "reminder": "nhắc nhở — Hub hiện popup MỖI lần SV bấm
+#      chọn ảnh", "opens_at": iso, "closes_at": iso, "max_files": 3 (giới hạn số ảnh 1–10)}
+# (Bản đầu 23/12 chỉ có "note" = nhắc nhở; `proof_reminder` vẫn đọc khoá cũ.)
 # Bài nộp `answers["_proof"]`:
 #     {"files": [{"key", "name", "size", "mime"}], "submitted_at": iso, "state": "submitted|rejected|passed",
 #      "rounds": 1, "note": "lý do từ chối", "reviewed_by": id, "reviewed_at": iso}
@@ -594,6 +596,15 @@ def proof_state_label(state):
     return PROOF_STATES.get(state, "Chưa nộp")
 
 
+def proof_content(schema):
+    return str(proof_of(schema).get("content") or "")
+
+
+def proof_reminder(schema):
+    cfg = proof_of(schema)
+    return str(cfg.get("reminder") or cfg.get("note") or "")
+
+
 def proof_max_files(schema):
     return _int(proof_of(schema).get("max_files"), 1, PROOF_MAX_FILES, PROOF_DEFAULT_FILES)
 
@@ -601,7 +612,8 @@ def proof_max_files(schema):
 def clean_proof(raw):
     """Cài đặt ảnh minh chứng từ Dashboard → (cấu hình, [lỗi]). Bắt buộc giờ mở + giờ đóng."""
     raw = raw if isinstance(raw, dict) else {}
-    out = {"note": str(raw.get("note") or "").strip()[:MAX_NOTE],
+    out = {"content": str(raw.get("content") or "").strip()[:MAX_NOTE],
+           "reminder": str(raw.get("reminder") or "").strip()[:MAX_NOTE],
            "opens_at": raw.get("opens_at") or None, "closes_at": raw.get("closes_at") or None,
            "max_files": _int(raw.get("max_files"), 1, PROOF_MAX_FILES, PROOF_DEFAULT_FILES)}
     errors = []

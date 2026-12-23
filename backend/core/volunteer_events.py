@@ -225,7 +225,8 @@ def _completion_info(event, reg, now=None):
         state = fs.proof_state(reg.answers)
         blocker = fs.proof_blocker(schema, reg.answers, now) if reg.status == R.APPROVED else 'Không còn được chọn.'
         info['proof'] = {
-            'note': cfg.get('note') or '', 'opens_at': cfg.get('opens_at'), 'closes_at': cfg.get('closes_at'),
+            'content': fs.proof_content(schema), 'reminder': fs.proof_reminder(schema),
+            'opens_at': cfg.get('opens_at'), 'closes_at': cfg.get('closes_at'),
             'max_files': fs.proof_max_files(schema), 'max_file_bytes': MAX_IMAGE_BYTES,
             'blocker': blocker, 'can_submit': blocker is None,
             'submission': {'state': state, 'state_label': fs.proof_state_label(state),

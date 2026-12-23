@@ -2,8 +2,8 @@
 
 /**
  * Ảnh minh chứng hoàn thành sự kiện phòng CTSV (chốt 23/12/2026).
- * - Staff đặt lưu ý + giờ mở / đóng + số ảnh tối đa ở Dashboard. Lưu ý hiện dạng popup MỖI lần SV bấm "Chọn ảnh";
- *   bấm "Đã đọc, chọn ảnh" mới mở hộp chọn file (nhắc SV tuân thủ đúng yêu cầu).
+ * - Staff đặt ở Dashboard: Nội dung (hiện ngay tại khung tải ảnh), Nhắc nhở minh chứng (popup MỖI lần SV bấm "Chọn ảnh";
+ *   bấm "Đã đọc, chọn ảnh" mới mở hộp chọn file), giờ mở / đóng, giới hạn số ảnh.
  * - Trong giờ: còn Chờ duyệt thì thay ảnh được; bị từ chối (lý do + email) thì nộp lại; Đạt là khoá. Hết giờ ⇒ đóng hẳn.
  * Luật ở backend core/volunteer_form.py (proof_*) + core/volunteer_events.py (submit_proof).
  */
@@ -55,7 +55,7 @@ function Thumb({ src, name, onRemove, fresh }: { src: string | null; name: strin
   );
 }
 
-/** Popup lưu ý — Esc / nút đóng / bấm nền = thôi; "Đã đọc, chọn ảnh" mới mở hộp chọn file. */
+/** Popup nhắc nhở — Esc / nút đóng / bấm nền = thôi; "Đã đọc, chọn ảnh" mới mở hộp chọn file. */
 function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: () => void; onClose: () => void }) {
   const okRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef(onClose);
@@ -76,8 +76,8 @@ function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: ()
         <div className="flex shrink-0 items-start gap-3 border-b border-warning-line bg-warning-soft px-4 py-3 text-warning-text">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium uppercase tracking-wide opacity-80">Lưu ý trước khi tải ảnh</p>
-            <h2 id="proof-note-title" className="font-semibold leading-snug">Yêu cầu về ảnh minh chứng</h2>
+            <p className="text-xs font-medium uppercase tracking-wide opacity-80">Trước khi tải ảnh</p>
+            <h2 id="proof-note-title" className="font-semibold leading-snug">Nhắc nhở minh chứng</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Đóng" className="-mr-1 rounded-md p-1 hover:bg-white/60"><X size={18} /></button>
         </div>
@@ -118,7 +118,7 @@ export function ProofBox({ eventId, proof, onSaved }: {
   }
   function choose() {
     if (room <= 0) { setError(`Tối đa ${proof.max_files} ảnh — bỏ bớt ảnh trước khi thêm.`); return; }
-    if (proof.note.trim()) setModal(true);
+    if (proof.reminder.trim()) setModal(true);
     else inputRef.current?.click();
   }
   function picked(list: FileList | null) {
@@ -155,6 +155,7 @@ export function ProofBox({ eventId, proof, onSaved }: {
         {sub && <span className={cn(badge.base, STATE_BADGE[sub.state] ?? badge.neutral)}>{sub.state_label}</span>}
       </div>
       <div className="space-y-4 px-5 py-4">
+        {proof.content && <p className="whitespace-pre-line border-l-[3px] border-primary-line pl-3 text-[0.85rem] text-ink">{proof.content}</p>}
         <p className="text-[0.8rem] text-muted">
           {windowText}{windowText ? ' · ' : ''}tối đa {proof.max_files} ảnh, mỗi ảnh tối đa {fmtSize(proof.max_file_bytes)}
         </p>
@@ -219,7 +220,7 @@ export function ProofBox({ eventId, proof, onSaved }: {
           </div>
         )}
       </div>
-      {modal && <NoteModal note={proof.note} onClose={() => setModal(false)}
+      {modal && <NoteModal note={proof.reminder} onClose={() => setModal(false)}
         onContinue={() => { setModal(false); inputRef.current?.click(); }} />}
     </section>
   );
