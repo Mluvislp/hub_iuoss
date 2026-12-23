@@ -23,6 +23,7 @@ from students.models import Student, StudentContactPoint
 
 from . import volunteer_form as fs
 from .insurance_contract import WorkflowError, safe_path
+from .insurance_files import MAX_BYTES as MAX_IMAGE_BYTES
 from .insurance_files import inspect_upload
 from .richtext import sanitize
 from .volunteer_models import VolunteerEvent as E
@@ -168,6 +169,12 @@ def _public_files(files):
             for i, f in enumerate(files or []) if isinstance(f, dict)]
 
 
+def _proof_files(event, sub):
+    """Ảnh minh chứng SV đã nộp + đường xem lại (chỉ chính SV tải được — media_path kiểm)."""
+    files = [f for f in sub.get('files') or [] if isinstance(f, dict)]
+    return [{**pub, 'url': _media_url(event, f.get('key'))} for pub, f in zip(_public_files(files), files)]
+
+
 def ensure_qr_token(event, reg):
     """SV Được chọn mở sự kiện ⇒ cấp token QR điểm danh nếu chưa có (một lần, khoá dòng). Token ngẫu nhiên 192 bit,
     lưu `answers["_attendance"]["token"]`; Dashboard so khớp khi quét (volunteers/attendance.py)."""
@@ -205,12 +212,27 @@ def _completion_info(event, reg, now=None):
     """Tiến độ hoàn thành cho SV: cách ghi nhận, bài thu hoạch (đề + bài đã nộp + lý do chưa làm được)."""
     schema = event.form_schema or {}
     methods = fs.methods_of(schema)
-    if not methods or (reg.status != R.APPROVED and not fs.report_sub(reg.answers).get('submitted_at')):
+    if not methods or (reg.status != R.APPROVED and not fs.report_sub(reg.answers).get('submitted_at')
+                       and not fs.proof_sub(reg.answers).get('submitted_at')):
         return None
     now = now or timezone.now()
     status = fs.completion_status(schema, reg.answers, approved=reg.status == R.APPROVED, reg_id=reg.pk)
     info = {'methods': methods, 'done': status['done'], 'attendance_done': status['attendance'], 'report': None,
-            'finalized': status['final']}
+            'proof': None, 'finalized': status['final']}
+    if fs.M_PROOF in methods:
+        cfg = fs.proof_of(schema)
+        sub = fs.proof_sub(reg.answers)
+        state = fs.proof_state(reg.answers)
+        blocker = fs.proof_blocker(schema, reg.answers, now) if reg.status == R.APPROVED else 'Không còn được chọn.'
+        info['proof'] = {
+            'note': cfg.get('note') or '', 'opens_at': cfg.get('opens_at'), 'closes_at': cfg.get('closes_at'),
+            'max_files': fs.proof_max_files(schema), 'max_file_bytes': MAX_IMAGE_BYTES,
+            'blocker': blocker, 'can_submit': blocker is None,
+            'submission': {'state': state, 'state_label': fs.proof_state_label(state),
+                           'note': (sub.get('note') or '') if state == fs.PS_REJECTED else '',
+                           'submitted_at': sub.get('submitted_at'), 'reviewed_at': sub.get('reviewed_at'),
+                           'rounds': sub.get('rounds') or 1, 'files': _proof_files(event, sub)} if state else None,
+        }
     if fs.M_REPORT in methods:
         cfg = fs.report_of(schema)
         rep = fs.report_sub(reg.answers)
@@ -267,6 +289,57 @@ def submit_report(student, event, data, files, now=None):
             payload[fs.REPORT_KEY] = {'answers': answers, 'submitted_at': now.isoformat(), 'state': fs.RS_SUBMITTED,
                                       'rounds': (old.get('rounds') or (1 if old.get('submitted_at') else 0)) + 1,
                                       'scores': {}, 'note': '', 'reviewed_by': None, 'reviewed_at': None}
+            reg.answers = payload
+            reg.save(update_fields=['answers', 'updated_at'])
+    except Exception:
+        _cleanup(written)
+        raise
+    return reg
+
+
+def submit_proof(student, event, data, files, now=None):
+    """SV nộp / thay / nộp lại ảnh minh chứng. multipart: `file` (nhiều ảnh mới) · `keep` (JSON chỉ số ảnh cũ giữ lại).
+    Trong giờ staff đặt; Đạt là khoá; bị từ chối thì nộp lại (phải đổi ít nhất một ảnh). Nộp ⇒ về Chờ duyệt."""
+    now = now or timezone.now()
+    written = []
+    try:
+        with transaction.atomic():
+            event = _lock_event_shared(event.pk)
+            schema = event.form_schema or {}
+            reg = R.objects.select_for_update().filter(event_id=event.pk, student_id=student.pk).first()
+            if reg is None or reg.status != R.APPROVED:
+                raise VolunteerError('Chỉ sinh viên Được chọn mới nộp minh chứng.', code='closed')
+            blocker = fs.proof_blocker(schema, reg.answers, now)
+            if blocker:
+                raise VolunteerError(blocker, code='closed')
+            old = fs.proof_sub(reg.answers)
+            prev = [f for f in old.get('files') or [] if isinstance(f, dict)] if old.get('submitted_at') else []
+            try:
+                keep = json.loads(data.get('keep') or '[]')
+            except ValueError:
+                keep = []
+            kept = [prev[i] for i in dict.fromkeys(keep if isinstance(keep, list) else [])
+                    if isinstance(i, int) and 0 <= i < len(prev)]
+            uploads = files.getlist('file') if hasattr(files, 'getlist') else []
+            limit = fs.proof_max_files(schema)
+            if not kept and not uploads:
+                raise VolunteerError('Chọn ít nhất một ảnh minh chứng.')
+            if len(kept) + len(uploads) > limit:
+                raise VolunteerError(f'Tối đa {limit} ảnh.')
+            if prev and not uploads and len(kept) == len(prev):
+                raise VolunteerError('Chưa thay đổi ảnh nào.')
+            for up in uploads:
+                try:
+                    blob, ext, mime, _ = inspect_upload(up)
+                except WorkflowError as exc:
+                    raise VolunteerError(f'{up.name}: {exc}')
+                name = Path((up.name or '').replace('\\', '/')).name[:200] or f'anh.{ext}'
+                kept.append({'key': _store(event, student, blob, ext, written, 'proof'), 'name': name,
+                             'size': len(blob), 'mime': mime})
+            payload = dict(reg.answers or {})
+            payload[fs.PROOF_KEY] = {'files': kept, 'submitted_at': now.isoformat(), 'state': fs.PS_SUBMITTED,
+                                     'rounds': (old.get('rounds') or (1 if old.get('submitted_at') else 0)) + 1,
+                                     'note': '', 'reviewed_by': None, 'reviewed_at': None}
             reg.answers = payload
             reg.save(update_fields=['answers', 'updated_at'])
     except Exception:
@@ -534,7 +607,7 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
-            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY):              # điểm danh / token QR / bài thu hoạch: giữ khi SV sửa
+            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY, fs.PROOF_KEY):   # điểm danh / QR / bài / minh chứng: giữ khi SV sửa
                 if reg is not None and isinstance((reg.answers or {}).get(key), dict):
                     payload[key] = reg.answers[key]
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)
@@ -646,7 +719,8 @@ def media_path(student, event, key):
     allowed = {event.cover_image_key} | {q.get('note_image') for q in fs.questions_of(event.form_schema)}
     if key not in allowed:
         reg = R.objects.filter(event_id=event.pk, student_id=student.pk).first()
-        pools = [reg.answers or {}, fs.report_sub(reg.answers).get('answers') or {}] if reg else []
+        pools = [reg.answers or {}, fs.report_sub(reg.answers).get('answers') or {},
+                 {fs.PROOF_KEY: fs.proof_sub(reg.answers).get('files') or []}] if reg else []
         own = {f.get('key') for pool in pools for v in pool.values() if isinstance(v, list)
                for f in v if isinstance(f, dict)}
         if key not in own:

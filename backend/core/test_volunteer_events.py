@@ -440,6 +440,75 @@ class VolunteerHubTests(TestCase):
         comp = resp.data['registration']['completion']
         self.assertEqual((comp['report']['submission']['state'], comp['done']), ('passed', True))   # câu file bỏ trống = 0đ, 2/2 ⇒ đạt
 
+    # ── Ảnh minh chứng ──
+    def _proof_event(self, opens=-1, closes=24, methods=('proof',)):
+        a, _, _ = self._auto(capacity=None)
+        self.send(a)
+        now = timezone.now()
+        self.event.form_schema = {**self.event.form_schema, 'completion': {
+            'methods': list(methods), 'attendance': 'in_only',
+            'proof': {'note': 'Ảnh thấy rõ mặt', 'max_files': 2, 'opens_at': (now + timedelta(hours=opens)).isoformat(),
+                      'closes_at': (now + timedelta(hours=closes)).isoformat()}}}
+        self.event.save()
+        return a
+
+    def post_proof(self, *files, keep=None):
+        body = {'file': list(files)} if files else {}
+        if keep is not None:
+            body['keep'] = json.dumps(keep)
+        return self.client.post(self.url('proof/'), body, format='multipart')
+
+    def test_proof_submit_replace_reject_resubmit_pass(self):
+        a = self._proof_event()
+        proof = self.client.get(self.url()).data['registration']['completion']['proof']
+        self.assertEqual((proof['note'], proof['max_files'], proof['can_submit'], proof['submission']),
+                         ('Ảnh thấy rõ mặt', 2, True, None))
+        self.assertEqual(self.post_proof().status_code, 400)                                   # chưa chọn ảnh
+        self.assertEqual(self.post_proof(png(), png(), png()).status_code, 400)                # quá số ảnh
+        pdf = SimpleUploadedFile('x.pdf', b'%PDF-1.4 test', content_type='application/pdf')
+        self.assertEqual(self.post_proof(pdf).status_code, 400)                                # chỉ nhận ảnh
+        resp = self.post_proof(png())
+        self.assertEqual(resp.status_code, 200, resp.data)
+        sub = resp.data['registration']['completion']['proof']['submission']
+        self.assertEqual((sub['state'], sub['rounds'], len(sub['files'])), ('submitted', 1, 1))
+        key = R.objects.get(event=self.event, student=a).answers[fs.PROOF_KEY]['files'][0]['key']
+        self.assertIn('/proof/', key)
+        media = self.client.get(self.url('media/'), {'key': key}); media.close()
+        self.assertEqual(media.status_code, 200)                                               # SV xem lại ảnh của mình
+        self.assertEqual(self.post_proof(keep=[0]).status_code, 400)                           # không đổi gì
+        resp = self.post_proof(png(), keep=[0])                                                # còn Chờ duyệt ⇒ thay / thêm được
+        self.assertEqual(len(resp.data['registration']['completion']['proof']['submission']['files']), 2)
+        self.send(a, note='sửa đăng ký')                                                       # sửa đăng ký không mất minh chứng
+        self.assertIn(fs.PROOF_KEY, R.objects.get(event=self.event, student=a).answers)
+        r = R.objects.get(event=self.event, student=a)                                         # staff từ chối (Dashboard ghi)
+        r.answers = {**r.answers, fs.PROOF_KEY: {**r.answers[fs.PROOF_KEY], 'state': 'rejected', 'note': 'Ảnh mờ'}}
+        r.save()
+        proof = self.client.get(self.url()).data['registration']['completion']['proof']
+        self.assertEqual((proof['submission']['state'], proof['submission']['note'], proof['can_submit']), ('rejected', 'Ảnh mờ', True))
+        resp = self.post_proof(keep=[1])                                                       # bỏ ảnh xấu, giữ ảnh tốt
+        sub = R.objects.get(event=self.event, student=a).answers[fs.PROOF_KEY]
+        self.assertEqual((resp.status_code, sub['state'], sub['rounds'], len(sub['files']), sub['note']), (200, 'submitted', 3, 1, ''))
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.PROOF_KEY: {**r.answers[fs.PROOF_KEY], 'state': 'passed'}}
+        r.save()
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['done'], comp['proof']['blocker']), (True, 'Minh chứng đã được duyệt.'))
+        self.assertEqual(self.post_proof(png()).status_code, 409)                              # Đạt là khoá
+
+    def test_proof_window_closed_blocks_even_rejected(self):
+        a = self._proof_event(opens=2, closes=5)
+        self.assertEqual(self.client.get(self.url()).data['registration']['completion']['proof']['blocker'], 'Chưa tới giờ nộp minh chứng.')
+        self.assertEqual(self.post_proof(png()).status_code, 409)
+        self.event.form_schema['completion']['proof'].update(opens_at=(timezone.now() - timedelta(hours=5)).isoformat(),
+                                                             closes_at=(timezone.now() - timedelta(minutes=1)).isoformat())
+        self.event.save()
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.PROOF_KEY: {'files': [], 'submitted_at': timezone.now().isoformat(), 'state': 'rejected', 'note': 'x'}}
+        r.save()
+        proof = self.client.get(self.url()).data['registration']['completion']['proof']
+        self.assertEqual((proof['can_submit'], proof['blocker']), (False, 'Đã hết thời gian nộp minh chứng.'))
+        self.assertEqual(self.post_proof(png()).status_code, 409)
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),

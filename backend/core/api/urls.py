@@ -114,6 +114,7 @@ urlpatterns = [
     path("volunteer-events/<int:pk>/cancel-request/", volunteer_views.VolunteerCancelRequestView.as_view(),
          name="api_volunteer_cancel_request"),
     path("volunteer-events/<int:pk>/report/", volunteer_views.VolunteerReportView.as_view(), name="api_volunteer_report"),
+    path("volunteer-events/<int:pk>/proof/", volunteer_views.VolunteerProofView.as_view(), name="api_volunteer_proof"),
     path("volunteer-events/<int:pk>/media/", volunteer_views.VolunteerMediaView.as_view(), name="api_volunteer_media"),
     # Công khai (link / QR chia sẻ) — không cần đăng nhập, chỉ sự kiện đã công bố, không có câu hỏi.
     path("public/volunteer-events/<int:pk>/", volunteer_views.PublicVolunteerEventView.as_view(), name="api_public_volunteer_event"),

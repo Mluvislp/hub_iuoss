@@ -1451,7 +1451,7 @@ export interface VolunteerRegistration {
   cancel_request?: VolunteerCancelRequest | null;
   /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
   attendance?: VolunteerAttendance | null;
-  /** Ghi nhận hoàn thành (Điểm danh và / hoặc Bài thu hoạch) — null khi sự kiện không xét. */
+  /** Ghi nhận hoàn thành (Điểm danh / Bài thu hoạch / Ảnh minh chứng) — null khi sự kiện không xét. */
   completion?: VolunteerCompletion | null;
 }
 
@@ -1465,12 +1465,35 @@ export interface VolunteerCancelRequest {
 }
 
 export interface VolunteerCompletion {
-  methods: ('attendance' | 'report')[];
+  methods: ('attendance' | 'report' | 'proof')[];
   done: boolean;
   /** Phòng CTSV đã chốt kết quả ⇒ `done` theo danh sách đã chốt, không làm bài / quét thêm. */
   finalized?: boolean;
   attendance_done: boolean | null;
   report: VolunteerReport | null;
+  proof?: VolunteerProof | null;
+}
+
+/** Ảnh minh chứng — staff đặt lưu ý (popup mỗi lần bấm tải ảnh), giờ mở / đóng, số ảnh tối đa. */
+export interface VolunteerProof {
+  note: string;
+  opens_at: string | null;
+  closes_at: string | null;
+  max_files: number;
+  max_file_bytes: number;
+  /** Vì sao chưa nộp / sửa được (null = được). */
+  blocker: string | null;
+  can_submit: boolean;
+  submission: {
+    state: 'submitted' | 'rejected' | 'passed';
+    state_label: string;
+    /** Lý do từ chối (chỉ khi bị từ chối). */
+    note: string;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+    rounds: number;
+    files: { idx: number; name: string; size: number; mime: string; url: string | null }[];
+  } | null;
 }
 
 export interface VolunteerReport {
