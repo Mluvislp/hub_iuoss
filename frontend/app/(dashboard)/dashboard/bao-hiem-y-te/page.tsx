@@ -394,7 +394,7 @@ export default function HealthInsurancePage() {
                         {!data?.is_eligible ? t('Không đủ điều kiện') : t('Đã đăng ký đợt trước')}
                       </button>
                     ) : isOpen ? (
-                      <Link
+                      <Link prefetch
                         href={`/dashboard/bao-hiem-y-te/dang-ky?period=${p.id}`}
                         className={cn(ui.btnPrimary, "w-full text-center")}
                         onClick={(e) => {
@@ -489,7 +489,7 @@ export default function HealthInsurancePage() {
             {t('Khai báo BHYT tại nơi khác')}
             <InfoTooltip text={t(EXTERNAL_DECLARATION_HINT)} />
           </h2>
-          <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>{t('Khai thông tin')}</Link>
+          <Link prefetch href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>{t('Khai thông tin')}</Link>
         </div>
         <p className="px-5 py-3 text-meta text-muted">
           {t('Đã có thẻ BHYT mua ở nơi khác? Khai báo để trường ghi nhận và xác nhận.')}
@@ -555,7 +555,7 @@ export default function HealthInsurancePage() {
             <InfoTooltip text={t(HOSPITAL_CHANGE_HINT)} />
           </h2>
           {hospitalChangeEnabled ? (
-            <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>{t('Gửi yêu cầu')}</Link>
+            <Link prefetch href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'w-full shrink-0 sm:w-auto')}>{t('Gửi yêu cầu')}</Link>
           ) : (
             <button disabled className={cn(ui.btnOutline, 'w-full shrink-0 cursor-not-allowed border-line bg-surface-muted text-faint sm:w-auto')}>
               {hospitalChangeOpen ? t('Chưa đủ điều kiện') : t('Chưa mở')}

@@ -21,6 +21,12 @@ const dictionary: Dictionary = {
   'Email trường cấp': 'University-issued email',
   'Do trường cấp, không tự sửa được.': 'Issued by the university; you cannot change it yourself.',
   '12 chữ số': '12 digits',
+  // Cơ quan cấp CCCD: giữ tên trên thẻ, thêm tên tiếng Anh.
+  'Cục Cảnh sát Quản lý Hành chính về Trật tự Xã hội': 'Cục Cảnh sát Quản lý Hành chính về Trật tự Xã hội (Police Department for Administrative Management of Social Order)',
+  'Bộ Công an': 'Bộ Công an (Ministry of Public Security)',
+  'Cục Cảnh sát ĐKQL cư trú và DLQG về dân cư': 'Cục Cảnh sát ĐKQL cư trú và DLQG về dân cư (Police Department for Residence Registration and National Population Data)',
+  'Cục Cảnh sát QLHC về TTXH': 'As printed on your card',
+  'THPT …': 'High school name (THPT …)',
   'Không dùng email do trường cấp.': 'Do not use your university-issued email.',
   'Địa chỉ thường trú': 'Permanent address',
   'Địa chỉ theo hộ khẩu / nơi ở lâu dài của gia đình.': 'The address on your household registration / your family\'s long-term home.',

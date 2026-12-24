@@ -255,13 +255,13 @@ export function DeclarationFields({
             onChange={(v) => { setDraft('student.citizen_id', v); clearError('citizen_id'); }}
             error={fieldErrors.citizen_id}
             lockedExtra={
-              <div className="grid sm:grid-cols-2 gap-2 mt-2">
-                <LockedMini label={t('Nơi cấp')} value={cccdCurrent.issue_place || ''} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                <LockedMini label={t('Nơi cấp')} value={t(cccdCurrent.issue_place)} />
                 <LockedMini label={t('Ngày cấp')} value={cccdCurrent.issue_date || ''} />
               </div>
             }
             extra={
-              <div className="grid sm:grid-cols-2 gap-2 mt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
                 <div>
                   <label className="block text-xs text-muted mb-1">{t('Nơi cấp')}</label>
                   <IssuePlaceSelect
@@ -445,7 +445,7 @@ export function DeclarationSummary({ form }: { form: OffCampusForm }) {
             if (key !== 'student.citizen_id') return [row(f.label, f.value as string)];
             // CCCD tách 3 dòng — gộp một dòng thì quá dài trên điện thoại.
             const c = (f.value ?? {}) as CccdValue;
-            return [row(f.label, c.number), row(t('Nơi cấp'), c.issue_place), row(t('Ngày cấp'), c.issue_date)];
+            return [row(f.label, c.number), row(t('Nơi cấp'), t(c.issue_place)), row(t('Ngày cấp'), c.issue_date)];
           })}
         </div>
       </section>

@@ -3,7 +3,7 @@
 import { createContext, Fragment, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale } from './config';
-import { ensureDictionary, giveUpDictionary, lookup, pluralOf, translate, type Params } from './translate';
+import { browserLocale, ensureDictionary, giveUpDictionary, lookup, pluralOf, translate, type Params } from './translate';
 
 type RichValue = ReactNode | ((chunks: ReactNode) => ReactNode);
 
@@ -56,6 +56,9 @@ interface I18nValue {
   /** Trả false khi không tải được từ điển (mất mạng) — ngôn ngữ giữ nguyên. */
   setLocale: (next: Locale) => Promise<boolean>;
 }
+
+// Trang tiếng Anh: tải từ điển ngay khi file này chạy, không đợi tới lúc React dựng trang.
+if (browserLocale() === 'en') void ensureDictionary('en');
 
 const I18nContext = createContext<I18nValue>({ t: T[DEFAULT_LOCALE], setLocale: async () => false });
 

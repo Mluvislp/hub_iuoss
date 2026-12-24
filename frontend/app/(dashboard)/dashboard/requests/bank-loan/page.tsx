@@ -281,7 +281,7 @@ export default function BankLoanRequestPage() {
           {/* CCCD — ô xin sửa, chuyên viên duyệt */}
           <div>
             <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Căn cước công dân')}</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
               <EditableField
                 label={t('Số CCCD')}
                 value={values.citizen_id} original={originals.citizen_id}
@@ -328,7 +328,7 @@ export default function BankLoanRequestPage() {
           {/* Thuộc diện / Thuộc đối tượng — hai nhóm ô tích trên giấy */}
           <div>
             <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">{t('Diện ưu đãi')}</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
               <ChoiceGroup
                 label={t('Thuộc diện')} name="fee_exemption"
                 choices={form.fee_exemption_choices} value={feeExemption} error={fieldErrors.fee_exemption}

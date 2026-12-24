@@ -625,6 +625,24 @@ const server: Dictionary = {
   'Hệ Liên kết 2+2': 'Joint program 2+2 track',
   'Hệ Liên kết 3+1': 'Joint program 3+1 track',
   'Hệ Liên kết 4+0': 'Joint program 4+0 track',
+  'Ngày không hợp lệ.': 'Invalid date.',
+  'trước đó': 'an earlier date',
+  'Nghề nghiệp của cha': 'Father\'s occupation',
+  'Nghề nghiệp của mẹ': 'Mother\'s occupation',
+  'Cục Cảnh sát Đăng ký, Quản lý cư trú và Dữ liệu quốc gia về dân cư': 'Cục Cảnh sát Đăng ký, Quản lý cư trú và Dữ liệu quốc gia về dân cư (Police Department for Residence Registration and National Population Data)',
+  'Không nhận định dạng này. Chỉ nhận JPG, PNG, WebP.': 'This format is not accepted. Only JPG, PNG and WebP are.',
+  'Không nhận định dạng này. Chỉ nhận JPG, PNG, WebP, HEIC.': 'This format is not accepted. Only JPG, PNG, WebP and HEIC are.',
+  'chưa có': 'none',
+  'Cập nhật tài khoản vào hồ sơ': 'Bank account saved to your record',
+  'họ và tên': 'full name',
+  'tên chủ tài khoản': 'account holder name',
+  'địa chỉ thường trú': 'permanent address',
+  'Số tài khoản chỉ gồm chữ và số (4–30 ký tự).': 'The account number may only contain letters and digits (4–30 characters).',
+  'Nhập họ tên cha, mẹ hoặc người giám hộ.': 'Enter your father\'s, mother\'s or guardian\'s full name.',
+  'Nhập số điện thoại đi kèm họ tên.': 'Enter the phone number of the person you named.',
+  'Ghi quan hệ của người giám hộ với sinh viên.': 'State your guardian\'s relationship to you.',
+  'Hoàn cảnh, căn cứ đề nghị miễn giảm học phí': 'Your circumstances and grounds for requesting a tuition exemption',
+  'Vui lòng đính kèm ảnh thẻ BHYT.': 'Please attach a photo of your health insurance card.',
 };
 
 /**
@@ -745,6 +763,14 @@ export const serverPatterns: Dictionary = {
   'Hệ Liên kết {p1}': 'Joint program {p1} track',
   '{n1} năm {n2} tháng': '{n1} {n1|year|years} {n2} {n2|month|months}',
   'Đợt {n1} năm {n2}': 'Round {n1}, {n2}',
+  'Giá trị nhỏ nhất là {p1}.': 'The smallest value allowed is {p1}.',
+  'Giá trị lớn nhất là {p1}.': 'The largest value allowed is {p1}.',
+  'Ngoài khoảng hợp lệ {p1}–{p2}.': 'Outside the valid range {p1}–{p2}.',
+  'Ảnh quá nhỏ ({p1}). Dung lượng cần từ 1 MB trở lên để không bị vỡ nét khi trình chiếu.': 'The photo is too small ({p1}). It must be at least 1 MB to stay sharp on the big screen.',
+  'không thuộc dân tộc thiểu số (hồ sơ ghi: {p1})': 'you are not in an ethnic minority group (your record says: {p1})',
+  'dân tộc {p1} không nằm trong danh sách dân tộc thiểu số rất ít người của Nhà trường': 'the {p1} ethnic group is not on the university\'s list of very small ethnic minorities',
+  'Giấy xác nhận vay vốn chỉ cấp cho sinh viên đang học hoặc đang tạm nghỉ học. Trạng thái hiện tại trong hồ sơ: {p1}. Trường hợp trạng thái chưa đúng, đề nghị liên hệ Phòng Công tác Sinh viên qua email {p2}.': 'The student loan confirmation is only issued to students who are currently studying or on a temporary leave of absence. Current status on record: {p1}. If this status is wrong, please contact the Office of Student Services at {p2}.',
+  'VD: {p1}': 'e.g. {p1}',
 };
 
 export default server;

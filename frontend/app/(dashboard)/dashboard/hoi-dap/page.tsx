@@ -70,7 +70,7 @@ export default function TicketListPage() {
             {t('Câu hỏi gửi Phòng Công tác Sinh viên theo từng mảng công việc.')}
           </p>
         </div>
-        <Link href="/dashboard/hoi-dap/new" className={ui.btnPrimary}>
+        <Link prefetch href="/dashboard/hoi-dap/new" className={ui.btnPrimary}>
           <Plus size={15} />
           {t('Đặt câu hỏi')}
         </Link>

@@ -54,6 +54,7 @@ interface PendingMessage {
 }
 
 function Avatar({ staff, name }: { staff: boolean; name: string }) {
+  const t = useT();
   return (
     <span
       className={cn(
@@ -62,7 +63,7 @@ function Avatar({ staff, name }: { staff: boolean; name: string }) {
       )}
       aria-hidden
     >
-      {staff ? 'CT' : (name.trim().split(/\s+/).pop() ?? '?').charAt(0).toUpperCase()}
+      {staff ? t('CT') : (name.trim().split(/\s+/).pop() ?? '?').charAt(0).toUpperCase()}
     </span>
   );
 }

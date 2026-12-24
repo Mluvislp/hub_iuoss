@@ -142,7 +142,7 @@ export default function DashboardPage() {
             </p>
           </div>
           {features.document_requests && (
-            <Link href="/dashboard/requests/new" className={ui.btnPrimary}>
+            <Link prefetch href="/dashboard/requests/new" className={ui.btnPrimary}>
               <Plus size={16} />
               {t('Tạo yêu cầu giấy tờ')}
             </Link>

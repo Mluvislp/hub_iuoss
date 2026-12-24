@@ -2,6 +2,8 @@ import type { Dictionary } from '../translate';
 
 /** Hỏi đáp. Quy ước dịch: docs/I18N.md. */
 const dictionary: Dictionary = {
+  // Chữ viết tắt trên ảnh đại diện của Phòng Công tác Sinh viên.
+  'CT': 'OSS',
   'Không tải được danh sách mảng.': 'Could not load the categories.',
   'Chọn mảng cần trao đổi.': 'Choose a category.',
   'Chọn nội dung cụ thể trong mảng đã chọn.': 'Choose a specific topic within the category.',

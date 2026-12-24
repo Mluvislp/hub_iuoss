@@ -120,10 +120,10 @@ function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue
     case 'citizen_id': {
       const v = value as CitizenIdValue;
       return (
-        <div className="grid sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <LockedRow label={t('Số CCCD')} value={v.number} />
           <LockedRow label={t('Ngày cấp')} value={v.issue_date} />
-          <LockedRow label={t('Nơi cấp')} value={v.issue_place} />
+          <LockedRow label={t('Nơi cấp')} value={t(v.issue_place)} />
         </div>
       );
     }
@@ -194,7 +194,7 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
       const v = value as CitizenIdValue;
       const set = (p: Partial<CitizenIdValue>) => onChange({ ...v, ...p });
       return (
-        <div className="grid sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label={t('Số CCCD')} required>
             <TextInput value={v.number} onChange={(x) => set({ number: x })} inputMode="numeric" maxLength={12} placeholder={t('12 chữ số')} />
           </Field>
@@ -203,7 +203,7 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
           </Field>
           <Field label={t('Nơi cấp')} required>
             <TextInput value={v.issue_place} onChange={(x) => set({ issue_place: x })}
-                       placeholder="Cục Cảnh sát QLHC về TTXH" /* i18n-ignore */ />
+                       placeholder={t('Cục Cảnh sát QLHC về TTXH')} />
           </Field>
         </div>
       );
@@ -286,7 +286,7 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
                               placeholder={t('Chọn tỉnh/thành')} searchPlaceholder={t('Tìm tỉnh/thành…')} />
           </Field>
           <Field label={t('Tên trường')} required>
-            <TextInput value={v.school_name} onChange={(x) => set({ school_name: x })} placeholder="THPT …" />
+            <TextInput value={v.school_name} onChange={(x) => set({ school_name: x })} placeholder={t('THPT …')} />
           </Field>
         </div>
       );

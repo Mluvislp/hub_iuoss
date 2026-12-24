@@ -136,7 +136,7 @@ export function EditableField({
               className={cn(inputCls, 'bg-white')}
             >
               {!value && <option value="">{t('— Chọn —')}</option>}
-              {(options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+              {(options ?? []).map((o) => <option key={o} value={o}>{t(o)}</option>)}
             </select>
           ) : (
             <input
@@ -158,7 +158,7 @@ export function EditableField({
         </>
       ) : (
         <>
-          <LockedBox value={value} />
+          <LockedBox value={kind === 'select' ? t(value) : value} />
           <RequestEditButton onClick={onOpen} />
         </>
       )}

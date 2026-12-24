@@ -182,7 +182,7 @@ function RoundSlot({ r, state }: { r: TuitionExemptionRoundSlot; state: TuitionE
         {r.application_id ? (
           <button disabled className={SUBMITTED_BTN}>{t('Đã nộp đơn')}</button>
         ) : r.status === 'open' && plan ? (
-          <Link href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
+          <Link prefetch href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
             <Icon size={16} /> {t(plan.action_label)}
           </Link>
         ) : (

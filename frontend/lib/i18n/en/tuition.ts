@@ -26,7 +26,7 @@ const dictionary: Dictionary = {
   'Gửi bổ sung': 'Send additional documents',
   'Không tải được giấy tờ.': 'Could not load the document.',
   'Đã gửi bổ sung — Phòng Công tác Sinh viên đang kiểm tra.': 'Additional documents sent — the Office of Student Services is checking them.',
-  'Chờ sinh viên bổ sung': 'Waiting for you to add documents',
+  'Chờ sinh viên bổ sung': 'Documents needed',
   'Giấy tờ chưa hợp lệ — vui lòng nộp lại': 'Document not valid — please resubmit',
   'File đã nộp: {originalFilename}': 'Submitted file: {originalFilename}',
   'Lý do: {note}': 'Reason: {note}',

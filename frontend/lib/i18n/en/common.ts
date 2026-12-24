@@ -99,6 +99,11 @@ const dictionary: Dictionary = {
   'Xác nhận đang học': 'Enrollment confirmation',
   'Xác nhận tốt nghiệp': 'Graduation confirmation',
   'Chờ bổ sung thông tin': 'Waiting for information',
+  'Không tìm thấy trang này.': 'Page not found.',
+  'Kiểm tra lại địa chỉ, hoặc trở về Hub.': 'Check the address, or go back to the Hub.',
+  'Trang gặp lỗi khi hiển thị.': 'This page ran into an error.',
+  'Tải lại trang. Nếu vẫn lỗi, liên hệ Phòng Công tác Sinh viên.': 'Reload the page. If it still fails, contact the Office of Student Services.',
+  'Tải lại trang': 'Reload page',
 };
 
 export default dictionary;
