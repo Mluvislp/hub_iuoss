@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ArrowLeft, Check, AlertCircle, Loader2, Info, FileText } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
@@ -29,6 +30,7 @@ const FIELD_KEYS: FieldKey[] = ['dob', 'citizen_id', 'citizen_id_issue_date'];
 type FErr = Partial<Record<FieldKey | 'semester' | 'delivery' | 'province' | 'ward' | 'street', string>>;
 
 export default function ConductScoreRequestPage() {
+  const t = useT();
   const [form, setForm] = useState<ConductScoreFormData | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -113,7 +115,7 @@ export default function ConductScoreRequestPage() {
         // từ dữ liệu cũ không đáng tin nên để mở cho SV chọn lại.
         setAddressOpen(!(pf.address_standardized && pf.province_code && pf.ward_code && pf.street.trim()));
       })
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được thông tin sinh viên.'));
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : t('Không tải được thông tin sinh viên.')));
     api.locations.provinces().then(setProvinces).catch(() => {});
   }, []);
 
@@ -163,8 +165,8 @@ export default function ConductScoreRequestPage() {
     const pf = form.prefill;
 
     const errs: FErr = {};
-    if (!isEdit && selectedYears.length === 0) errs.semester = 'Vui lòng chọn ít nhất một năm học.';
-    if (!delivery) errs.delivery = 'Vui lòng chọn hình thức nhận.';
+    if (!isEdit && selectedYears.length === 0) errs.semester = t('Vui lòng chọn ít nhất một năm học.');
+    if (!delivery) errs.delivery = t('Vui lòng chọn hình thức nhận.');
     const de = validateDob(values.dob); if (de) errs.dob = de;
     const ce = validateCccd(values.citizen_id, pf.citizen_id); if (ce) errs.citizen_id = ce;
     // Ngày cấp soi khi SV đổi số / đổi ngày, hoặc ngày trong hồ sơ không dùng được —
@@ -175,12 +177,12 @@ export default function ConductScoreRequestPage() {
       const ie = validateIssueDate(values.citizen_id_issue_date); if (ie) errs.citizen_id_issue_date = ie;
     }
     // Địa chỉ luôn bắt buộc đủ 3 phần — backend cũng vậy, kể cả khi ô đang khóa.
-    if (!provinceCode) errs.province = 'Vui lòng chọn tỉnh/thành.';
-    if (!wardCode) errs.ward = 'Vui lòng chọn phường/xã.';
-    if (!street.trim()) errs.street = 'Vui lòng nhập địa chỉ chi tiết.';
+    if (!provinceCode) errs.province = t('Vui lòng chọn tỉnh/thành.');
+    if (!wardCode) errs.ward = t('Vui lòng chọn phường/xã.');
+    if (!street.trim()) errs.street = t('Vui lòng nhập địa chỉ chi tiết.');
 
     setFieldErrors(errs);
-    if (Object.keys(errs).length) { setError('Vui lòng kiểm tra lại các trường được đánh dấu.'); return; }
+    if (Object.keys(errs).length) { setError(t('Vui lòng kiểm tra lại các trường được đánh dấu.')); return; }
     setError('');
     setLoading(true);
     try {
@@ -197,7 +199,7 @@ export default function ConductScoreRequestPage() {
       });
       setSuccess(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gửi yêu cầu thất bại. Vui lòng thử lại.');
+      setError(err instanceof ApiError ? err.message : t('Gửi yêu cầu thất bại. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -207,13 +209,13 @@ export default function ConductScoreRequestPage() {
     return (
       <div className="max-w-[760px]">
         <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{loadError}
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(loadError)}
         </div>
       </div>
     );
   }
   if (!form) {
-    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> Đang tải…</div>;
+    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> {t('Đang tải…')}</div>;
   }
 
   if (success) {
@@ -223,9 +225,9 @@ export default function ConductScoreRequestPage() {
           <div className="w-11 h-11 rounded-full bg-success-soft border border-success-line flex items-center justify-center mx-auto mb-4">
             <Check size={22} className="text-success-text" />
           </div>
-          <h2 className="text-lg font-semibold text-ink">{isEdit ? 'Đã cập nhật yêu cầu' : 'Đã gửi yêu cầu'}</h2>
-          <p className="text-sm text-muted mt-2">Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.</p>
-          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? 'Xem yêu cầu' : 'Về Bảng thông tin'}</Link></div>
+          <h2 className="text-lg font-semibold text-ink">{isEdit ? t('Đã cập nhật yêu cầu') : t('Đã gửi yêu cầu')}</h2>
+          <p className="text-sm text-muted mt-2">{t('Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.')}</p>
+          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? t('Xem yêu cầu') : t('Về Bảng thông tin')}</Link></div>
         </div>
       </div>
     );
@@ -253,11 +255,11 @@ export default function ConductScoreRequestPage() {
   return (
     <div className="max-w-[760px] space-y-4">
       <nav className="flex items-center gap-1.5 text-[0.82rem] text-muted">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-slate-400" />
-        <Link href="/dashboard/requests/new" className="hover:text-ink">Yêu cầu giấy tờ</Link>
+        <Link href="/dashboard/requests/new" className="hover:text-ink">{t('Yêu cầu giấy tờ')}</Link>
         <ChevronRight size={14} className="text-slate-400" />
-        <span className="text-ink font-medium">Bảng điểm rèn luyện</span>
+        <span className="text-ink font-medium">{t('Bảng điểm rèn luyện')}</span>
       </nav>
 
       <EditRequestBanner edit={edit} />
@@ -266,43 +268,43 @@ export default function ConductScoreRequestPage() {
         <div className="px-6 py-5 border-b border-line">
           <h1 className="flex items-center gap-2 text-[1.05rem] font-semibold text-ink">
             <FileText size={17} className="text-slate-500" />
-            Bảng điểm rèn luyện
+            {t('Bảng điểm rèn luyện')}
           </h1>
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
           {error && (
             <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(error)}
             </div>
           )}
 
           {/* Thông tin chỉ xem */}
           <div>
-            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">Thông tin sinh viên</h2>
+            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">{t('Thông tin sinh viên')}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <ReadonlyField label="Họ và tên" value={p.student_name} />
-              <ReadonlyField label="Mã số sinh viên" value={p.student_id} />
-              <ReadonlyField label="Khoa" value={p.department} />
-              <ReadonlyField label="Khóa học" value={p.course_year} />
+              <ReadonlyField label={t('Họ và tên')} value={p.student_name} />
+              <ReadonlyField label={t('Mã số sinh viên')} value={p.student_id} />
+              <ReadonlyField label={t('Khoa')} value={t(p.department)} />
+              <ReadonlyField label={t('Khóa học')} value={p.course_year} />
             </div>
           </div>
 
           {/* Năm học — tích được nhiều năm */}
           <div className="sm:max-w-[480px]">
-            <span className={ui.fieldLabel}>Năm học cấp bảng điểm rèn luyện <span className="text-red-500">*</span></span>
+            <span className={ui.fieldLabel}>{t('Năm học cấp bảng điểm rèn luyện')} <span className="text-red-500">*</span></span>
             {isEdit ? (
               <>
-                <LockedBox value={lockedLabel} />
-                <p className="mt-1 text-[0.75rem] text-muted">Năm học đã xin không đổi được khi cập nhật yêu cầu.</p>
+                <LockedBox value={t(lockedLabel)} />
+                <p className="mt-1 text-[0.75rem] text-muted">{t('Năm học đã xin không đổi được khi cập nhật yêu cầu.')}</p>
               </>
             ) : noSemester ? (
               <p className="text-[0.85rem] text-muted">
-                Chưa có năm học nào kết thúc để cấp bảng điểm rèn luyện. Liên hệ Phòng CTSV nếu cần hỗ trợ.
+                {t('Chưa có năm học nào kết thúc để cấp bảng điểm rèn luyện. Liên hệ Phòng CTSV nếu cần hỗ trợ.')}
               </p>
             ) : (
               <>
-                <p className="mb-2 text-[0.78rem] text-muted">Chọn một hoặc nhiều năm học. Năm học đang diễn ra chưa có bảng điểm.</p>
+                <p className="mb-2 text-[0.78rem] text-muted">{t('Chọn một hoặc nhiều năm học. Năm học đang diễn ra chưa có bảng điểm.')}</p>
                 <div className="space-y-1.5">
                   {form.semester_choices.map((c) => {
                     const checked = selectedYears.includes(c.code);
@@ -326,21 +328,21 @@ export default function ConductScoreRequestPage() {
                             }}
                             className="accent-primary"
                           />
-                          <span className="flex-1">{c.label}</span>
+                          <span className="flex-1">{t(c.label)}</span>
                         </label>
                         {checked && <ConductYearScores score={form.conduct_scores?.[c.code]} />}
                       </div>
                     );
                   })}
                 </div>
-                {fieldErrors.semester && <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.semester}</p>}
+                {fieldErrors.semester && <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.semester)}</p>}
               </>
             )}
           </div>
 
           {/* Hình thức nhận */}
           <div>
-            <span className={ui.fieldLabel}>Hình thức nhận <span className="text-red-500">*</span></span>
+            <span className={ui.fieldLabel}>{t('Hình thức nhận')} <span className="text-red-500">*</span></span>
             <div className="grid sm:grid-cols-2 gap-2 sm:max-w-[480px]">
               {form.delivery_choices.map((d) => (
                 <label
@@ -359,17 +361,17 @@ export default function ConductScoreRequestPage() {
                     onChange={() => { setDelivery(d.code); setFieldErrors((f) => ({ ...f, delivery: undefined })); }}
                     className="accent-primary"
                   />
-                  {d.label}
+                  {t(d.label)}
                 </label>
               ))}
             </div>
-            {fieldErrors.delivery && <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.delivery}</p>}
+            {fieldErrors.delivery && <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.delivery)}</p>}
           </div>
 
           {/* Ngày sinh */}
           <div className="sm:max-w-[260px]">
             <EditableField
-              label="Ngày sinh" kind="date"
+              label={t('Ngày sinh')} kind="date"
               value={values.dob} original={originals.dob}
               open={openFields.dob} lockable={lockable.dob}
               error={fieldErrors.dob} maxLength={10}
@@ -381,20 +383,20 @@ export default function ConductScoreRequestPage() {
 
           {/* CCCD — ô xin sửa, chuyên viên duyệt */}
           <div>
-            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">Căn cước công dân</h2>
+            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">{t('Căn cước công dân')}</h2>
             <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
               <EditableField
-                label="Số CCCD"
+                label={t('Số CCCD')}
                 value={values.citizen_id} original={originals.citizen_id}
                 open={openFields.citizen_id} lockable={lockable.citizen_id}
                 error={fieldErrors.citizen_id}
-                maxLength={12} inputMode="numeric" placeholder="12 chữ số"
+                maxLength={12} inputMode="numeric" placeholder={t('12 chữ số')}
                 onChange={(v) => setValue('citizen_id', v)}
                 onOpen={() => openField('citizen_id')}
                 onCancel={() => cancelField('citizen_id', originals)}
               />
               <EditableField
-                label="Ngày cấp"
+                label={t('Ngày cấp')}
                 kind="date"
                 value={values.citizen_id_issue_date} original={originals.citizen_id_issue_date}
                 open={openFields.citizen_id_issue_date} lockable={lockable.citizen_id_issue_date}
@@ -407,15 +409,15 @@ export default function ConductScoreRequestPage() {
             </div>
             <p className="mt-2 text-[0.78rem] text-muted">
               {p.cccd_valid
-                ? 'Ngày sinh và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'
-                : 'Hồ sơ chưa có CCCD hợp lệ (trống hoặc CMND cũ) — vui lòng nhập số CCCD 12 chữ số và ngày cấp.'}
+                ? t('Ngày sinh và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')
+                : t('Hồ sơ chưa có CCCD hợp lệ (trống hoặc CMND cũ) — vui lòng nhập số CCCD 12 chữ số và ngày cấp.')}
             </p>
           </div>
 
           {/* Địa chỉ thường trú — luôn sửa được, tách riêng 3 ô */}
           <div>
             <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">
-              Địa chỉ thường trú
+              {t('Địa chỉ thường trú')}
               {addressChanged && <ChangedTag />}
             </h2>
             <PermanentAddressCccdNote />
@@ -424,64 +426,64 @@ export default function ConductScoreRequestPage() {
               <>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <label className={ui.fieldLabel}>Tỉnh / Thành phố <span className="text-red-500">*</span></label>
+                    <label className={ui.fieldLabel}>{t('Tỉnh / Thành phố')} <span className="text-red-500">*</span></label>
                     <select
                       value={provinceCode}
                       onChange={(e) => { setProvinceCode(e.target.value); setFieldErrors((f) => ({ ...f, province: undefined, ward: undefined })); }}
                       className={cn(ui.input, 'bg-white', fieldErrors.province && 'border-danger-line')}
                     >
-                      <option value="">— Chọn tỉnh/thành —</option>
+                      <option value="">{t('— Chọn tỉnh/thành —')}</option>
                       {provinces.map((pv) => <option key={pv.code} value={pv.code}>{pv.name}</option>)}
                     </select>
-                    {fieldErrors.province && <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.province}</p>}
+                    {fieldErrors.province && <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.province)}</p>}
                   </div>
                   <div>
-                    <label className={ui.fieldLabel}>Phường / Xã <span className="text-red-500">*</span></label>
+                    <label className={ui.fieldLabel}>{t('Phường / Xã')} <span className="text-red-500">*</span></label>
                     <select
                       value={wardCode}
                       disabled={!provinceCode || wardsLoading}
                       onChange={(e) => { setWardCode(e.target.value); setFieldErrors((f) => ({ ...f, ward: undefined })); }}
                       className={cn(ui.input, 'bg-white disabled:bg-slate-50 disabled:text-slate-400', fieldErrors.ward && 'border-danger-line')}
                     >
-                      <option value="">{!provinceCode ? '— Chọn tỉnh trước —' : wardsLoading ? 'Đang tải…' : '— Chọn phường/xã —'}</option>
+                      <option value="">{!provinceCode ? t('— Chọn tỉnh trước —') : wardsLoading ? t('Đang tải…') : t('— Chọn phường/xã —')}</option>
                       {wards.map((w) => <option key={w.code} value={w.code}>{w.name}</option>)}
                     </select>
-                    {fieldErrors.ward && <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.ward}</p>}
+                    {fieldErrors.ward && <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.ward)}</p>}
                   </div>
                 </div>
                 <div className="mt-3">
-                  <label className={ui.fieldLabel}>Địa chỉ chi tiết <span className="text-red-500">*</span></label>
+                  <label className={ui.fieldLabel}>{t('Địa chỉ chi tiết')} <span className="text-red-500">*</span></label>
                   <input
                     type="text" value={street} maxLength={255}
                     onChange={(e) => { setStreet(e.target.value); setFieldErrors((f) => ({ ...f, street: undefined })); }}
-                    placeholder={STREET_PLACEHOLDER}
+                    placeholder={t(STREET_PLACEHOLDER)}
                     className={cn(ui.input, fieldErrors.street && 'border-danger-line')}
                   />
                   {fieldErrors.street
-                    ? <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.street}</p>
+                    ? <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.street)}</p>
                     : <StreetHint />}
                 </div>
                 {addressLockable && <CancelEditButton onClick={cancelAddress} />}
                 <p className="mt-2 text-[0.78rem] text-muted">
                   {p.address_standardized
-                    ? 'Địa chỉ mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'
-                    : 'Hồ sơ chưa có địa chỉ theo đơn vị hành chính hiện hành — vui lòng chọn lại. Địa chỉ chuẩn hóa sẽ được Phòng CTSV duyệt và cập nhật vào hồ sơ.'}
+                    ? t('Địa chỉ mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')
+                    : t('Hồ sơ chưa có địa chỉ theo đơn vị hành chính hiện hành — vui lòng chọn lại. Địa chỉ chuẩn hóa sẽ được Phòng CTSV duyệt và cập nhật vào hồ sơ.')}
                 </p>
               </>
             ) : (
               <>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <div className={ui.label}>Tỉnh / Thành phố</div>
+                    <div className={ui.label}>{t('Tỉnh / Thành phố')}</div>
                     <div className="mt-1"><LockedBox value={p.province_name} /></div>
                   </div>
                   <div>
-                    <div className={ui.label}>Phường / Xã</div>
+                    <div className={ui.label}>{t('Phường / Xã')}</div>
                     <div className="mt-1"><LockedBox value={p.ward_name} /></div>
                   </div>
                 </div>
                 <div className="mt-3">
-                  <div className={ui.label}>Địa chỉ chi tiết</div>
+                  <div className={ui.label}>{t('Địa chỉ chi tiết')}</div>
                   <div className="mt-1"><LockedBox value={p.street} /></div>
                 </div>
                 <RequestEditButton onClick={() => setAddressOpen(true)} />
@@ -502,12 +504,12 @@ export default function ConductScoreRequestPage() {
           {/* Footer */}
           <div className={ui.formFooter}>
             <Link href="/dashboard/requests/new" className={cn(ui.btnGhost, ui.formFooterBtn)}>
-              <ArrowLeft size={15} /> Quay lại
+              <ArrowLeft size={15} /> {t('Quay lại')}
             </Link>
             <ConsentGate checked={confirmed} className={ui.formFooterBtn}>
               <button type="submit" disabled={loading || noSemester || (isEdit && !edit.request)} className={cn(ui.btnPrimary, ui.formFooterBtn)}>
                 {loading && <Loader2 size={15} className="animate-spin" />}
-                {loading ? 'Đang gửi…' : isEdit ? 'Cập nhật yêu cầu' : 'Gửi yêu cầu'}
+                {loading ? t('Đang gửi…') : isEdit ? t('Cập nhật yêu cầu') : t('Gửi yêu cầu')}
               </button>
             </ConsentGate>
           </div>
@@ -517,7 +519,7 @@ export default function ConductScoreRequestPage() {
       <div className="flex items-start gap-3 px-4 py-3 rounded-lg bg-slate-50 border-l-2 border-primary">
         <Info size={16} className="text-primary flex-shrink-0 mt-0.5" />
         <p className="text-[0.85rem] text-slate-600 leading-relaxed">
-          Thời gian xử lý: <strong className="text-ink font-medium">2–3 ngày làm việc</strong>.
+          {t.rich('Thời gian xử lý: <b>2–3 ngày làm việc</b>.', { b: (c) => <strong className="text-ink font-medium">{c}</strong> })}
         </p>
       </div>
     </div>
@@ -528,10 +530,11 @@ export default function ConductScoreRequestPage() {
 // Điểm rèn luyện HK1/HK2 của một năm học, hiện ngay dưới năm học SV vừa tích.
 // Không hiện điểm cả năm: con số tự tính có thể lệch bảng điểm chính thức (chốt 10/10/2026).
 function ConductYearScores({ score }: { score?: ConductYearScore }) {
+  const t = useT();
   if (!score || score.semester_count === 0) {
     return (
       <p className="mx-3.5 mb-3 rounded-md border border-line bg-white px-3 py-2 text-[0.78rem] font-normal text-muted">
-        Chưa có điểm rèn luyện của năm học này trong hệ thống. Phòng CTSV kiểm tra khi xử lý yêu cầu.
+        {t('Chưa có điểm rèn luyện của năm học này trong hệ thống. Phòng CTSV kiểm tra khi xử lý yêu cầu.')}
       </p>
     );
   }
@@ -539,13 +542,13 @@ function ConductYearScores({ score }: { score?: ConductYearScore }) {
     <div className="mx-3.5 mb-3 grid grid-cols-2 divide-x divide-line2 rounded-md border border-primary-line bg-white font-normal">
       {score.semesters.map((s) => (
         <div key={s.semester} className="px-2 py-2 text-center">
-          <div className="text-[0.72rem] text-muted">Học kỳ {s.semester}</div>
+          <div className="text-[0.72rem] text-muted">{t('Học kỳ {semester}', { semester: s.semester })}</div>
           {s.score === null ? (
-            <div className="mt-0.5 text-[0.8rem] italic text-slate-400">Chưa có điểm</div>
+            <div className="mt-0.5 text-[0.8rem] italic text-slate-400">{t('Chưa có điểm')}</div>
           ) : (
             <>
               <div className="text-[1.05rem] font-semibold leading-tight text-ink">{s.score}</div>
-              <div className="text-[0.72rem] text-muted">{s.rank}</div>
+              <div className="text-[0.72rem] text-muted">{t(s.rank)}</div>
             </>
           )}
         </div>

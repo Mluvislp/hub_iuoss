@@ -34,6 +34,7 @@ import { PrivateImage, formatDateTime } from "@/components/submitted-insurance-i
 import { InsuranceStatus } from "@/components/insurance-status";
 import { RejectionNotice } from "@/components/rejection-notice";
 import { FreshmanWarningModal } from "@/components/freshman-warning-modal";
+import { useT } from '@/lib/i18n';
 import { api, ApiError, newRequestKey } from "@/lib/api";
 import { badge, ui } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -167,6 +168,7 @@ const FORM_FIELDS = new Set(Object.keys(schema.shape).filter((k) => k !== "perma
 
 /** Nút chép nhanh cho số tài khoản và nội dung chuyển khoản. */
 function CopyButton({ text }: { text: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <button
@@ -184,11 +186,11 @@ function CopyButton({ text }: { text: string }) {
     >
       {done ? (
         <>
-          <Check size={12} /> Đã chép
+          <Check size={12} /> {t('Đã chép')}
         </>
       ) : (
         <>
-          <Copy size={12} /> Chép
+          <Copy size={12} /> {t('Chép')}
         </>
       )}
     </button>
@@ -204,6 +206,7 @@ function CopyButton({ text }: { text: string }) {
  * bị fieldset ảnh hưởng; `disabled` chỉ dùng khi đang gửi.
  */
 function EditLink({ active, label = "Chỉnh sửa", onClick, disabled = false }: { active: boolean; label?: string; onClick: () => void; disabled?: boolean }) {
+  const t = useT();
   const run = () => { if (!disabled) onClick(); };
   return (
     <span
@@ -219,7 +222,7 @@ function EditLink({ active, label = "Chỉnh sửa", onClick, disabled = false }
         disabled && "pointer-events-none opacity-50",
       )}
     >
-      <Pencil size={12} /> {active ? "Hủy sửa" : label}
+      <Pencil size={12} /> {active ? t('Hủy sửa') : t(label)}
     </span>
   );
 }
@@ -235,8 +238,9 @@ function socialInsuranceFromCard(raw: string): string {
 }
 
 function FieldError({ message, id }: { message?: unknown; id?: string }) {
+  const t = useT();
   if (!message) return null;
-  return <p id={id} data-field-error className="mt-1 text-xs text-danger-text">{String(message)}</p>;
+  return <p id={id} data-field-error className="mt-1 text-xs text-danger-text">{t(String(message))}</p>;
 }
 
 /** id + trạng thái lỗi cho một ô của form — label trỏ vào `id`, lỗi gắn vào ô qua
@@ -270,26 +274,27 @@ function ImageField({
   error?: unknown;
   input?: UseFormRegisterReturn;
 }) {
+  const t = useT();
   const inputId = useId();
   const errId = `${inputId}-error`;
   const invalid = !!error;
   return (
     <div className="flex min-w-0 flex-col">
       <label htmlFor={existingUrl ? undefined : inputId} className={cn(ui.fieldLabel, "mb-1.5 flex min-h-[1.25rem] flex-wrap items-baseline gap-1")}>
-        <span>{label}</span>
+        <span>{t(label)}</span>
         {!existingUrl && <span className="text-danger-text">*</span>}
-        {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
+        {hint && <span className="text-xs font-normal text-muted">{t(hint)}</span>}
       </label>
       {existingUrl ? (
         <>
-          <PrivateImage url={existingUrl} label={label} caption={false} />
+          <PrivateImage url={existingUrl} label={t(label)} caption={false} />
           {!disabled && input ? (
             <label className={cn(ui.btnOutline, "relative mt-2 h-9 w-full cursor-pointer overflow-hidden px-3 text-xs focus-within:ring-2 focus-within:ring-primary/40",
               error ? "border-danger bg-danger-soft text-danger-text" : file && "border-success-line bg-success-soft text-success-text")}>
               <input type="file" accept="image/*" {...input} aria-invalid={invalid} aria-describedby={invalid ? errId : undefined}
                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
               {file ? <CheckSquare size={14} className="shrink-0" /> : <Upload size={14} className="shrink-0" />}
-              <span className="truncate">{file ? file.name : "Thay ảnh khác"}</span>
+              <span className="truncate">{file ? file.name : t('Thay ảnh khác')}</span>
             </label>
           ) : null}
         </>
@@ -318,9 +323,9 @@ function ImageField({
               {file ? <CheckSquare size={20} className="text-success-text" /> : <Icon size={20} />}
             </div>
             <span className="max-w-full break-all text-sm font-medium text-ink-2">
-              {file ? file.name : emptyText}
+              {file ? file.name : t(emptyText)}
             </span>
-            <span className="text-xs text-muted">Tối đa 5MB</span>
+            <span className="text-xs text-muted">{t('Tối đa 5MB')}</span>
           </div>
         </div>
       )}
@@ -351,6 +356,7 @@ function apiFor(mode: InsuranceFormMode) {
 }
 
 function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
+  const t = useT();
   const external = mode === "external";
   const hospitalChange = mode === "hospital-change";
   const client = apiFor(mode);
@@ -485,7 +491,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
       })
       .catch((err) => {
         if (!alive) return;
-        setError(err instanceof ApiError ? err.message : "Lỗi tải dữ liệu");
+        setError(err instanceof ApiError ? err.message : t('Lỗi tải dữ liệu'));
         setLoadFailed(true);
         setLoading(false);
       });
@@ -669,7 +675,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           fd.append(field, data[field] || "");
         }
       } else {
-        if (!config && !submitted) throw new Error("Không tìm thấy cấu hình đợt đăng ký.");
+        if (!config && !submitted) throw new Error(t('Không tìm thấy cấu hình đợt đăng ký.'));
         fd.append("registration_year", String(submitted?.registration_year ?? config?.registration_year));
         fd.append("registration_period", submitted?.registration_period ?? config?.registration_period ?? "");
       }
@@ -714,8 +720,8 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         setValue("confirm_declaration", false);
         setUnlocked(false);
         setNotice(resubmitting
-          ? `Đã gửi lại ${hospitalChange ? "yêu cầu" : "bản khai"}. Cán bộ sẽ kiểm tra lại thông tin.`
-          : "Đã lưu thay đổi. Thông tin mới nhất được hiển thị bên dưới.");
+          ? t('Đã gửi lại {x}. Cán bộ sẽ kiểm tra lại thông tin.', { x: hospitalChange ? t('yêu cầu') : t('bản khai') })
+          : t('Đã lưu thay đổi. Thông tin mới nhất được hiển thị bên dưới.'));
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
         if (client) await client.submit(fd);
@@ -725,7 +731,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
     } catch (err) {
       console.error("Nộp đơn BHYT thất bại", err);
       // Lỗi JS phía trình duyệt (vd. thiếu cấu hình đợt) vẫn mang thông điệp riêng — đừng nuốt mất.
-      let message = err instanceof Error && err.message ? err.message : "Đã có lỗi xảy ra";
+      let message = err instanceof Error && err.message ? err.message : t('Đã có lỗi xảy ra');
       if (err instanceof ApiError && err.status === 400) {
         // Lỗi theo từng trường của DRF: gắn vào đúng ô để sinh viên thấy ngay chỗ sai.
         // Khai nơi khác bọc lỗi trong `errors`, đăng ký tại trường trả thẳng ở gốc.
@@ -745,16 +751,16 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         }
         // Trường backend không có ô tương ứng trên form thì vẫn phải nói ra, không để "HTTP 400".
         if (unmapped.length && message.startsWith("HTTP ")) message = unmapped.join(" ");
-        else if (mapped) message = "Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.";
+        else if (mapped) message = t('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.');
       }
       setError(message);
-      setScrollTick((t) => t + 1);
+      setScrollTick((n) => n + 1);
     } finally {
       setSaving(false);
     }
   };
 
-  const onInvalid = () => setScrollTick((t) => t + 1);
+  const onInvalid = () => setScrollTick((n) => n + 1);
 
   if (loading)
     return (
@@ -770,15 +776,13 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           <CheckSquare size={32} />
         </div>
         <h2 className="text-xl font-semibold text-ink mb-2">
-          {hospitalChange ? "Đã gửi yêu cầu" : external ? "Khai báo thành công" : "Đăng ký thành công"}
+          {hospitalChange ? t('Đã gửi yêu cầu') : external ? t('Khai báo thành công') : t('Đăng ký thành công')}
         </h2>
         <p className="text-slate-600 mb-6">
-          {hospitalChange ? "Yêu cầu đổi nơi khám chữa bệnh ban đầu đã được ghi nhận và đang chờ cán bộ xác nhận." : external ? "Thông tin tham gia BHYT tại nơi khác đã được ghi nhận và đang chờ cán bộ xác nhận." : <>Yêu cầu đăng ký BHYT của sinh viên đã được ghi nhận. Phòng CTSV sẽ
-          tiến hành gửi hồ sơ lên BHXH để gia hạn/đăng ký mới. BHYT sẽ có hiệu
-          lực từ ngày đầu quý tiếp theo.</>}
+          {hospitalChange ? t('Yêu cầu đổi nơi khám chữa bệnh ban đầu đã được ghi nhận và đang chờ cán bộ xác nhận.') : external ? t('Thông tin tham gia BHYT tại nơi khác đã được ghi nhận và đang chờ cán bộ xác nhận.') : <>{t('Yêu cầu đăng ký BHYT của sinh viên đã được ghi nhận. Phòng CTSV sẽ tiến hành gửi hồ sơ lên BHXH để gia hạn/đăng ký mới. BHYT sẽ có hiệu lực từ ngày đầu quý tiếp theo.')}</>}
         </p>
         <Link href="/dashboard/bao-hiem-y-te" className={cn(ui.btnPrimary, "w-full sm:w-auto")}>
-          Quay lại trang BHYT
+          {t('Quay lại trang BHYT')}
         </Link>
       </div>
     );
@@ -790,10 +794,10 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-warning-soft text-warning-text">
           <AlertTriangle size={26} />
         </div>
-        <h2 className="text-lg font-semibold text-ink">Chưa thể đổi nơi khám chữa bệnh ban đầu</h2>
-        <p className="text-sm text-slate-600">{error}</p>
+        <h2 className="text-lg font-semibold text-ink">{t('Chưa thể đổi nơi khám chữa bệnh ban đầu')}</h2>
+        <p className="text-sm text-slate-600">{t(error)}</p>
         <Link href="/dashboard/bao-hiem-y-te" className={cn(ui.btnPrimary, "w-full sm:w-auto")}>
-          Quay lại trang BHYT
+          {t('Quay lại trang BHYT')}
         </Link>
       </div>
     );
@@ -801,18 +805,18 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
 
   const year = submitted?.registration_year ?? config?.registration_year;
   const title = hospitalChange
-    ? `${editingRecord ? "Yêu cầu" : "Gửi yêu cầu"} đổi nơi khám chữa bệnh ban đầu${config?.name ? ` - ${config.name}` : ""}`
+    ? t('{x} đổi nơi khám chữa bệnh ban đầu{x2}', { x: editingRecord ? t('Yêu cầu') : t('Gửi yêu cầu'), x2: config?.name ? ` - ${config.name}` : "" })
     : external
-    ? (editingRecord ? "Bản khai BHYT tại nơi khác" : "Khai thông tin tham gia BHYT tại nơi khác")
+    ? (editingRecord ? t('Bản khai BHYT tại nơi khác') : t('Khai thông tin tham gia BHYT tại nơi khác'))
     : editingRecord
-      ? `Đơn đăng ký BHYT năm ${year ?? ""}${config?.name ? ` - ${config.name}` : ""}`
-      : `Khai thông tin - Mua BHYT năm ${year ?? ""}${config?.name ? ` - ${config.name}` : ""}`;
+      ? t('Đơn đăng ký BHYT năm {year}{x}', { year: year ?? "", x: config?.name ? ` - ${config.name}` : "" })
+      : t('Khai thông tin - Mua BHYT năm {year}{x}', { year: year ?? "", x: config?.name ? ` - ${config.name}` : "" });
   const windowInfo = submitted?.window ?? (config ? { start_date: config.start_date, end_date: config.end_date, can_edit: config.status === 'open' } : null);
   const imageSlots = ([
-    { name: "cccd_image", label: "Ảnh VNeID/CCCD mặt trước", emptyText: "Tải lên mặt trước", Icon: Plus, tone: "bg-slate-100 text-slate-500" },
-    { name: "cccd_image_back", label: "Ảnh VNeID/CCCD mặt sau", emptyText: "Tải lên mặt sau", Icon: Plus, tone: "bg-slate-100 text-slate-500" },
-    { name: "payment_receipt_image", label: "Bill chuyển khoản", emptyText: "Tải lên biên lai", Icon: CreditCard, tone: "bg-slate-100 text-slate-500" },
-    { name: "bhyt_image", label: "Ảnh BHYT tại VssID/VNeID", emptyText: "Tải lên ảnh BHYT", Icon: FileText, tone: "bg-slate-100 text-slate-500" },
+    { name: "cccd_image", label: t('Ảnh VNeID/CCCD mặt trước'), emptyText: t('Tải lên mặt trước'), Icon: Plus, tone: "bg-slate-100 text-slate-500" },
+    { name: "cccd_image_back", label: t('Ảnh VNeID/CCCD mặt sau'), emptyText: t('Tải lên mặt sau'), Icon: Plus, tone: "bg-slate-100 text-slate-500" },
+    { name: "payment_receipt_image", label: t('Bill chuyển khoản'), emptyText: t('Tải lên biên lai'), Icon: CreditCard, tone: "bg-slate-100 text-slate-500" },
+    { name: "bhyt_image", label: t('Ảnh BHYT tại VssID/VNeID'), emptyText: t('Tải lên ảnh BHYT'), Icon: FileText, tone: "bg-slate-100 text-slate-500" },
   ] as const).filter((slot) => hospitalChange
     // Ảnh chép từ đơn tại trường: chỉ hiện ảnh đơn đó thực sự có.
     ? !!submittedImages[slot.name]
@@ -828,15 +832,15 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           href="/dashboard"
           className="hover:text-primary flex items-center gap-1.5"
         >
-          <Home size={14} /> Trang chủ
+          <Home size={14} /> {t('Trang chủ')}
         </Link>
         <ChevronRight size={14} />
         <Link href="/dashboard/bao-hiem-y-te" className="hover:text-primary">
-          Bảo hiểm Y tế
+          {t('Bảo hiểm Y tế')}
         </Link>
         <ChevronRight size={14} />
         <span className="font-medium text-ink">
-          {hospitalChange ? "Đổi nơi KCB ban đầu" : editingRecord ? (external ? "Bản khai tại nơi khác" : "Đơn đăng ký BHYT") : external ? "Khai BHYT tại nơi khác" : "Đăng ký BHYT"}
+          {hospitalChange ? t('Đổi nơi KCB ban đầu') : editingRecord ? (external ? t('Bản khai tại nơi khác') : t('Đơn đăng ký BHYT')) : external ? t('Khai BHYT tại nơi khác') : t('Đăng ký BHYT')}
         </span>
       </nav>
 
@@ -847,11 +851,10 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         </h1>
         {hospitalChange && !config?.description ? (
           <p className="mt-2 text-sm">
-            Thông tin được lấy nguyên từ thẻ BHYT mua tại trường của bạn (đơn đăng ký đã phát hành, hoặc hồ sơ sinh viên khi không có đơn) và không chỉnh sửa được.
-            Bấm <strong>Đổi nơi khám chữa bệnh ban đầu</strong> để chọn bệnh viện mới rồi gửi yêu cầu.
+            {t.rich('Thông tin được lấy nguyên từ thẻ BHYT mua tại trường của bạn (đơn đăng ký đã phát hành, hoặc hồ sơ sinh viên khi không có đơn) và không chỉnh sửa được. Bấm <b>Đổi nơi khám chữa bệnh ban đầu</b> để chọn bệnh viện mới rồi gửi yêu cầu.', { b: (c) => <strong>{c}</strong> })}
           </p>
         ) : external && !config?.description ? (
-          <p className="mt-2 text-sm">Dành cho tất cả sinh viên đã tham gia BHYT tại nơi khác. Vui lòng khai đầy đủ thông tin và đính kèm 3 ảnh để nhà trường ghi nhận.</p>
+          <p className="mt-2 text-sm">{t('Dành cho tất cả sinh viên đã tham gia BHYT tại nơi khác. Vui lòng khai đầy đủ thông tin và đính kèm 3 ảnh để nhà trường ghi nhận.')}</p>
         ) : config?.description ? (
           <div
             className={cn(DESCRIPTION_CLS, "mt-3")}
@@ -862,14 +865,13 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         ) : (
           <ul className="text-sm space-y-1 mt-3">
             <li>
-              <strong>Đối tượng:</strong> Sinh viên bắt buộc tham gia BHYT theo
-              quy định.
+              {t.rich('<b>Đối tượng:</b> Sinh viên bắt buộc tham gia BHYT theo quy định.', { b: (c) => <strong>{c}</strong> })}
             </li>
             <li>
-              <strong>Thời hạn:</strong> {config?.coverage_start || "Chưa có thông tin"} — {config?.coverage_end || "Chưa có thông tin"}
+              <strong>{t('Thời hạn:')}</strong> {config?.coverage_start || t('Chưa có thông tin')} — {config?.coverage_end || t('Chưa có thông tin')}
             </li>
             <li>
-              <strong>Lệ phí:</strong> {config?.insurance_fee?.toLocaleString("vi-VN") ?? "Chưa có thông tin"} đồng/sinh viên.
+              {t.rich('<b>Lệ phí:</b> {insuranceFee} đồng/sinh viên.', { b: (c) => <strong>{c}</strong>, insuranceFee: config?.insurance_fee != null ? t.number(config.insurance_fee) : t('Chưa có thông tin') })}
             </li>
           </ul>
         )}
@@ -881,13 +883,13 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
 
       {notice && (
         <div role="status" className="flex items-start gap-2.5 rounded-lg border border-success-line bg-success-soft px-4 py-3 text-sm text-success-text">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> {notice}
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> {t(notice)}
         </div>
       )}
 
       {error && (
         <div ref={alertRef} role="alert" className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {error}
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {t(error)}
         </div>
       )}
 
@@ -898,7 +900,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className={ui.sectionTitle}>
                 <History size={16} className="text-slate-500" />
-                {hospitalChange ? "Yêu cầu đã gửi" : external ? "Bản khai đã gửi" : "Đơn đã gửi"}
+                {hospitalChange ? t('Yêu cầu đã gửi') : external ? t('Bản khai đã gửi') : t('Đơn đã gửi')}
               </h2>
               {submitted.status && <InsuranceStatus status={submitted.status} />}
             </div>
@@ -906,20 +908,20 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 text-sm sm:grid-cols-3 sm:px-5">
             <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs text-muted"><Send size={12} /> Đã gửi</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-muted"><Send size={12} /> {t('Đã gửi')}</dt>
               <dd className="mt-0.5 font-medium text-ink">{formatDateTime(submitted.created_at)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-xs text-muted"><RefreshCw size={12} /> Cập nhật</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-muted"><RefreshCw size={12} /> {t('Cập nhật')}</dt>
               <dd className="mt-0.5 font-medium text-ink">{formatDateTime(submitted.updated_at)}</dd>
             </div>
             <div className="col-span-2 min-w-0 sm:col-span-1">
-              <dt className="flex items-center gap-1.5 text-xs text-muted"><CalendarClock size={12} /> Hạn chỉnh sửa</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-muted"><CalendarClock size={12} /> {t('Hạn chỉnh sửa')}</dt>
               <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 font-medium text-ink">
                 {formatDateTime(submitted.window?.end_date)}
                 <span className={cn("inline-flex items-center gap-1 text-xs font-medium", submitted.window?.can_edit ? "text-success-text" : "text-muted")}>
                   <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  {submitted.window?.can_edit ? "Đang mở" : "Đã đóng"}
+                  {submitted.window?.can_edit ? t('Đang mở') : t('Đã đóng')}
                 </span>
               </dd>
             </div>
@@ -927,20 +929,20 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
 
           {submitted.review_note && (
             <div className="border-t border-line2 p-4 sm:p-5">
-              <RejectionNotice rejected={submitted.status === "rejected"} eyebrow={hospitalChange ? "Yêu cầu bị từ chối" : external ? "Bản khai bị từ chối" : "Đơn bị từ chối"} note={submitted.review_note} />
+              <RejectionNotice rejected={submitted.status === "rejected"} eyebrow={hospitalChange ? t('Yêu cầu bị từ chối') : external ? t('Bản khai bị từ chối') : t('Đơn bị từ chối')} note={submitted.review_note} />
             </div>
           )}
           {(() => {
             const hint = unlocked
-              ? { Icon: Info, cls: "text-primary-text", text: resubmitting ? "Sửa theo phản hồi của cán bộ rồi bấm Gửi lại." : "Chỉ được chỉnh sửa một lần trong thời gian đợt mở." }
+              ? { Icon: Info, cls: "text-primary-text", text: resubmitting ? t('Sửa theo phản hồi của cán bộ rồi bấm Gửi lại.') : t('Chỉ được chỉnh sửa một lần trong thời gian đợt mở.') }
               : submitted.edited_at
-                ? { Icon: CheckCircle2, cls: "text-muted", text: `Đã chỉnh sửa lúc ${formatDateTime(submitted.edited_at)} · không thể sửa thêm.` }
+                ? { Icon: CheckCircle2, cls: "text-muted", text: t('Đã chỉnh sửa lúc {editedAt} · không thể sửa thêm.', { editedAt: formatDateTime(submitted.edited_at) }) }
                 : !canSubmit
-                  ? { Icon: Lock, cls: "text-muted", text: "Hết thời gian chỉnh sửa · chỉ để xem." }
+                  ? { Icon: Lock, cls: "text-muted", text: t('Hết thời gian chỉnh sửa · chỉ để xem.') }
                   : null;
             return hint && (
               <p className={cn("flex items-center gap-2 border-t border-line2 px-4 py-2.5 text-xs sm:px-5", hint.cls)}>
-                <hint.Icon size={14} className="shrink-0" /> {hint.text}
+                <hint.Icon size={14} className="shrink-0" /> {t(hint.text)}
               </p>
             );
           })()}
@@ -950,19 +952,19 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           <p className="flex items-start gap-2 text-ink-3">
             <CalendarClock size={16} className="mt-0.5 shrink-0 text-primary" />
             <span>
-              Bắt đầu: <strong className="font-medium text-ink">{formatDateTime(windowInfo.start_date)}</strong>
+              {t('Bắt đầu:')} <strong className="font-medium text-ink">{formatDateTime(windowInfo.start_date)}</strong>
               <span className="hidden sm:inline"> · </span><br className="sm:hidden" />
-              Hạn kết thúc: <strong className="font-medium text-ink">{formatDateTime(windowInfo.end_date)}</strong>
+              {t('Hạn kết thúc:')} <strong className="font-medium text-ink">{formatDateTime(windowInfo.end_date)}</strong>
             </span>
           </p>
           <span className={cn(badge.base, "self-start sm:self-auto", windowInfo.can_edit ? badge.success : badge.neutral)}>
-            {windowInfo.can_edit ? "Đang mở" : "Đã đóng / chưa mở"}
+            {windowInfo.can_edit ? t('Đang mở') : t('Đã đóng / chưa mở')}
           </span>
         </div>
       ) : external ? (
-        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">Hiện chưa mở thời gian tiếp nhận khai báo. Các bản khai đã gửi vẫn xem được tại trang BHYT.</p>
+        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">{t('Hiện chưa mở thời gian tiếp nhận khai báo. Các bản khai đã gửi vẫn xem được tại trang BHYT.')}</p>
       ) : hospitalChange ? (
-        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">Hiện chưa mở đợt nhận yêu cầu đổi nơi khám chữa bệnh ban đầu.</p>
+        <p className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">{t('Hiện chưa mở đợt nhận yêu cầu đổi nơi khám chữa bệnh ban đầu.')}</p>
       ) : null}
 
       <form ref={formRef} onChange={() => { requestKey.current = null; }} onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5 sm:space-y-6">
@@ -970,15 +972,15 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
         <fieldset disabled={saving || !formEnabled} className={cn("min-w-0 space-y-5 sm:space-y-6", saving && "opacity-60")}>
           {external && (
             <section className={ui.card}>
-              <div className={ui.cardHeader}><h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" /> Thông tin thẻ tham gia ngoài nhà trường</h2></div>
+              <div className={ui.cardHeader}><h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" /> {t('Thông tin thẻ tham gia ngoài nhà trường')}</h2></div>
               <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
                 {([
-                  ['medical_insurance_code', 'Mã thẻ BHYT', 'text'],
-                  ['valid_from', 'Giá trị sử dụng từ ngày', 'date'],
-                  ['valid_until', 'Giá trị sử dụng đến ngày', 'date'],
+                  ['medical_insurance_code', t('Mã thẻ BHYT'), 'text'],
+                  ['valid_from', t('Giá trị sử dụng từ ngày'), 'date'],
+                  ['valid_until', t('Giá trị sử dụng đến ngày'), 'date'],
                 ] as const).map(([field, label, type]) => (
                   <div key={field} className="min-w-0">
-                    <label htmlFor={`bhyt-${field}`} className={ui.fieldLabel}>{label} *</label>
+                    <label htmlFor={`bhyt-${field}`} className={ui.fieldLabel}>{t(label)} *</label>
                     <input {...fieldA11y(field, !!errors[field])} type={type} {...register(field)} className={fieldCls(editLocked, !!errors[field])} />
                     <FieldError id={errorId(field)} message={errors[field]?.message} />
                   </div>
@@ -990,7 +992,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           <section className={ui.card}>
             <div className={ui.cardHeader}>
               <h2 className={ui.sectionTitle}>
-                <User size={16} className="text-slate-500" /> Thông tin cá nhân
+                <User size={16} className="text-slate-500" /> {t('Thông tin cá nhân')}
               </h2>
               {prefill && !editingRecord && !hospitalChange && (
                 <EditLink
@@ -1008,7 +1010,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                 <EditLink
                   disabled={saving}
                   active={unlocked}
-                  label={resubmitting ? "Gửi lại bản khai" : "Chỉnh sửa"}
+                  label={resubmitting ? t('Gửi lại bản khai') : t('Chỉnh sửa')}
                   onClick={() => {
                     setNotice("");
                     if (unlocked) cancelEdit();
@@ -1021,7 +1023,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
             <div className="space-y-6 p-4 sm:p-5">
               <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-full_name" className={ui.fieldLabel}>Họ và tên</label>
+                  <label htmlFor="bhyt-full_name" className={ui.fieldLabel}>{t('Họ và tên')}</label>
                   <input
                     {...fieldA11y("full_name", !!errors.full_name)}
                     {...register("full_name")}
@@ -1031,7 +1033,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   <FieldError id={errorId("full_name")} message={errors.full_name?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-student_code" className={ui.fieldLabel}>Mã số sinh viên</label>
+                  <label htmlFor="bhyt-student_code" className={ui.fieldLabel}>{t('Mã số sinh viên')}</label>
                   <input
                     {...fieldA11y("student_code", !!errors.student_code)}
                     {...register("student_code")}
@@ -1041,20 +1043,20 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   <FieldError id={errorId("student_code")} message={errors.student_code?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-gender" className={ui.fieldLabel}>Giới tính</label>
+                  <label htmlFor="bhyt-gender" className={ui.fieldLabel}>{t('Giới tính')}</label>
                   <select
                     {...fieldA11y("gender", !!errors.gender)}
                     {...register("gender")}
                     disabled={personalLocked(prefill?.gender)}
                     className={fieldCls(personalLocked(prefill?.gender), !!errors.gender)}
                   >
-                    <option value="Nam">Nam</option>
-                    <option value="Nữ">Nữ</option>
+                    <option value="Nam">{t('Nam')}</option>
+                    <option value="Nữ">{t('Nữ')}</option>
                   </select>
                   <FieldError id={errorId("gender")} message={errors.gender?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-dob" className={ui.fieldLabel}>Ngày sinh</label>
+                  <label htmlFor="bhyt-dob" className={ui.fieldLabel}>{t('Ngày sinh')}</label>
                   <input
                     {...fieldA11y("dob", !!errors.dob)}
                     type="date"
@@ -1065,14 +1067,14 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   <FieldError id={errorId("dob")} message={errors.dob?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-ethnicity" className={ui.fieldLabel}>Dân tộc</label>
+                  <label htmlFor="bhyt-ethnicity" className={ui.fieldLabel}>{t('Dân tộc')}</label>
                   <select
                     {...fieldA11y("ethnicity", !!errors.ethnicity)}
                     {...register("ethnicity")}
                     disabled={personalLocked(prefill?.ethnicity)}
                     className={fieldCls(personalLocked(prefill?.ethnicity), !!errors.ethnicity)}
                   >
-                    <option value="">-- Chọn dân tộc --</option>
+                    <option value="">{t('-- Chọn dân tộc --')}</option>
                     {ethnicities.map((e) => (
                       <option key={e.code} value={e.name}>
                         {e.name}
@@ -1082,7 +1084,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   <FieldError id={errorId("ethnicity")} message={errors.ethnicity?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-phone_number" className={ui.fieldLabel}>Số điện thoại</label>
+                  <label htmlFor="bhyt-phone_number" className={ui.fieldLabel}>{t('Số điện thoại')}</label>
                   <input
                     {...fieldA11y("phone_number", !!errors.phone_number)}
                     {...register("phone_number")}
@@ -1093,7 +1095,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   <FieldError id={errorId("phone_number")} message={errors.phone_number?.message} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="bhyt-citizen_id" className={ui.fieldLabel}>Số CCCD</label>
+                  <label htmlFor="bhyt-citizen_id" className={ui.fieldLabel}>{t('Số CCCD')}</label>
                   <input
                     {...fieldA11y("citizen_id", !!errors.citizen_id)}
                     {...register("citizen_id")}
@@ -1105,14 +1107,14 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                 </div>
                 <div className="min-w-0">
                   <label htmlFor="bhyt-social_insurance_number" className={ui.fieldLabel}>
-                    Số sổ BHXH (mã BHYT bỏ 5 ký tự đầu)
+                    {t('Số sổ BHXH (mã BHYT bỏ 5 ký tự đầu)')}
                   </label>
                   <input
                     {...fieldA11y("social_insurance_number", !!errors.social_insurance_number)}
                     {...sinField}
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder="Dán mã thẻ BHYT, hệ thống tự bỏ 5 ký tự đầu"
+                    placeholder={t('Dán mã thẻ BHYT, hệ thống tự bỏ 5 ký tự đầu')}
                     onChange={(e) => {
                       e.target.value = socialInsuranceFromCard(e.target.value);
                       void sinField.onChange(e);
@@ -1124,28 +1126,22 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   {!editLocked && !hospitalChange && (
                     <div className="mt-2 rounded-lg border border-line2 bg-[#f8fafc] px-3 py-2.5 text-xs leading-5 text-ink">
                       <p className="flex items-center gap-1.5 font-semibold">
-                        <Info size={14} className="shrink-0 text-slate-500" /> Cách lấy số sổ BHXH
+                        <Info size={14} className="shrink-0 text-slate-500" /> {t('Cách lấy số sổ BHXH')}
                       </p>
                       <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-ink-2">
                         <li>
-                          Mở{" "}
-                          <a
+                          {t.rich('Mở <link>cổng tra cứu BHYT</link> và nhập <b>số CCCD</b> để tra cứu.', { link: (c) => <a
                             href="https://baohiemxahoi.gov.vn/tracuu/Pages/tra-cuu-thoi-han-su-dung-the-bhyt.aspx"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="font-medium text-primary hover:underline"
-                          >
-                            cổng tra cứu BHYT
-                          </a>{" "}
-                          và nhập <strong>số CCCD</strong> để tra cứu.
+                          >{c}</a>, b: (c) => <strong>{c}</strong> })}
                         </li>
                         <li>
-                          Sao chép <strong>mã thẻ BHYT (15 hoặc 17 ký tự)</strong> rồi dán vào ô trên,
-                          hệ thống tự <strong>bỏ 5 ký tự đầu</strong> (còn 10 hoặc 12 số).
+                          {t.rich('Sao chép <b>mã thẻ BHYT (15 hoặc 17 ký tự)</b> rồi dán vào ô trên, hệ thống tự <b2>bỏ 5 ký tự đầu</b2> (còn 10 hoặc 12 số).', { b: (c) => <strong>{c}</strong>, b2: (c) => <strong>{c}</strong> })}
                         </li>
                         <li>
-                          Chụp màn hình kết quả tra cứu và tải lên ở mục ảnh BHYT
-                          (dùng được thay cho ảnh thẻ cũ).
+                          {t('Chụp màn hình kết quả tra cứu và tải lên ở mục ảnh BHYT (dùng được thay cho ảnh thẻ cũ).')}
                         </li>
                       </ol>
                     </div>
@@ -1155,7 +1151,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
 
               <div className="pt-4 border-t border-line2">
                 <h3 className={cn("mb-3 text-sm font-semibold", errors.permanent && "text-danger-text")}>
-                  Thường trú
+                  {t('Thường trú')}
                 </h3>
 
                 <Controller
@@ -1197,8 +1193,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                 <div className="pt-4 border-t border-line2">
                   <div className="mb-3 flex items-baseline justify-between gap-3">
                     <h3 className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold">
-                      Ghi chú thông tin BHYT bị sai
-                      <span className="text-xs font-normal text-muted">(không bắt buộc)</span>
+                      {t.rich('Ghi chú thông tin BHYT bị sai<span>(không bắt buộc)</span>', { span: (c) => <span className="text-xs font-normal text-muted">{c}</span> })}
                     </h3>
                     {!noteLocked && (
                       <span className="shrink-0 text-xs text-muted">{(noteValue ?? "").length}/1000</span>
@@ -1206,12 +1201,12 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   </div>
                   <textarea
                     id="insurance-note"
-                    aria-label="Ghi chú thông tin BHYT bị sai"
+                    aria-label={t('Ghi chú thông tin BHYT bị sai')}
                     rows={3}
                     maxLength={1000}
                     {...register("note")}
                     disabled={noteLocked}
-                    placeholder="VD: Thẻ BHYT đang ghi CCCD cũ 0123…, đã đổi sang 0798…"
+                    placeholder={t('VD: Thẻ BHYT đang ghi CCCD cũ 0123…, đã đổi sang 0798…')}
                     className={cn(
                       ui.textarea,
                       noteLocked && "bg-slate-50 text-slate-500",
@@ -1222,11 +1217,10 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   {!noteLocked && (
                     <div className="mt-2 rounded-lg border border-line2 bg-[#f8fafc] px-3 py-2.5 text-xs leading-5 text-ink">
                       <p className="flex items-center gap-1.5 font-semibold">
-                        <Info size={14} className="shrink-0 text-slate-500" /> Khi nào cần ghi chú
+                        <Info size={14} className="shrink-0 text-slate-500" /> {t('Khi nào cần ghi chú')}
                       </p>
                       <p className="mt-1 text-slate-700">
-                        Chỉ điền khi thông tin trên thẻ BHYT/BHXH đang khác hồ sơ: đã đổi CCCD, đổi giấy khai sinh,
-                        sai ngày sinh, sai họ tên… Ghi rõ <strong>thông tin cũ</strong> và <strong>thông tin đúng</strong>.
+                        {t.rich('Chỉ điền khi thông tin trên thẻ BHYT/BHXH đang khác hồ sơ: đã đổi CCCD, đổi giấy khai sinh, sai ngày sinh, sai họ tên… Ghi rõ <b>thông tin cũ</b> và <b2>thông tin đúng</b2>.', { b: (c) => <strong>{c}</strong>, b2: (c) => <strong>{c}</strong> })}
                       </p>
                     </div>
                   )}
@@ -1239,14 +1233,14 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           <section className={ui.card}>
             <div className={ui.cardHeader}>
               <h2 className={ui.sectionTitle}>
-                <ShieldPlus size={16} className="text-slate-500" /> Nơi đăng ký khám chữa bệnh ban đầu
+                <ShieldPlus size={16} className="text-slate-500" /> {t('Nơi đăng ký khám chữa bệnh ban đầu')}
               </h2>
               {/* Nút duy nhất mở khóa form đổi nơi KCB (span, không bị fieldset khóa). */}
               {hospitalChange && canSubmit && (
                 <EditLink
                   disabled={saving}
                   active={unlocked}
-                  label={!editingRecord ? "Đổi nơi khám chữa bệnh ban đầu" : resubmitting ? "Gửi lại yêu cầu" : "Chỉnh sửa"}
+                  label={!editingRecord ? t('Đổi nơi khám chữa bệnh ban đầu') : resubmitting ? t('Gửi lại yêu cầu') : t('Chỉnh sửa')}
                   onClick={() => {
                     setNotice("");
                     if (unlocked) cancelEdit();
@@ -1258,13 +1252,13 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
             <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-2">
               {hospitalChange && currentHospital && (
                 <p className="rounded-lg border border-line bg-slate-50 px-3 py-2.5 text-sm text-slate-600 md:col-span-2">
-                  Nơi KCB ban đầu {submitted?.status === "issued" ? "trước khi đổi" : "hiện tại"}:{" "}
+                  {t('Nơi KCB ban đầu {x}:', { x: submitted?.status === "issued" ? t('trước khi đổi') : t('hiện tại') })}{" "}
                   <strong className="font-medium text-ink">{currentHospital}</strong>
                 </p>
               )}
               <div className="min-w-0">
                 <label className={cn(ui.fieldLabel, (!hospitalProvince && errors.hospital_code) && "text-danger-text")} htmlFor="kcb-province">
-                  Tỉnh thành bệnh viện
+                  {t('Tỉnh thành bệnh viện')}
                 </label>
                 <div className={cn((!hospitalProvince && errors.hospital_code) && "rounded-lg ring-1 ring-danger shadow-sm")}>
                   <SearchableSelect
@@ -1280,22 +1274,22 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                         (p) =>
                           external || p.code === "79" ||
                           p.code === "75" ||
-                          p.name.includes("Hồ Chí Minh") ||
-                          p.name.includes("Đồng Nai"),
+                          p.name.includes("Hồ Chí Minh") ||   // i18n-ignore
+                          p.name.includes("Đồng Nai"),   // i18n-ignore
                       )
                       .map((p) => ({
                         value: p.code,
                         label: p.name,
                       }))}
-                    placeholder="-- Chọn tỉnh thành --"
-                    searchPlaceholder="Gõ tên tỉnh thành..."
-                    emptyText="Không có tỉnh thành nào khớp"
+                    placeholder={t('-- Chọn tỉnh thành --')}
+                    searchPlaceholder={t('Gõ tên tỉnh thành...')}
+                    emptyText={t('Không có tỉnh thành nào khớp')}
                   />
                 </div>
               </div>
               <div className="min-w-0">
                 <label className={cn(ui.fieldLabel, errors.hospital_code && "text-danger-text")} htmlFor="kcb-hospital">
-                  Bệnh viện
+                  {t('Bệnh viện')}
                 </label>
                 <div className={cn(errors.hospital_code && "rounded-lg ring-1 ring-danger shadow-sm")}>
                   <Controller
@@ -1314,13 +1308,13 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                         disabled={!formEnabled || !hospitalProvince || hospitalsLoading}
                         placeholder={
                           !hospitalProvince
-                            ? "-- Chọn tỉnh thành trước --"
+                            ? t('-- Chọn tỉnh thành trước --')
                             : hospitalsLoading
-                              ? "Đang tải danh sách..."
-                              : "-- Chọn bệnh viện KCB --"
+                              ? t('Đang tải danh sách...')
+                              : t('-- Chọn bệnh viện KCB --')
                         }
-                        searchPlaceholder="Gõ tên hoặc mã cơ sở..."
-                        emptyText="Không có cơ sở nào khớp"
+                        searchPlaceholder={t('Gõ tên hoặc mã cơ sở...')}
+                        emptyText={t('Không có cơ sở nào khớp')}
                       />
                     )}
                   />
@@ -1328,19 +1322,18 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                 <FieldError message={errors.hospital_code?.message} />
                 {formEnabled && hospitalProvince && !hospitalsLoading && (
                   <p className="mt-1.5 text-xs text-primary font-medium">
-                    Đã tìm thấy {hospitals.length} cơ sở. Gõ tên hoặc mã để tìm,
-                    không dấu cũng được.
+                    {t('Đã tìm thấy {count} cơ sở. Gõ tên hoặc mã để tìm, không dấu cũng được.', { count: hospitals.length })}
                   </p>
                 )}
               </div>
               {!external && formEnabled && (
                 <ul className="space-y-0.5 text-[0.75rem] text-muted md:col-span-2">
                   {hospitalChange && (
-                    <li>• Nơi KCB mới phải <b>khác</b> nơi KCB ban đầu hiện tại.</li>
+                    <li>{t.rich('• Nơi KCB mới phải <b>khác</b> nơi KCB ban đầu hiện tại.', { b: (c) => <b>{c}</b> })}</li>
                   )}
                   {/* Link do staff cập nhật theo đợt trên Dashboard (Quản lý đợt); trống thì "tại đây" không bấm được. */}
                   <li>
-                    • <b>Link tra cứu bệnh viện:</b>{" "}
+                    • <b>{t('Link tra cứu bệnh viện:')}</b>{" "}
                     {hospitalLookupUrl ? (
                       <a
                         href={hospitalLookupUrl}
@@ -1348,23 +1341,19 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                         rel="noopener noreferrer"
                         className="text-primary hover:underline"
                       >
-                        tại đây
+                        {t('tại đây')}
                       </a>
                     ) : (
-                      <span aria-disabled="true" title="Chưa có link tra cứu, vui lòng liên hệ Phòng CTSV" className="cursor-not-allowed text-slate-400">
-                        tại đây
+                      <span aria-disabled="true" title={t('Chưa có link tra cứu, vui lòng liên hệ Phòng CTSV')} className="cursor-not-allowed text-slate-400">
+                        {t('tại đây')}
                       </span>
                     )}
                   </li>
                   <li>
-                    • Sinh viên chỉ chọn các Bệnh viện tại <b>TP.HCM</b> hoặc{" "}
-                    <b>Đồng Nai</b>.
+                    {t.rich('• Sinh viên chỉ chọn các Bệnh viện tại <b>TP.HCM</b> hoặc <b2>Đồng Nai</b2>.', { b: (c) => <b>{c}</b>, b2: (c) => <b>{c}</b> })}
                   </li>
                   <li>
-                    • <b>Lưu ý:</b> Sinh viên{" "}
-                    <b className="text-danger-text">không</b> chọn bệnh viện{" "}
-                    <b className="text-danger-text">không được đăng ký mới</b> và{" "}
-                    <b className="text-danger-text">đổi nơi Khám chữa bệnh (KCBBD)</b>.
+                    {t.rich('• <b>Lưu ý:</b> Sinh viên <b2>không</b2> chọn bệnh viện <b3>không được đăng ký mới</b3> và <b4>đổi nơi Khám chữa bệnh (KCBBD)</b4>.', { b: (c) => <b>{c}</b>, b2: (c) => <b className="text-danger-text">{c}</b>, b3: (c) => <b className="text-danger-text">{c}</b>, b4: (c) => <b className="text-danger-text">{c}</b> })}
                   </li>
                 </ul>
               )}
@@ -1374,7 +1363,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
           <section className={ui.card}>
             <div className={ui.cardHeader}>
               <h2 className={ui.sectionTitle}>
-                <CreditCard size={16} className="text-slate-500" /> {external || hospitalChange ? "Hồ sơ đính kèm" : "Thanh toán & Hồ sơ"}
+                <CreditCard size={16} className="text-slate-500" /> {external || hospitalChange ? t('Hồ sơ đính kèm') : t('Thanh toán & Hồ sơ')}
               </h2>
             </div>
             <div className="space-y-5 p-4 sm:space-y-6 sm:p-5">
@@ -1392,24 +1381,23 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                         />
                       </div>
                       <p className="mt-2 text-xs text-muted">
-                        Quét bằng app ngân hàng bất kỳ
+                        {t('Quét bằng app ngân hàng bất kỳ')}
                       </p>
                     </>
                   ) : (
                     <div className="flex h-[176px] w-[176px] items-center justify-center rounded-lg border border-dashed border-line bg-white px-4 text-center text-xs text-muted">
-                      Chưa tạo được mã QR. Vui lòng chuyển khoản thủ công theo
-                      thông tin bên cạnh.
+                      {t('Chưa tạo được mã QR. Vui lòng chuyển khoản thủ công theo thông tin bên cạnh.')}
                     </div>
                   )}
                 </div>
 
                 <div className="w-full min-w-0 flex-1">
                   <h3 className="mb-2 font-semibold text-ink">
-                    Thông tin chuyển khoản
+                    {t('Thông tin chuyển khoản')}
                   </h3>
                   <ul className="space-y-1.5 text-sm text-ink-3">
                     <li>
-                      Ngân hàng:{" "}
+                      {t('Ngân hàng:')}{" "}
                       <strong className="text-ink">
                         {config?.bank_name || "—"}
                       </strong>
@@ -1421,7 +1409,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                     </li>
                     <li className="flex flex-wrap items-center gap-x-2">
                       <span>
-                        Số tài khoản:{" "}
+                        {t('Số tài khoản:')}{" "}
                         <strong className="font-mono text-ink">
                           {config?.bank_account_number || "—"}
                         </strong>
@@ -1431,25 +1419,17 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                       )}
                     </li>
                     <li>
-                      Chủ tài khoản:{" "}
+                      {t('Chủ tài khoản:')}{" "}
                       <strong className="text-ink">
                         {config?.bank_account_name || "—"}
                       </strong>
                     </li>
                     <li>
-                      Số tiền:{" "}
-                      <strong className="text-base text-primary">
-                        {config?.insurance_fee
-                          ? new Intl.NumberFormat("vi-VN").format(
-                              config.insurance_fee,
-                            )
-                          : "—"}{" "}
-                        VNĐ
-                      </strong>
+                      {t.rich('Số tiền: <b>{amount} VNĐ</b>', { amount: config?.insurance_fee ? t.number(config.insurance_fee) : "—", b: (c) => <strong className="text-base text-primary">{c}</strong> })}
                     </li>
                     <li className="flex flex-wrap items-center gap-x-2">
                       <span>
-                        Nội dung:{" "}
+                        {t('Nội dung:')}{" "}
                         <strong className="break-all text-ink">
                           {transferNote}
                         </strong>
@@ -1458,8 +1438,7 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                     </li>
                   </ul>
                   <p className="mt-3 text-xs text-muted">
-                    Mã QR đã gồm sẵn số tài khoản, số tiền và nội dung. Giữ nguyên
-                    nội dung chuyển khoản để Phòng KHTC đối chiếu được hóa đơn.
+                    {t('Mã QR đã gồm sẵn số tài khoản, số tiền và nội dung. Giữ nguyên nội dung chuyển khoản để Phòng KHTC đối chiếu được hóa đơn.')}
                   </p>
                 </div>
               </div>}
@@ -1467,14 +1446,14 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
               {hospitalChange ? (
                 <p className="text-xs text-muted">
                   {imageSlots.length
-                    ? "Ảnh lấy từ đơn đăng ký BHYT tại trường, không thay đổi được. Bấm vào ảnh để xem cỡ lớn."
-                    : "Không có ảnh đính kèm: thông tin lấy từ thẻ BHYT tại trường và hồ sơ sinh viên."}
+                    ? t('Ảnh lấy từ đơn đăng ký BHYT tại trường, không thay đổi được. Bấm vào ảnh để xem cỡ lớn.')
+                    : t('Không có ảnh đính kèm: thông tin lấy từ thẻ BHYT tại trường và hồ sơ sinh viên.')}
                 </p>
               ) : editingRecord && (
                 <p className="text-xs text-muted">
                   {editLocked
-                    ? "Ảnh đã nộp. Bấm vào ảnh để xem cỡ lớn."
-                    : "Ảnh đã nộp được giữ nguyên. Chỉ chọn ảnh mới khi muốn thay thế."}
+                    ? t('Ảnh đã nộp. Bấm vào ảnh để xem cỡ lớn.')
+                    : t('Ảnh đã nộp được giữ nguyên. Chỉ chọn ảnh mới khi muốn thay thế.')}
                 </p>
               )}
 
@@ -1484,8 +1463,8 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   return (
                     <ImageField
                       key={slot.name}
-                      label={slot.label}
-                      emptyText={slot.emptyText}
+                      label={t(slot.label)}
+                      emptyText={t(slot.emptyText)}
                       Icon={slot.Icon}
                       tone={slot.tone}
                       existingUrl={submittedImages[slot.name]}
@@ -1512,12 +1491,12 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                 <div>
                   <span className={cn("text-sm font-medium", errors.confirm_declaration ? "text-red-700" : "text-ink")}>
                     {hospitalChange
-                      ? "Xác nhận yêu cầu đổi nơi khám chữa bệnh ban đầu và đồng ý cung cấp thông tin cho nhà trường."
+                      ? t('Xác nhận yêu cầu đổi nơi khám chữa bệnh ban đầu và đồng ý cung cấp thông tin cho nhà trường.')
                       : editingRecord
-                      ? "Xác nhận thông tin chỉnh sửa là chính xác và đồng ý cung cấp thông tin cho nhà trường."
+                      ? t('Xác nhận thông tin chỉnh sửa là chính xác và đồng ý cung cấp thông tin cho nhà trường.')
                       : external
-                        ? "Xác nhận đã khai đúng thông tin và đồng ý cung cấp thông tin cho nhà trường."
-                        : "Xác nhận đã khai đúng thông tin, đã chuyển khoản và đồng ý cung cấp thông tin cho nhà trường."}
+                        ? t('Xác nhận đã khai đúng thông tin và đồng ý cung cấp thông tin cho nhà trường.')
+                        : t('Xác nhận đã khai đúng thông tin, đã chuyển khoản và đồng ý cung cấp thông tin cho nhà trường.')}
                   </span>
                   <FieldError id={errorId("confirm_declaration")} message={errors.confirm_declaration?.message} />
                 </div>
@@ -1531,24 +1510,24 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
             unlocked ? (
               <>
                 <button type="button" className={cn(ui.btnGhost, "w-full sm:w-auto")} disabled={saving} onClick={cancelEdit}>
-                  Hủy chỉnh sửa
+                  {t('Hủy chỉnh sửa')}
                 </button>
                 <button type="submit" disabled={saving || !canSubmit} className={cn(ui.btnPrimary, "w-full sm:w-auto")}>
-                  {saving && <Loader2 size={16} className="animate-spin" />} {resubmitting ? "Gửi lại" : "Lưu thay đổi"}
+                  {saving && <Loader2 size={16} className="animate-spin" />} {resubmitting ? t('Gửi lại') : t('Lưu thay đổi')}
                 </button>
               </>
             ) : (
               <Link href="/dashboard/bao-hiem-y-te" className={cn(ui.btnOutline, "w-full sm:w-auto")}>
-                Quay lại trang BHYT
+                {t('Quay lại trang BHYT')}
               </Link>
             )
           ) : (
             <>
               <Link href="/dashboard/bao-hiem-y-te" className={cn(ui.btnGhost, "w-full sm:w-auto")}>
-                Hủy
+                {t('Hủy')}
               </Link>
               <button type="submit" disabled={saving || !formEnabled} className={cn(ui.btnPrimary, "w-full sm:w-auto")}>
-                {saving && <Loader2 size={16} className="animate-spin" />} {hospitalChange ? "Gửi yêu cầu" : external ? "Gửi khai báo" : "Gửi đăng ký"}
+                {saving && <Loader2 size={16} className="animate-spin" />} {hospitalChange ? t('Gửi yêu cầu') : external ? t('Gửi khai báo') : t('Gửi đăng ký')}
               </button>
             </>
           )}

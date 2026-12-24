@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft, ChevronRight, Download, FileText, ImageIcon, Loader2, RotateCw, Trash2, Undo2, UploadCloud, X,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
@@ -59,6 +60,7 @@ export function SubmissionUploader({
   error?: string;
   disabled?: boolean;
 }) {
+  const t = useT();
   const input = useRef<HTMLInputElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -72,11 +74,11 @@ export function SubmissionUploader({
     let err: string | null = null;
     let size = bytes;
     for (const file of Array.from(list)) {
-      if (existingCount + next.length >= limits.max_files) { err = `Chỉ tải lên tối đa ${limits.max_files} file.`; break; }
-      if (!isAllowed(file)) { err = `“${file.name}” không phải ảnh hoặc PDF.`; continue; }
+      if (existingCount + next.length >= limits.max_files) { err = t('Chỉ tải lên tối đa {maxFiles} file.', { maxFiles: limits.max_files }); break; }
+      if (!isAllowed(file)) { err = t('“{name}” không phải ảnh hoặc PDF.', { name: file.name }); continue; }
       const max = isPdf(file) ? limits.pdf_max_bytes : limits.image_max_bytes;
-      if (file.size > max) { err = `“${file.name}” vượt ${formatSize(max)}.`; continue; }
-      if (size + file.size > limits.total_max_bytes) { err = `Tổng dung lượng vượt ${formatSize(limits.total_max_bytes)}.`; break; }
+      if (file.size > max) { err = t('“{name}” vượt {max}.', { name: file.name, max: formatSize(max) }); continue; }
+      if (size + file.size > limits.total_max_bytes) { err = t('Tổng dung lượng vượt {totalMaxBytes}.', { totalMaxBytes: formatSize(limits.total_max_bytes) }); break; }
       if (next.some((f) => f.name === file.name && f.size === file.size)) continue;   // chọn trùng
       size += file.size;
       next.push(file);
@@ -107,24 +109,23 @@ export function SubmissionUploader({
           <UploadCloud size={19} className="text-primary" />
         </span>
         <span className="text-sm font-medium text-ink">
-          {full ? `Đã đủ ${limits.max_files} file` : 'Bấm để chọn hoặc kéo thả ảnh / PDF vào đây'}
+          {full ? t('Đã đủ {maxFiles} file', { maxFiles: limits.max_files }) : t('Bấm để chọn hoặc kéo thả ảnh / PDF vào đây')}
         </span>
         <span className="text-[0.78rem] text-muted">
-          Ảnh JPG, PNG, HEIC (≤ {formatSize(limits.image_max_bytes)}) hoặc PDF (≤ {formatSize(limits.pdf_max_bytes)}) ·
-          tối đa {limits.max_files} file, tổng ≤ {formatSize(limits.total_max_bytes)}
+          {t('Ảnh JPG, PNG, HEIC (≤ {imageMaxBytes}) hoặc PDF (≤ {pdfMaxBytes}) · tối đa {maxFiles} file, tổng ≤ {totalMaxBytes}', { imageMaxBytes: formatSize(limits.image_max_bytes), pdfMaxBytes: formatSize(limits.pdf_max_bytes), maxFiles: limits.max_files, totalMaxBytes: formatSize(limits.total_max_bytes) })}
         </span>
       </button>
       <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => add(e.target.files)} />
 
       <div className="mt-2 flex items-center justify-between text-[0.78rem] text-muted">
-        <span>{total}/{limits.max_files} file · {formatSize(bytes)}</span>
+        <span>{t('{total}/{maxFiles} file · {bytes}', { total, maxFiles: limits.max_files, bytes: formatSize(bytes) })}</span>
         {files.length > 0 && !disabled && (
           <button type="button" onClick={() => { onChange([]); setLocalError(null); }} className="font-medium hover:text-ink">
-            Bỏ hết file mới chọn
+            {t('Bỏ hết file mới chọn')}
           </button>
         )}
       </div>
-      {shownError && <p className="mt-1 text-[0.8rem] text-danger-text">{shownError}</p>}
+      {shownError && <p className="mt-1 text-[0.8rem] text-danger-text">{t(shownError)}</p>}
 
       {files.length > 0 && (
         <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
@@ -142,13 +143,13 @@ export function SubmissionUploader({
                   type="button"
                   onClick={() => onChange(files.filter((_, j) => j !== i))}
                   className="absolute right-1.5 top-1.5 rounded-md border border-line bg-white/95 p-1 text-slate-500 shadow-sm hover:text-danger-text"
-                  aria-label={`Bỏ ${f.name}`}
+                  aria-label={t('Bỏ {name}', { name: f.name })}
                 >
                   <X size={14} />
                 </button>
               )}
               <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1.5 text-[0.68rem] font-semibold text-white">
-                Mới
+                {t('Mới')}
               </span>
             </li>
           ))}
@@ -199,8 +200,9 @@ export function SubmissionFileGrid({
   removed?: Set<number>;
   onToggleRemove?: (id: number) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState<number | null>(null);
-  if (!files.length) return <p className="text-sm text-muted">Không có file nào.</p>;
+  if (!files.length) return <p className="text-sm text-muted">{t('Không có file nào.')}</p>;
   return (
     <>
       <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
@@ -232,7 +234,7 @@ export function SubmissionFileGrid({
                     gone ? 'border-line text-ink' : 'border-line text-slate-500 hover:text-danger-text',
                   )}
                 >
-                  {gone ? <><Undo2 size={12} /> Giữ lại</> : <><Trash2 size={12} /> Gỡ</>}
+                  {gone ? <><Undo2 size={12} /> {t('Giữ lại')}</> : <><Trash2 size={12} /> {t('Gỡ')}</>}
                 </button>
               )}
             </li>
@@ -250,6 +252,7 @@ function FileViewer({ submissionId, files, index, onIndex, onClose }: {
   submissionId: number; files: SubmissionFile[]; index: number;
   onIndex: (i: number) => void; onClose: () => void;
 }) {
+  const t = useT();
   const file = files[index];
   const { url, failed } = useFileUrl(submissionId, file, true);
   const [rot, setRot] = useState(0);
@@ -278,20 +281,20 @@ function FileViewer({ submissionId, files, index, onIndex, onClose }: {
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{file.name}</span>
           {many && <span className="text-[0.78rem] text-muted">{index + 1}/{files.length}</span>}
           {!file.is_pdf && (
-            <button type="button" onClick={() => setRot((r) => (r + 90) % 360)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink" aria-label="Xoay ảnh">
+            <button type="button" onClick={() => setRot((r) => (r + 90) % 360)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink" aria-label={t('Xoay ảnh')}>
               <RotateCw size={16} />
             </button>
           )}
           {url && (
-            <a href={url} download={file.name} className={ui.btnSecondary}><Download size={14} /> Tải xuống</a>
+            <a href={url} download={file.name} className={ui.btnSecondary}><Download size={14} /> {t('Tải xuống')}</a>
           )}
-          <button type="button" onClick={onClose} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink" aria-label="Đóng">
+          <button type="button" onClick={onClose} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink" aria-label={t('Đóng')}>
             <X size={18} />
           </button>
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center bg-slate-800">
           {failed ? (
-            <p className="text-sm text-white/80">Không tải được file.</p>
+            <p className="text-sm text-white/80">{t('Không tải được file.')}</p>
           ) : !url ? (
             <Loader2 size={22} className="animate-spin text-white/80" />
           ) : file.is_pdf ? (
@@ -302,11 +305,11 @@ function FileViewer({ submissionId, files, index, onIndex, onClose }: {
           )}
           {many && (
             <>
-              <button type="button" onClick={() => go(-1)} aria-label="File trước"
+              <button type="button" onClick={() => go(-1)} aria-label={t('File trước')}
                       className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-ink shadow hover:bg-white">
                 <ChevronLeft size={20} />
               </button>
-              <button type="button" onClick={() => go(1)} aria-label="File sau"
+              <button type="button" onClick={() => go(1)} aria-label={t('File sau')}
                       className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-ink shadow hover:bg-white">
                 <ChevronRight size={20} />
               </button>

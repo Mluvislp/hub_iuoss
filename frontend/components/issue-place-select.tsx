@@ -5,9 +5,11 @@
    không phải mã — danh sách này chỉ để SV khỏi gõ sai. */
 
 import { useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 
+// Lưu nguyên văn tiếng Việt vào hồ sơ; bản tiếng Anh chỉ thêm tên tiếng Anh trong ngoặc khi hiện ra.
 export const CCCD_ISSUE_PLACES = [
   // Thẻ CCCD gắn chip, 2021 – 30/06/2024 (đa số SV).
   'Cục Cảnh sát Quản lý Hành chính về Trật tự Xã hội',
@@ -23,7 +25,7 @@ const fold = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd')
     .toLowerCase().replace(/\s+/g, ' ').trim();
 
-// Cách viết tắt hay gặp trong dữ liệu cũ → tên đầy đủ trong danh sách.
+// Cách viết tắt hay gặp trong dữ liệu cũ → tên đầy đủ trong danh sách. (i18n-ignore)
 const ALIASES: Record<string, string> = {
   [fold('Cục Cảnh sát Quản lý Hành chính về TTXH')]: CCCD_ISSUE_PLACES[0],
   [fold('Cục Cảnh sát QLHC về TTXH')]: CCCD_ISSUE_PLACES[0],
@@ -39,6 +41,7 @@ export function normalizeIssuePlace(value: string): string {
 export default function IssuePlaceSelect({
   id, value, onChange, className,
 }: { id?: string; value: string; onChange: (value: string) => void; className?: string }) {
+  const t = useT();
   const preset = (CCCD_ISSUE_PLACES as readonly string[]).includes(value);
   // "Khác" phải nhớ bằng state riêng: vừa chọn Khác thì value còn rỗng, không suy ra được.
   const [other, setOther] = useState(!!value && !preset);
@@ -61,15 +64,15 @@ export default function IssuePlaceSelect({
         }}
         className={cn(ui.input, className)}
       >
-        <option value="">Chọn nơi cấp</option>
-        {CCCD_ISSUE_PLACES.map((p) => <option key={p} value={p}>{p}</option>)}
-        <option value={OTHER}>Khác (tự nhập)</option>
+        <option value="">{t('Chọn nơi cấp')}</option>
+        {CCCD_ISSUE_PLACES.map((p) => <option key={p} value={p}>{t(p)}</option>)}
+        <option value={OTHER}>{t('Khác (tự nhập)')}</option>
       </select>
       {other && (
         <input
           type="text" value={value} maxLength={255}
-          aria-label="Nơi cấp khác"
-          placeholder="Nhập nơi cấp ghi trên thẻ"
+          aria-label={t('Nơi cấp khác')}
+          placeholder={t('Nhập nơi cấp ghi trên thẻ')}
           onChange={(e) => onChange(e.target.value)}
           className={cn(ui.input, className)}
           autoFocus

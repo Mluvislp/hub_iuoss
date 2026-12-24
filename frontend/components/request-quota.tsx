@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { Ban } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -43,10 +44,11 @@ export function usePurposeLocks(type: string, bypass = false): Record<string, Qu
 
 /** Khối thông báo lý do hết lượt (dùng ở trang chọn loại + đầu mỗi form). */
 export function QuotaNotice({ reason, className }: { reason: string; className?: string }) {
+  const t = useT();
   return (
     <div className={cn(notice.base, notice.warning, className)}>
       <Ban className={noticeIcon.warning} />
-      <p className="text-[0.84rem] leading-relaxed">{reason}</p>
+      <p className="text-[0.84rem] leading-relaxed">{t(reason)}</p>
     </div>
   );
 }
@@ -61,12 +63,13 @@ export function QuotaGuard({ type, bypass = false, children }: {
   bypass?: boolean;
   children: React.ReactNode;
 }) {
+  const t = useT();
   const quota = useRequestQuota();
   const state = quota?.types[type];
   const blocked = !bypass && !!state?.blocked;
   return (
     <>
-      {blocked && <QuotaNotice reason={state!.reason} />}
+      {blocked && <QuotaNotice reason={t(state!.reason)} />}
       <fieldset
         disabled={blocked}
         aria-disabled={blocked}

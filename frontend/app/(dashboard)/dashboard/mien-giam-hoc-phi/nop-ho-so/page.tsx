@@ -6,6 +6,7 @@ import {
   ArrowLeft, ArrowRight, CheckCircle2, CheckSquare, CircleAlert, ExternalLink, History,
   Info, Loader2, Lock, Send, Trash2, X,
 } from 'lucide-react';
+import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError, newRequestKey } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -116,8 +117,9 @@ function errA11y(errors: Errors, name: string) {
 }
 
 function FieldError({ errors, name }: { errors: Errors; name: string }) {
+  const t = useT();
   const msg = errors[name]?.[0];
-  return msg ? <p id={errId(name)} className="mt-1 text-xs text-danger-text">{msg}</p> : null;
+  return msg ? <p id={errId(name)} className="mt-1 text-xs text-danger-text">{t(msg)}</p> : null;
 }
 
 /** Bước chứa ô `name` — để lỗi server đưa SV về đúng bước và focus đúng ô. */
@@ -148,55 +150,56 @@ function cvcPercent(iso: string): number | null | undefined {
 
 /** Lý do không đủ điều kiện đọc được từ hồ sơ (chưa cần SV khai gì) — CÙNG luật với
  *  contract.clean_category_details. Server vẫn kiểm lại, đây chỉ để báo sớm. */
-function profileReasons(c: TuitionExemptionCategory, plan: TuitionExemptionPlan) {
+function profileReasons(c: TuitionExemptionCategory, plan: TuitionExemptionPlan, t: TFunction) {
   const reasons: string[] = [];
   if (c.requires_ethnic_minority) {
-    if (plan.is_ethnic_minority === null) reasons.push('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)');
-    else if (!plan.is_ethnic_minority) reasons.push(`không thuộc dân tộc thiểu số (hồ sơ ghi: ${plan.ethnicity || 'Kinh'})`);
+    if (plan.is_ethnic_minority === null) reasons.push(t('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)'));
+    else if (!plan.is_ethnic_minority) reasons.push(t('không thuộc dân tộc thiểu số (hồ sơ ghi: {ethnicity})', { ethnicity: plan.ethnicity || 'Kinh' }));
   }
   if (c.requires_rare_ethnic) {
-    if (plan.is_ethnic_minority === null) reasons.push('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)');
+    if (plan.is_ethnic_minority === null) reasons.push(t('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)'));
     else if (!plan.is_rare_ethnic) {
-      reasons.push(`dân tộc ${plan.ethnicity || 'Kinh'} không nằm trong danh sách dân tộc thiểu số rất ít người của Nhà trường`);
+      reasons.push(t('dân tộc {ethnicity} không nằm trong danh sách dân tộc thiểu số rất ít người của Nhà trường', { ethnicity: plan.ethnicity || 'Kinh' }));
     }
   }
   if (c.requires_special_area) {
     const { in_list, ward } = plan.special_area;
-    if (in_list === null) reasons.push('hồ sơ chưa có xã/phường thường trú theo địa giới hành chính mới (liên hệ Phòng CTSV để cập nhật)');
+    if (in_list === null) reasons.push(t('hồ sơ chưa có xã/phường thường trú theo địa giới hành chính mới (liên hệ Phòng CTSV để cập nhật)'));
     else if (!in_list) {
-      reasons.push(`bạn không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới${ward ? ` (thường trú theo hồ sơ: ${ward})` : ''}`);
+      reasons.push(t('bạn không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới')
+        + (ward ? t(' (thường trú theo hồ sơ: {ward})', { ward }) : ''));
     }
   }
   return [...new Set(reasons)];
 }
 
 /** Lý do chỉ biết sau khi SV khai thông tin riêng của đối tượng (bước 2). */
-function detailReasons(c: TuitionExemptionCategory, details: Details) {
+function detailReasons(c: TuitionExemptionCategory, details: Details, t: TFunction) {
   const reasons: string[] = [];
   if (c.code === 'CVC' && cvcPercent(String(details.cvc_start_date ?? '')) === null) {
-    reasons.push('thời gian công tác của cha/mẹ tại trường chưa đủ 1 năm');
+    reasons.push(t('thời gian công tác của cha/mẹ tại trường chưa đủ 1 năm'));
   }
   if (c.code === 'TSKK' && !details.father_special_area && !details.mother_special_area) {
-    reasons.push('cả cha và mẹ đều không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới');
+    reasons.push(t('cả cha và mẹ đều không thường trú tại xã, thôn đặc biệt khó khăn hoặc xã biên giới'));
   }
   return reasons;
 }
 
 /** Mức miễn giảm hiện bên tên đối tượng: mức cố định, hoặc CVC theo ngày công tác SV vừa nhập. */
-function percentLabel(c: TuitionExemptionCategory, details: Details) {
+function percentLabel(c: TuitionExemptionCategory, details: Details, t: TFunction) {
   if (c.code === 'CVC') {
     const p = cvcPercent(String(details.cvc_start_date ?? ''));
-    if (p === undefined) return 'Hỗ trợ 20% – 30% theo thời gian công tác';
-    return p === null ? 'Chưa đủ thời gian công tác (dưới 1 năm)' : `Hỗ trợ ${p}%`;
+    if (p === undefined) return t('Hỗ trợ 20% – 30% theo thời gian công tác');
+    return p === null ? t('Chưa đủ thời gian công tác (dưới 1 năm)') : t('Hỗ trợ {percent}%', { percent: p });
   }
-  if (c.percent === null || c.percent === undefined) return 'Mức do cán bộ xét';
-  return `Mức ${Number(c.percent)}%`;
+  if (c.percent === null || c.percent === undefined) return t('Mức do cán bộ xét');
+  return t('Mức {percent}%', { percent: Number(c.percent) });
 }
 
-function docsLabel(c: TuitionExemptionCategory) {
-  if (c.mode === 'confirm') return 'Không cần nộp lại giấy tờ';
+function docsLabel(c: TuitionExemptionCategory, t: TFunction) {
+  if (c.mode === 'confirm') return t('Không cần nộp lại giấy tờ');
   const n = c.documents.filter((d) => d.required).length;
-  return n ? `Cần ${n} giấy tờ` : 'Không có giấy bắt buộc';
+  return n ? t('Cần {n} giấy tờ', { n }) : t('Không có giấy bắt buộc');
 }
 
 // ── Bản nháp (sessionStorage) — chỉ là tiện ích, đọc/ghi hỏng thì bỏ qua ──────────────────
@@ -227,8 +230,9 @@ function clearDraft(key: string) {
 // ── Thành phần ─────────────────────────────────────────────────────────────────────────
 
 function Stepper({ step }: { step: Step }) {
+  const t = useT();
   return (
-    <ol className="grid grid-cols-3 gap-2" aria-label="Các bước nộp hồ sơ">
+    <ol className="grid grid-cols-3 gap-2" aria-label={t('Các bước nộp hồ sơ')}>
       {STEPS.map((label, i) => {
         const n = i + 1;
         const state = n < step ? 'done' : n === step ? 'current' : 'todo';
@@ -237,8 +241,8 @@ function Stepper({ step }: { step: Step }) {
             <div className={cn('h-1 rounded-full', state === 'todo' ? 'bg-line' : 'bg-primary')} />
             <p className={cn('mt-1.5 text-xs truncate', state === 'current' ? 'font-semibold text-ink' : 'text-muted',
                              state !== 'current' && 'hidden sm:block')}>
-              <span className="sr-only">{state === 'done' ? 'Đã xong: ' : state === 'todo' ? 'Chưa tới: ' : ''}</span>
-              {label}
+              <span className="sr-only">{state === 'done' ? t('Đã xong: ') : state === 'todo' ? t('Chưa tới: ') : ''}</span>
+              {t(label)}
             </p>
           </li>
         );
@@ -257,6 +261,7 @@ function CategoryTile({
   details: Details;
   onSelect: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const descId = `mghp-cat-${c.code}-desc`;
   const longDesc = (c.description || '').length > 110 || (c.description || '').includes('\n');
@@ -270,17 +275,17 @@ function CategoryTile({
                checked={checked} disabled={blocked.length > 0} onChange={onSelect} aria-describedby={descId} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={cn('text-sm font-medium', blocked.length ? 'text-ink-3' : 'text-ink')}>{c.name}</span>
-            {c.mode !== 'new' && <span className={cn(badge.base, MODE_BADGE[c.mode])}>Đang hưởng · {c.mode_label}</span>}
+            <span className={cn('text-sm font-medium', blocked.length ? 'text-ink-3' : 'text-ink')}>{t(c.name)}</span>
+            {c.mode !== 'new' && <span className={cn(badge.base, MODE_BADGE[c.mode])}>{t('Đang hưởng · {modeLabel}', { modeLabel: t(c.mode_label) })}</span>}
           </span>
           <span id={descId} className="mt-0.5 block text-meta text-muted">
-            <span className="font-medium text-ink-3">{percentLabel(c, details)}</span> · {docsLabel(c)}
-            {c.last_verified && <> · Xác nhận gần nhất: {c.last_verified}</>}
+            <span className="font-medium text-ink-3">{percentLabel(c, details, t)}</span> · {docsLabel(c, t)}
+            {c.last_verified && <> {t('· Xác nhận gần nhất: {lastVerified}', { lastVerified: c.last_verified })}</>}
           </span>
           {blocked.length > 0 && (
             <span className="mt-1.5 flex items-start gap-1.5 text-meta text-ink-3">
               <Lock size={13} className="mt-[3px] shrink-0 text-muted" aria-hidden />
-              <span>Theo hồ sơ, bạn chưa đủ điều kiện: {blocked.join('; ')}.</span>
+              <span>{t('Theo hồ sơ, bạn chưa đủ điều kiện: {blocked}.', { blocked: blocked.join('; ') })}</span>
             </span>
           )}
           {c.description && (
@@ -295,7 +300,7 @@ function CategoryTile({
         <div className="pl-12 pr-4 pb-2">
           <button type="button" className="touch-target text-meta font-medium text-primary-text hover:underline"
                   aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            {open ? 'Thu gọn' : 'Xem đầy đủ điều kiện'}
+            {open ? t('Thu gọn') : t('Xem đầy đủ điều kiện')}
           </button>
         </div>
       )}
@@ -314,6 +319,7 @@ function InfoGroup({
   editing: boolean;
   setEditing: (v: boolean) => void;
 }) {
+  const t = useT();
   const items = group.items.filter((i) => !i.when || (fields[i.when] ?? '').trim());
   const editable = items.some((i) => !i.readOnly);
   const complete = items.every((i) => !i.required || (fields[i.name] ?? '').trim());
@@ -326,42 +332,42 @@ function InfoGroup({
     <section className={ui.card} aria-labelledby={headingId}>
       <div className={ui.cardHeader}>
         <h3 id={headingId} className={ui.sectionTitle}>
-          {group.section}
+          {t(group.section)}
         </h3>
         {editable && !showInputs && (
-          <button type="button" className={ui.btnSecondary} onClick={() => setEditing(true)}>Sửa</button>
+          <button type="button" className={ui.btnSecondary} onClick={() => setEditing(true)}>{t('Sửa')}</button>
         )}
       </div>
       {showInputs ? (
         <div className="px-5 py-4 grid gap-4 sm:grid-cols-2">
           {items.map((f) => (f.readOnly ? (
             <div key={f.name} className={cn('min-w-0', f.wide && 'sm:col-span-2')}>
-              <span className={ui.fieldLabel}>{f.label}</span>
+              <span className={ui.fieldLabel}>{t(f.label)}</span>
               <p className="text-sm text-ink break-words">{fields[f.name] || '—'}</p>
-              {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
+              {f.hint && <span className="mt-1 block text-xs text-muted">{t(f.hint)}</span>}
             </div>
           ) : (
             <label key={f.name} className={cn('min-w-0', f.wide && 'sm:col-span-2')}>
               <span className={ui.fieldLabel}>
-                {f.label}{f.required && <span className="text-danger-text" aria-hidden> *</span>}
+                {t(f.label)}{f.required && <span className="text-danger-text" aria-hidden> *</span>}
               </span>
               <input {...errA11y(errors, f.name)} required={f.required}
                      className={cn(ui.input, errors[f.name] && ui.inputError)} type={f.type ?? 'text'}
                      autoComplete={f.type === 'tel' ? 'tel' : undefined}
                      inputMode={f.name === 'citizen_id' || f.name === 'bank_account_number' ? 'numeric' : undefined}
                      value={fields[f.name] ?? ''} onChange={(e) => setField(f.name, e.target.value)} />
-              {f.hint && <span className="mt-1 block text-xs text-muted">{f.hint}</span>}
+              {f.hint && <span className="mt-1 block text-xs text-muted">{t(f.hint)}</span>}
               <FieldError errors={errors} name={f.name} />
             </label>
           )))}
         </div>
       ) : filled.length === 0 ? (
-        <p className="px-5 py-3 text-sm text-muted">Hồ sơ chưa có thông tin này. Liên hệ Phòng CTSV để cập nhật.</p>
+        <p className="px-5 py-3 text-sm text-muted">{t('Hồ sơ chưa có thông tin này. Liên hệ Phòng CTSV để cập nhật.')}</p>
       ) : (
         <div className="px-5 py-1">
           {items.filter((i) => i.required || (fields[i.name] ?? '').trim()).map((f) => (
             <div key={f.name} className={ui.dtRow}>
-              <span className={ui.dtLabel}>{f.label}</span>
+              <span className={ui.dtLabel}>{t(f.label)}</span>
               <span className={ui.dtValue}>
                 {f.type === 'date' && fields[f.name] ? fmtDate(fields[f.name]) : fields[f.name] || '—'}
               </span>
@@ -382,13 +388,14 @@ function CategoryFields({
   setDetail: (name: string, value: string | boolean) => void;
   errors: Errors;
 }) {
+  const t = useT();
   return (
     <section className={ui.card} aria-labelledby="mghp-cat-fields">
       <div className={ui.cardHeader}>
-        <h3 id="mghp-cat-fields" className={ui.sectionTitle}>Thông tin cho đối tượng đã chọn</h3>
+        <h3 id="mghp-cat-fields" className={ui.sectionTitle}>{t('Thông tin cho đối tượng đã chọn')}</h3>
       </div>
       <div className="px-5 py-4 space-y-4">
-        <p className="text-meta text-muted">{c.name}</p>
+        <p className="text-meta text-muted">{t(c.name)}</p>
         {c.fields.map((f) => {
           const name = `detail_${f.name}`;
           if (f.type === 'checkbox') {
@@ -396,7 +403,7 @@ function CategoryFields({
               <label key={f.name} className="flex items-start gap-3 text-sm text-ink cursor-pointer">
                 <input type="checkbox" name={name} className="mt-0.5 h-5 w-5 shrink-0 accent-primary" checked={!!details[f.name]}
                        onChange={(e) => setDetail(f.name, e.target.checked)} />
-                {f.label}
+                {t(f.label)}
               </label>
             );
           }
@@ -404,13 +411,13 @@ function CategoryFields({
           const value = String(details[f.name] ?? '');
           return (
             <label key={f.name} className="block">
-              <span className={ui.fieldLabel}>{f.label}{f.required && <span className="text-danger-text" aria-hidden> *</span>}</span>
-              {f.help && <span className="block text-xs text-muted mb-1">{f.help}</span>}
+              <span className={ui.fieldLabel}>{t(f.label)}{f.required && <span className="text-danger-text" aria-hidden> *</span>}</span>
+              {f.help && <span className="block text-xs text-muted mb-1">{t(f.help)}</span>}
               {f.type === 'select' ? (
                 <select {...errA11y(errors, name)} required={f.required} className={cls} value={value}
                         onChange={(e) => setDetail(f.name, e.target.value)}>
-                  <option value="">— Chọn —</option>
-                  {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  <option value="">{t('— Chọn —')}</option>
+                  {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
                 </select>
               ) : f.type === 'date' ? (
                 <input type="date" {...errA11y(errors, name)} required={f.required} max={todayLocal()}
@@ -435,6 +442,7 @@ function CategoryFields({
 // ── Trang ──────────────────────────────────────────────────────────────────────────────
 
 export default function TuitionWaiverSubmitPage() {
+  const t = useT();
   const [state, setState] = useState<TuitionExemptionState | null>(null);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -482,7 +490,7 @@ export default function TuitionWaiverSubmitPage() {
         let startStep: Step = 1;
         if (d) {
           nextFields = { ...nextFields, ...pickEditable(d.fields) };
-          if (draftCat && s.plan && !profileReasons(draftCat, s.plan).length) {
+          if (draftCat && s.plan && !profileReasons(draftCat, s.plan, t).length) {
             setSelected(draftCat.code);
             setDetails(d.details ?? {});
             startStep = d.step;
@@ -496,7 +504,7 @@ export default function TuitionWaiverSubmitPage() {
         stack.current = [startStep];
         window.history.replaceState({ ...window.history.state, mghpStep: startStep, mghpDepth: 0 }, '');
       })
-      .catch((e) => setLoadError(e instanceof ApiError ? e.message : 'Không tải được dữ liệu.'));
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : t('Không tải được dữ liệu.')));
   }, [reloadKey]);
 
   // Lưu nháp sau mỗi thay đổi do SV làm (chỉ chữ — File không lưu được).
@@ -610,20 +618,20 @@ export default function TuitionWaiverSubmitPage() {
   /** Ô bắt buộc (chung + riêng của đối tượng) còn trống. */
   function missingInfo(c: TuitionExemptionCategory): Errors {
     const errs: Errors = {};
-    const need = (label: string, verb = 'Nhập') => [`${verb} ${label.charAt(0).toLowerCase()}${label.slice(1)}.`];
+    const need = (label: string, verb = t('Nhập')) => [`${verb} ${label.charAt(0).toLowerCase()}${label.slice(1)}.`];
     FIELD_GROUPS.forEach((g) => g.items.forEach((i) => {
-      if (i.required && !(fields[i.name] ?? '').trim()) errs[i.name] = need(i.label);
+      if (i.required && !(fields[i.name] ?? '').trim()) errs[i.name] = need(t(i.label));
     }));
     c.fields.forEach((f) => {
       if (f.required && f.type !== 'checkbox' && !String(details[f.name] ?? '').trim()) {
-        errs[`detail_${f.name}`] = need(f.label, f.type === 'select' || f.type === 'date' ? 'Chọn' : 'Nhập');
+        errs[`detail_${f.name}`] = need(t(f.label), f.type === 'select' || f.type === 'date' ? t('Chọn') : t('Nhập'));
       }
     });
     return errs;
   }
 
   function select(c: TuitionExemptionCategory) {
-    if (!plan || profileReasons(c, plan).length) return;
+    if (!plan || profileReasons(c, plan, t).length) return;
     touch();
     setSelected(c.code);
     setIneligible('');
@@ -646,12 +654,12 @@ export default function TuitionWaiverSubmitPage() {
     if (!chosen) return false;
     const errs = missingInfo(chosen);
     if (Object.keys(errs).length) {
-      fail(errs, `Còn ${Object.keys(errs).length} ô bắt buộc chưa điền.`);
+      fail(errs, t('Còn {count} ô bắt buộc chưa điền.', { count: Object.keys(errs).length }));
       return false;
     }
-    const reasons = detailReasons(chosen, details);
+    const reasons = detailReasons(chosen, details, t);
     if (reasons.length) {
-      setIneligible(`Bạn chưa đủ điều kiện hưởng đối tượng "${chosen.name}": ${reasons.join('; ')}.`);
+      setIneligible(t('Bạn chưa đủ điều kiện hưởng đối tượng "{name}": {reasons}.', { name: t(chosen.name), reasons: reasons.join('; ') }));
       return false;
     }
     setErrors({});
@@ -668,7 +676,7 @@ export default function TuitionWaiverSubmitPage() {
     chosen.documents.forEach((d) => {
       const list = files[fileKey(chosen.code, d.doc_type)] ?? [];
       count += list.length;
-      bad += list.filter((f) => fileProblem(f, state.limits)).length;
+      bad += list.filter((f) => fileProblem(f, state.limits, t)).length;
       if (d.required && !list.length) missing.push(d.label);
     });
     return { missing, bad, count };
@@ -679,17 +687,17 @@ export default function TuitionWaiverSubmitPage() {
     if (!chosen || !state) return '';
     const d = chosen.documents.find((doc) => {
       const list = files[fileKey(chosen.code, doc.doc_type)] ?? [];
-      return (doc.required && !list.length) || list.some((f) => fileProblem(f, state.limits));
+      return (doc.required && !list.length) || list.some((f) => fileProblem(f, state.limits, t));
     });
     return d ? fileKey(chosen.code, d.doc_type) : '';
   }
 
   function next() {
     if (step === 1) {
-      if (!chosen) { fail({ category_codes: ['Chọn một đối tượng để tiếp tục.'] }, ''); return; }
+      if (!chosen) { fail({ category_codes: [t('Chọn một đối tượng để tiếp tục.')] }, ''); return; }
       setErrors({});
       // Gia hạn chỉ cần xác nhận và thông tin đã đủ: bỏ qua bước 2, sang thẳng xác nhận.
-      const quick = chosen.mode === 'confirm' && !Object.keys(missingInfo(chosen)).length && !detailReasons(chosen, details).length;
+      const quick = chosen.mode === 'confirm' && !Object.keys(missingInfo(chosen)).length && !detailReasons(chosen, details, t).length;
       goTo(quick ? 3 : 2);
     } else if (step === 2 && validateStep2()) {
       goTo(3);
@@ -708,14 +716,14 @@ export default function TuitionWaiverSubmitPage() {
       chosen.documents.forEach((d) => {
         const key = fileKey(chosen.code, d.doc_type);
         const list = files[key] ?? [];
-        if (d.required && !list.length) errs[key] = ['Chưa có file cho giấy này.'];
-        else if (list.some((f) => fileProblem(f, state.limits))) errs[key] = ['Bỏ file bị đánh dấu đỏ rồi chọn lại.'];
+        if (d.required && !list.length) errs[key] = [t('Chưa có file cho giấy này.')];
+        else if (list.some((f) => fileProblem(f, state.limits, t))) errs[key] = [t('Bỏ file bị đánh dấu đỏ rồi chọn lại.')];
       });
-      fail(errs, missing.length ? `Còn thiếu ${missing.length} giấy tờ bắt buộc.` : `Có ${bad} file không hợp lệ.`);
+      fail(errs, missing.length ? t('Còn thiếu {count} giấy tờ bắt buộc.', { count: missing.length }) : t('Có {bad} file không hợp lệ.', { bad }));
       return;
     }
-    if (count > state.limits.max_files) { setError(`Tối đa ${state.limits.max_files} file mỗi đơn. Bạn đang chọn ${count} file.`); return; }
-    if (!confirmTrue) { fail({ confirm_true: ['Đánh dấu cam đoan để gửi hồ sơ.'] }, ''); return; }
+    if (count > state.limits.max_files) { setError(t('Tối đa {maxFiles} file mỗi đơn. Bạn đang chọn {count} file.', { maxFiles: state.limits.max_files, count })); return; }
+    if (!confirmTrue) { fail({ confirm_true: [t('Đánh dấu cam đoan để gửi hồ sơ.')] }, ''); return; }
 
     const body = new FormData();
     body.set('request_key', requestKey.current);
@@ -751,21 +759,21 @@ export default function TuitionWaiverSubmitPage() {
         }
         fail(errs, err.message);
       } else {
-        setError('Không gửi được hồ sơ. Kiểm tra kết nối rồi bấm gửi lại — hồ sơ sẽ không bị nộp hai lần.');
+        setError(t('Không gửi được hồ sơ. Kiểm tra kết nối rồi bấm gửi lại — hồ sơ sẽ không bị nộp hai lần.'));
       }
     } finally {
       setSaving(false);
     }
   }
 
-  const crumb = <Breadcrumb current="Nộp hồ sơ" />;
+  const crumb = <Breadcrumb current={t('Nộp hồ sơ')} />;
 
   if (loadError) {
     return (
       <div className="max-w-3xl mx-auto space-y-5">
         {crumb}
         <ErrorBox text={loadError} />
-        <button type="button" className={ui.btnOutline} onClick={() => setReloadKey((k) => k + 1)}>Thử lại</button>
+        <button type="button" className={ui.btnOutline} onClick={() => setReloadKey((k) => k + 1)}>{t('Thử lại')}</button>
       </div>
     );
   }
@@ -779,22 +787,20 @@ export default function TuitionWaiverSubmitPage() {
         <div className="w-16 h-16 bg-success-soft text-success-text rounded-full flex items-center justify-center mx-auto mb-4">
           <CheckSquare size={32} />
         </div>
-        <h2 ref={successRef} tabIndex={-1} className="text-title font-semibold text-ink mb-2 outline-none">Nộp hồ sơ thành công</h2>
+        <h2 ref={successRef} tabIndex={-1} className="text-title font-semibold text-ink mb-2 outline-none">{t('Nộp hồ sơ thành công')}</h2>
         <p className="text-ink-3">
-          Phòng Công tác Sinh viên sẽ xét đơn và báo kết quả qua email. Trạng thái đơn luôn cập nhật ở trang
-          Miễn giảm học phí.
+          {t('Phòng Công tác Sinh viên sẽ xét đơn và báo kết quả qua email. Trạng thái đơn luôn cập nhật ở trang Miễn giảm học phí.')}
         </p>
         {state.round && (
           <p className="mt-3 text-sm text-ink-3">
-            Nếu đơn bị trả về vì thiếu hoặc sai giấy tờ, bạn bổ sung được đến{' '}
-            <strong className="font-medium text-ink">{fmtDateTime(state.round.closes_at)}</strong>.
+            {t.rich('Nếu đơn bị trả về vì thiếu hoặc sai giấy tờ, bạn bổ sung được đến <b>{closesAt}</b>.', { closesAt: fmtDateTime(state.round.closes_at), b: (c) => <strong className="font-medium text-ink">{c}</strong> })}
           </p>
         )}
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
           {submittedId > 0 && (
-            <Link href={`${BASE}?don=${submittedId}`} className={cn(ui.btnOutline, 'w-full sm:w-auto')}>Xem đơn vừa nộp</Link>
+            <Link href={`${BASE}?don=${submittedId}`} className={cn(ui.btnOutline, 'w-full sm:w-auto')}>{t('Xem đơn vừa nộp')}</Link>
           )}
-          <Link href={BASE} className={cn(ui.btnPrimary, 'w-full sm:w-auto')}>Về trang Miễn giảm học phí</Link>
+          <Link href={BASE} className={cn(ui.btnPrimary, 'w-full sm:w-auto')}>{t('Về trang Miễn giảm học phí')}</Link>
         </div>
       </div>
     );
@@ -807,9 +813,9 @@ export default function TuitionWaiverSubmitPage() {
         <div className="flex flex-col gap-3 rounded-lg border border-line bg-white px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-ink-3">
             <Lock size={16} className="mt-0.5 shrink-0 text-muted" />
-            {state.application ? 'Bạn đã gửi đơn cho đợt này.' : 'Hiện không có đợt nhận hồ sơ nào đang mở.'}
+            {state.application ? t('Bạn đã gửi đơn cho đợt này.') : t('Hiện không có đợt nhận hồ sơ nào đang mở.')}
           </p>
-          <Link href={BASE} className={cn(ui.btnOutline, 'w-full sm:w-auto')}>Về trang Miễn giảm học phí</Link>
+          <Link href={BASE} className={cn(ui.btnOutline, 'w-full sm:w-auto')}>{t('Về trang Miễn giảm học phí')}</Link>
         </div>
       </div>
     );
@@ -828,17 +834,17 @@ export default function TuitionWaiverSubmitPage() {
     if (extra.length) groups[groups.length - 1].items.push(...extra);
     // Trong mỗi họ: diện chọn được trước, diện bị chặn theo hồ sơ xuống cuối.
     return groups
-      .map((g) => ({ ...g, items: [...g.items].sort((a, b) => Number(profileReasons(a, plan).length > 0) - Number(profileReasons(b, plan).length > 0)) }))
+      .map((g) => ({ ...g, items: [...g.items].sort((a, b) => Number(profileReasons(a, plan, t).length > 0) - Number(profileReasons(b, plan, t).length > 0)) }))
       .filter((g) => g.items.length);
   })();
   const tile = (c: TuitionExemptionCategory) => (
-    <CategoryTile key={c.code} c={c} checked={selected === c.code} blocked={profileReasons(c, plan)}
+    <CategoryTile key={c.code} c={c} checked={selected === c.code} blocked={profileReasons(c, plan, t)}
                   details={details} onSelect={() => select(c)} />
   );
-  const primaryLabel = step < 3 ? 'Tiếp tục' : chosen ? ACTION_LABEL[chosen.mode] : 'Gửi hồ sơ';
+  const primaryLabel = step < 3 ? t('Tiếp tục') : chosen ? ACTION_LABEL[chosen.mode] : t('Gửi hồ sơ');
   const blockReason = step === 3 && missing.length
-    ? `Còn thiếu ${missing.length} giấy tờ bắt buộc`
-    : step === 3 && bad ? `Có ${bad} file không hợp lệ` : '';
+    ? t('Còn thiếu {count} giấy tờ bắt buộc', { count: missing.length })
+    : step === 3 && bad ? t('Có {bad} file không hợp lệ', { bad }) : '';
 
   return (
     <form onSubmit={handleSubmit} noValidate className="max-w-3xl mx-auto">
@@ -850,15 +856,13 @@ export default function TuitionWaiverSubmitPage() {
           <div>
             <h1 className="text-title font-bold text-ink">{round.title}</h1>
             <p className="mt-1 text-sm text-ink-3">
-              {round.term_label} · Hạn nộp <strong className="font-medium text-ink">{fmtDateTime(round.closes_at)}</strong>
+              {t('{termLabel} · Hạn nộp', { termLabel: t(round.term_label) })} <strong className="font-medium text-ink">{fmtDateTime(round.closes_at)}</strong>
             </p>
           </div>
           {round.description && (
             <details className="group rounded-lg border border-line bg-white">
               <summary className="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-ink coarse:min-h-11">
-                Thông báo của đợt
-                <span className="text-meta font-normal text-primary-text group-open:hidden">Xem</span>
-                <span className="hidden text-meta font-normal text-primary-text group-open:inline">Thu gọn</span>
+                {t.rich('Thông báo của đợt<span>Xem</span><span2>Thu gọn</span2>', { span: (c) => <span className="text-meta font-normal text-primary-text group-open:hidden">{c}</span>, span2: (c) => <span className="hidden text-meta font-normal text-primary-text group-open:inline">{c}</span> })}
               </summary>
               <p className="border-t border-line2 px-4 py-3 text-sm leading-relaxed text-ink-3 whitespace-pre-line">{round.description}</p>
             </details>
@@ -871,15 +875,14 @@ export default function TuitionWaiverSubmitPage() {
             <History className={noticeIcon.info} aria-hidden />
             <div className="flex-1 space-y-2">
               <p>
-                Đã khôi phục phần bạn khai dở lúc {fmtDateTime(restoredAt)}. Ảnh và file giấy tờ không lưu được, nếu đã
-                chọn thì cần chọn lại.
+                {t('Đã khôi phục phần bạn khai dở lúc {restoredAt}. Ảnh và file giấy tờ không lưu được, nếu đã chọn thì cần chọn lại.', { restoredAt: fmtDateTime(restoredAt) })}
               </p>
               <button type="button" className="touch-target inline-flex items-center gap-1.5 text-meta font-medium text-primary-text hover:underline"
                       onClick={discardDraft}>
-                <Trash2 size={14} aria-hidden /> Bỏ bản nháp, khai lại từ đầu
+                <Trash2 size={14} aria-hidden /> {t('Bỏ bản nháp, khai lại từ đầu')}
               </button>
             </div>
-            <button type="button" aria-label="Đóng thông báo" className="touch-target -m-1 p-1 text-muted hover:text-ink"
+            <button type="button" aria-label={t('Đóng thông báo')} className="touch-target -m-1 p-1 text-muted hover:text-ink"
                     onClick={() => setRestoredAt('')}>
               <X size={16} />
             </button>
@@ -887,28 +890,27 @@ export default function TuitionWaiverSubmitPage() {
         )}
 
         <h2 ref={headingRef} tabIndex={-1} className="text-section font-semibold text-ink outline-none">
-          <span className="text-muted font-normal">Bước {step}/3 · </span>{STEPS[step - 1]}
+          <span className="text-muted font-normal">{t('Bước {step}/3 ·', { step })} </span>{t(STEPS[step - 1])}
         </h2>
 
         {step === 1 && (
           <fieldset className="min-w-0 space-y-5" aria-describedby={errors.category_codes ? errId('category_codes') : undefined}>
-            <legend className="sr-only">Chọn một đối tượng miễn giảm</legend>
+            <legend className="sr-only">{t('Chọn một đối tượng miễn giảm')}</legend>
             <p className="text-sm text-ink-3">
-              Chọn <strong className="font-medium text-ink">một</strong> đối tượng đúng với bạn. Giấy tờ cần nộp phụ
-              thuộc đối tượng này, chọn sai thì đơn sẽ bị trả về.
+              {t.rich('Chọn <b>một</b> đối tượng đúng với bạn. Giấy tờ cần nộp phụ thuộc đối tượng này, chọn sai thì đơn sẽ bị trả về.', { b: (c) => <strong className="font-medium text-ink">{c}</strong> })}
             </p>
 
             {plan.inactive_notice && (
               <div className={cn(notice.base, notice.warning)} role="status">
                 <CircleAlert className={noticeIcon.warning} aria-hidden />
-                <p>{plan.inactive_notice}</p>
+                <p>{t(plan.inactive_notice)}</p>
               </div>
             )}
 
             {plan.renewals.length > 0 && (
               <div className="space-y-2" role="group" aria-labelledby="mghp-fam-renew">
-                <h3 id="mghp-fam-renew" className="text-meta font-semibold text-ink">Đối tượng bạn đang hưởng</h3>
-                <p className="text-meta text-muted">Chọn lại để gia hạn. Đổi sang đối tượng khác thì phải nộp đủ hồ sơ của đối tượng mới.</p>
+                <h3 id="mghp-fam-renew" className="text-meta font-semibold text-ink">{t('Đối tượng bạn đang hưởng')}</h3>
+                <p className="text-meta text-muted">{t('Chọn lại để gia hạn. Đổi sang đối tượng khác thì phải nộp đủ hồ sơ của đối tượng mới.')}</p>
                 {plan.renewals.map(tile)}
               </div>
             )}
@@ -916,19 +918,18 @@ export default function TuitionWaiverSubmitPage() {
             {othersByFamily.map((g, i) => (
               <div key={g.label} className="space-y-2" role="group" aria-labelledby={`mghp-fam-${i}`}>
                 <h3 id={`mghp-fam-${i}`} className="text-meta font-semibold text-ink">
-                  {plan.renewals.length > 0 && i === 0 ? `Đối tượng khác · ${g.label}` : g.label}
+                  {plan.renewals.length > 0 && i === 0 ? t('Đối tượng khác · {label}', { label: t(g.label) }) : t(g.label)}
                 </h3>
                 {g.items.map(tile)}
               </div>
             ))}
 
-            {all.length === 0 && <p className="text-sm text-muted">Chưa có đối tượng nào được mở.</p>}
+            {all.length === 0 && <p className="text-sm text-muted">{t('Chưa có đối tượng nào được mở.')}</p>}
             <FieldError errors={errors} name="category_codes" />
 
             <p className="flex items-start gap-2 text-meta text-muted">
               <Info size={14} className="mt-[3px] shrink-0" aria-hidden />
-              Không chắc mình thuộc đối tượng nào? Đọc điều kiện đầy đủ của từng đối tượng, hoặc hỏi Phòng Công tác
-              Sinh viên trước khi nộp.
+              {t('Không chắc mình thuộc đối tượng nào? Đọc điều kiện đầy đủ của từng đối tượng, hoặc hỏi Phòng Công tác Sinh viên trước khi nộp.')}
             </p>
           </fieldset>
         )}
@@ -942,13 +943,13 @@ export default function TuitionWaiverSubmitPage() {
                   <span className="font-medium">{p.full_name}</span>
                   <span className="text-muted"> · {p.student_code}{p.class_code && ` · ${p.class_code}`}</span>
                 </span>
-                <span className="shrink-0 text-meta text-primary-text group-open:hidden">Xem thêm</span>
-                <span className="hidden shrink-0 text-meta text-primary-text group-open:inline">Thu gọn</span>
+                <span className="shrink-0 text-meta text-primary-text group-open:hidden">{t('Xem thêm')}</span>
+                <span className="hidden shrink-0 text-meta text-primary-text group-open:inline">{t('Thu gọn')}</span>
               </summary>
               <div className="border-t border-line2 px-4 py-1">
                 {([
-                  ['Ngày sinh', fmtDate(p.date_of_birth)], ['Khoa', p.department_name], ['Ngành', p.major_name],
-                  ['Dân tộc', plan.ethnicity],
+                  [t('Ngày sinh'), fmtDate(p.date_of_birth)], [t('Khoa'), t(p.department_name)], [t('Ngành'), p.major_name],
+                  [t('Dân tộc'), plan.ethnicity],
                 ] as const).map(([k, v]) => (
                   <div key={k} className={ui.dtRow}>
                     <span className={ui.dtLabel}>{k}</span><span className={ui.dtValue}>{v || '—'}</span>
@@ -963,8 +964,8 @@ export default function TuitionWaiverSubmitPage() {
             )}
 
             <p className="text-meta text-muted">
-              Thông tin dưới đây lấy từ hồ sơ của bạn. Bạn sửa ở đây thì Phòng CTSV duyệt xong mới cập nhật vào hồ sơ.
-              {p.pending.length > 0 && ' Có thông tin bạn gửi trước đó đang chờ duyệt, đang hiện theo giá trị bạn đã gửi.'}
+              {t('Thông tin dưới đây lấy từ hồ sơ của bạn. Bạn sửa ở đây thì Phòng CTSV duyệt xong mới cập nhật vào hồ sơ.')}
+              {p.pending.length > 0 && t(' Có thông tin bạn gửi trước đó đang chờ duyệt, đang hiện theo giá trị bạn đã gửi.')}
             </p>
 
             {FIELD_GROUPS.map((g) => (
@@ -978,28 +979,28 @@ export default function TuitionWaiverSubmitPage() {
         {step === 3 && chosen && (
           <div className="space-y-5">
             <p className="text-sm text-ink-3">
-              Đối tượng: <strong className="font-medium text-ink">{chosen.name}</strong>{' '}
-              <button type="button" className="touch-target font-medium text-primary-text hover:underline" onClick={() => goTo(1)}>Đổi</button>
+              {t('Đối tượng:')} <strong className="font-medium text-ink">{t(chosen.name)}</strong>{' '}
+              <button type="button" className="touch-target font-medium text-primary-text hover:underline" onClick={() => goTo(1)}>{t('Đổi')}</button>
             </p>
 
             {chosen.mode === 'confirm' ? (
               <>
                 <div className={cn(notice.base, notice.success)}>
                   <CheckCircle2 className={noticeIcon.success} aria-hidden />
-                  <p>Không cần nộp lại giấy tờ. Cán bộ sẽ xác nhận gia hạn cho bạn.</p>
+                  <p>{t('Không cần nộp lại giấy tờ. Cán bộ sẽ xác nhận gia hạn cho bạn.')}</p>
                 </div>
                 {/* Cam đoan bao gồm cả tài khoản nhận tiền: dù bỏ qua bước 2, SV vẫn phải thấy mình đang xác nhận gì. */}
                 <section className={ui.card} aria-labelledby="mghp-confirm-info">
                   <div className={ui.cardHeader}>
-                    <h3 id="mghp-confirm-info" className={ui.sectionTitle}>Thông tin gửi kèm</h3>
-                    <button type="button" className={ui.btnSecondary} onClick={() => goTo(2)}>Sửa</button>
+                    <h3 id="mghp-confirm-info" className={ui.sectionTitle}>{t('Thông tin gửi kèm')}</h3>
+                    <button type="button" className={ui.btnSecondary} onClick={() => goTo(2)}>{t('Sửa')}</button>
                   </div>
                   <div className="px-5 py-1">
                     {([
-                      ['Số điện thoại', fields.phone_number],
-                      ['Tài khoản nhận tiền', fields.bank_account_number && `•••• ${fields.bank_account_number.trim().slice(-4)}`],
-                      ['Chủ tài khoản', fields.bank_account_holder],
-                      ['Ngân hàng', fields.bank_name],
+                      [t('Số điện thoại'), fields.phone_number],
+                      [t('Tài khoản nhận tiền'), fields.bank_account_number && `•••• ${fields.bank_account_number.trim().slice(-4)}`],
+                      [t('Chủ tài khoản'), fields.bank_account_holder],
+                      [t('Ngân hàng'), fields.bank_name],
                     ] as const).map(([k, v]) => (
                       <div key={k} className={ui.dtRow}>
                         <span className={ui.dtLabel}>{k}</span><span className={ui.dtValue}>{v || '—'}</span>
@@ -1012,25 +1013,23 @@ export default function TuitionWaiverSubmitPage() {
               <section className="space-y-3" aria-labelledby="mghp-docs">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 id="mghp-docs" className="text-meta font-semibold text-ink">
-                    {chosen.mode === 'supplement' ? 'Giấy tờ cần nộp lại cho học kỳ này' : 'Giấy tờ'}
+                    {chosen.mode === 'supplement' ? t('Giấy tờ cần nộp lại cho học kỳ này') : t('Giấy tờ')}
                   </h3>
                   <span className="text-meta text-muted" aria-live="polite">
-                    {missing.length ? `Còn thiếu ${missing.length} giấy bắt buộc` : 'Đã đủ giấy bắt buộc'}
+                    {missing.length ? t('Còn thiếu {count} giấy bắt buộc', { count: missing.length }) : t('Đã đủ giấy bắt buộc')}
                   </span>
                 </div>
                 <p className="text-meta text-muted">
-                  Chụp thẳng, rõ cả 4 góc, không lóa. PDF tối đa {state.limits.max_pdf_mb} MB, ảnh JPG/PNG/HEIC tối
-                  đa {state.limits.max_image_mb} MB mỗi ảnh, cả đơn không quá {state.limits.max_files} file. Mẫu đơn
-                  M01–M04 tải ở{' '}
+                  {t('Chụp thẳng, rõ cả 4 góc, không lóa. PDF tối đa {maxPdfMb} MB, ảnh JPG/PNG/HEIC tối đa {maxImageMb} MB mỗi ảnh, cả đơn không quá {maxFiles} file. Mẫu đơn M01–M04 tải ở', { maxPdfMb: state.limits.max_pdf_mb, maxImageMb: state.limits.max_image_mb, maxFiles: state.limits.max_files })}{' '}
                   <a href={TEMPLATES_URL} target="_blank" rel="noopener noreferrer"
                      className="inline-flex items-center gap-0.5 font-medium text-primary-text underline underline-offset-2">
-                    trang biểu mẫu<ExternalLink size={12} aria-hidden />
+                    {t('trang biểu mẫu')}<ExternalLink size={12} aria-hidden />
                   </a>.
                 </p>
                 {chosen.documents.map((d) => {
                   const key = fileKey(chosen.code, d.doc_type);
                   return (
-                    <DocumentSlot key={key} name={key} label={d.label} required={d.required} list={files[key] ?? []}
+                    <DocumentSlot key={key} name={key} label={t(d.label)} required={d.required} list={files[key] ?? []}
                                   limits={state.limits} error={errors[key]?.[0]}
                                   onFiles={(l) => {
                                     setFiles((cur) => ({ ...cur, [key]: l }));
@@ -1051,7 +1050,7 @@ export default function TuitionWaiverSubmitPage() {
                          if (e.target.checked) setErrors((cur) => { const { confirm_true: _drop, ...rest } = cur; return rest; });
                        }} />
                 <span className="text-sm font-medium text-ink">
-                  Tôi cam đoan các thông tin đã khai và giấy tờ đã nộp là đúng sự thật, và chịu trách nhiệm nếu có sai lệch.
+                  {t('Tôi cam đoan các thông tin đã khai và giấy tờ đã nộp là đúng sự thật, và chịu trách nhiệm nếu có sai lệch.')}
                 </span>
               </label>
               <FieldError errors={errors} name="confirm_true" />
@@ -1063,10 +1062,10 @@ export default function TuitionWaiverSubmitPage() {
           <div className={cn(notice.base, notice.warning)} role="alert">
             <CircleAlert className={noticeIcon.warning} aria-hidden />
             <div className="flex-1 space-y-2">
-              <p>{ineligible}</p>
-              <p className="text-ink-3">Bạn có thể chọn đối tượng khác, hoặc liên hệ Phòng CTSV nếu hồ sơ của bạn chưa đúng.</p>
+              <p>{t(ineligible)}</p>
+              <p className="text-ink-3">{t('Bạn có thể chọn đối tượng khác, hoặc liên hệ Phòng CTSV nếu hồ sơ của bạn chưa đúng.')}</p>
               <button type="button" className={ui.btnSecondary} onClick={() => { setIneligible(''); goTo(1); }}>
-                Chọn đối tượng khác
+                {t('Chọn đối tượng khác')}
               </button>
             </div>
           </div>
@@ -1082,21 +1081,21 @@ export default function TuitionWaiverSubmitPage() {
             <button type="button" id="mghp-block-reason"
                     className="touch-target mb-2 block text-left text-meta font-medium text-warning-text underline underline-offset-2 sm:ml-auto sm:text-right"
                     onClick={() => setFocusName(firstBlockedDoc())}>
-              {blockReason} · Xem
+              {t('{blockReason} · Xem', { blockReason: t(blockReason) })}
             </button>
           )}
           <div className="flex gap-2 sm:justify-end">
             {step === 1 ? (
-              <Link href={BASE} className={ui.btnGhost}>Để sau</Link>
+              <Link href={BASE} className={ui.btnGhost}>{t('Để sau')}</Link>
             ) : (
               <button type="button" className={ui.btnOutline} onClick={goBack}>
-                <ArrowLeft size={16} aria-hidden /> Quay lại
+                <ArrowLeft size={16} aria-hidden /> {t('Quay lại')}
               </button>
             )}
             <button type="submit" className={cn(ui.btnPrimary, 'flex-1 sm:flex-none')} disabled={saving}
                     aria-describedby={blockReason ? 'mghp-block-reason' : undefined}>
               {saving ? <Loader2 size={16} className="animate-spin" /> : step < 3 ? null : <Send size={16} aria-hidden />}
-              {primaryLabel}
+              {t(primaryLabel)}
               {step < 3 && !saving && <ArrowRight size={16} aria-hidden />}
             </button>
           </div>

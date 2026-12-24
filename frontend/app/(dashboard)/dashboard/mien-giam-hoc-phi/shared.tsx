@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Camera, ChevronRight, FileText, FileUp, Home, Loader2, X } from 'lucide-react';
+import { useT, type TFunction } from '@/lib/i18n';
 import { badge, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionCategoryMode, TuitionCategoryReview, TuitionExemptionState, TuitionExemptionStatus } from '@/lib/types';
@@ -51,13 +52,14 @@ export function fmtDateTime(iso: string) {
 
 /** Breadcrumb cùng khuôn form BHYT: Trang chủ › Miễn giảm học phí › trang hiện tại. */
 export function Breadcrumb({ current }: { current: string }) {
+  const t = useT();
   return (
     <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted" aria-label="Breadcrumb">
       <Link href="/dashboard" className="hover:text-primary flex items-center gap-1.5">
-        <Home size={14} /> Trang chủ
+        <Home size={14} /> {t('Trang chủ')}
       </Link>
       <ChevronRight size={14} />
-      <Link href={BASE} className="hover:text-primary">Miễn giảm học phí</Link>
+      <Link href={BASE} className="hover:text-primary">{t('Miễn giảm học phí')}</Link>
       <ChevronRight size={14} />
       <span className="font-medium text-ink">{current}</span>
     </nav>
@@ -65,28 +67,31 @@ export function Breadcrumb({ current }: { current: string }) {
 }
 
 export function ErrorBox({ text }: { text: string }) {
+  const t = useT();
   return (
     <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">
-      <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {text}
+      <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {t(text)}
     </div>
   );
 }
 
 /** Pill trạng thái đơn — cùng dáng `InsuranceStatus` (chấm màu + chữ). */
 export function StatusBadge({ status, label }: { status: TuitionExemptionStatus; label: string }) {
+  const t = useT();
   return (
     <span className={cn(badge.base, 'max-w-full whitespace-nowrap', STATUS_BADGE[status] ?? badge.neutral)}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />
-      {label}
+      {t(label)}
     </span>
   );
 }
 
 /** Chỉ báo đang tải có chữ (trình đọc màn hình đọc được), dùng chung các trang MGHP. */
 export function LoadingBlock({ className }: { className?: string }) {
+  const t = useT();
   return (
     <div role="status" className={cn('flex items-center justify-center gap-2 h-64 text-sm text-muted', className)}>
-      <Loader2 size={20} className="animate-spin" aria-hidden /> Đang tải…
+      <Loader2 size={20} className="animate-spin" aria-hidden /> {t('Đang tải…')}
     </div>
   );
 }
@@ -115,10 +120,10 @@ const isPdf = (f: File) => f.type === 'application/pdf' || PDF_EXT.test(f.name);
 const isImage = (f: File) => /^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) || IMAGE_EXT.test(f.name);
 
 /** Lỗi của một file theo giới hạn server (`state.limits`); rỗng = hợp lệ. Thiếu `limits` thì chỉ xét loại file. */
-export function fileProblem(f: File, limits?: FileLimits) {
-  if (isPdf(f)) return limits && f.size > limits.max_pdf_mb * 1024 * 1024 ? `quá ${limits.max_pdf_mb} MB` : '';
-  if (isImage(f)) return limits && f.size > limits.max_image_mb * 1024 * 1024 ? `quá ${limits.max_image_mb} MB` : '';
-  return 'không phải PDF hoặc ảnh JPG/PNG/HEIC';
+export function fileProblem(f: File, limits: FileLimits | undefined, t: TFunction) {
+  if (isPdf(f)) return limits && f.size > limits.max_pdf_mb * 1024 * 1024 ? t('quá {mb} MB', { mb: limits.max_pdf_mb }) : '';
+  if (isImage(f)) return limits && f.size > limits.max_image_mb * 1024 * 1024 ? t('quá {mb} MB', { mb: limits.max_image_mb }) : '';
+  return t('không phải PDF hoặc ảnh JPG/PNG/HEIC');
 }
 
 /** Ảnh thu nhỏ của file vừa chọn; HEIC/PDF (trình duyệt không vẽ được) hiện icon. */
@@ -162,7 +167,8 @@ export function DocumentSlot({
   error?: string;
   onFiles: (list: File[]) => void;
 }) {
-  const ok = list.length > 0 && list.every((f) => !fileProblem(f, limits));
+  const t = useT();
+  const ok = list.length > 0 && list.every((f) => !fileProblem(f, limits, t));
   const add = (picked: FileList | null) => onFiles([...list, ...Array.from(picked ?? [])]);
   const labelId = `${name}-label`;
   const errorId = `${name}-error`;
@@ -173,19 +179,19 @@ export function DocumentSlot({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div id={labelId} className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">
-            {label}{required && <span className="text-danger-text" aria-hidden> *</span>}
+            {t(label)}{required && <span className="text-danger-text" aria-hidden> *</span>}
           </p>
           {note && <p className="mt-0.5 text-meta text-warning-text">{note}</p>}
         </div>
         <span className={cn(badge.base, ok ? badge.success : required ? badge.warning : badge.neutral)}>
-          {ok ? 'Đã có' : required ? 'Còn thiếu' : emptyLabel}
+          {ok ? t('Đã có') : required ? t('Còn thiếu') : t(emptyLabel)}
         </span>
       </div>
 
       {list.length > 0 && (
         <ul className="mt-3 space-y-2">
           {list.map((f, i) => {
-            const problem = fileProblem(f, limits);
+            const problem = fileProblem(f, limits, t);
             return (
               <li key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-3">
                 <FileThumb file={f} />
@@ -195,7 +201,7 @@ export function DocumentSlot({
                     {fmtSize(f.size)}{problem && ` · ${problem}`}
                   </span>
                 </span>
-                <button type="button" aria-label={`Bỏ file ${f.name}`}
+                <button type="button" aria-label={t('Bỏ file {name}', { name: f.name })}
                         className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-subtle hover:text-danger-text"
                         onClick={() => onFiles(list.filter((_, j) => j !== i))}>
                   <X size={18} />
@@ -208,18 +214,18 @@ export function DocumentSlot({
 
       <div className="mt-3 flex flex-wrap gap-2">
         <label className={cn(pickerCls, 'hidden coarse:inline-flex flex-1 sm:flex-none')}>
-          <Camera size={16} aria-hidden /> Chụp ảnh
+          <Camera size={16} aria-hidden /> {t('Chụp ảnh')}
           <input type="file" accept="image/*" capture="environment" className="sr-only" aria-describedby={labelId}
                  onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
         </label>
         <label className={cn(pickerCls, 'flex-1 sm:flex-none')}>
-          <FileUp size={16} aria-hidden /> {list.length ? 'Thêm file' : 'Chọn file'}
+          <FileUp size={16} aria-hidden /> {list.length ? t('Thêm file') : t('Chọn file')}
           <input type="file" multiple accept={ACCEPT} name={name} className="sr-only"
                  aria-describedby={error ? `${labelId} ${errorId}` : labelId} aria-invalid={error ? true : undefined}
                  onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
         </label>
       </div>
-      {error && <p id={errorId} className="mt-1 text-xs text-danger-text">{error}</p>}
+      {error && <p id={errorId} className="mt-1 text-xs text-danger-text">{t(error)}</p>}
     </div>
   );
 }

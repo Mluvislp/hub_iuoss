@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { Download, Loader2, ShieldCheck } from 'lucide-react';
+import { useT, type TFunction } from '@/lib/i18n';
 import type { GradMember } from '@/lib/graduation';
 
 // Vẽ thẻ PNG: SVG của QR → <img> → canvas, kèm tên + mã + buổi lễ để đem in / lưu điện thoại.
-async function renderPng(svg: SVGSVGElement, m: GradMember): Promise<Blob> {
+async function renderPng(svg: SVGSVGElement, m: GradMember, t: TFunction): Promise<Blob> {
   const xml = new XMLSerializer().serializeToString(svg);
   const img = new Image();
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
@@ -22,7 +23,7 @@ async function renderPng(svg: SVGSVGElement, m: GradMember): Promise<Blob> {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f5d27a';
   ctx.font = '600 26px system-ui, sans-serif';
-  ctx.fillText('TRƯỜNG ĐẠI HỌC QUỐC TẾ — ĐHQG-HCM', W / 2, 62);
+  ctx.fillText(t('TRƯỜNG ĐẠI HỌC QUỐC TẾ — ĐHQG-HCM'), W / 2, 62);
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 44px Georgia, serif';
   ctx.fillText(m.round.title, W / 2, 118);
@@ -35,14 +36,15 @@ async function renderPng(svg: SVGSVGElement, m: GradMember): Promise<Blob> {
   ctx.fillText(m.student.student_code, W / 2, 972);
   ctx.fillStyle = '#475569';
   ctx.font = '400 28px system-ui, sans-serif';
-  if (m.student.session_label) ctx.fillText(m.student.session_label, W / 2, 1024);
+  if (m.student.session_label) ctx.fillText(t(m.student.session_label), W / 2, 1024);
   ctx.font = '400 22px system-ui, sans-serif';
   ctx.fillStyle = '#64748b';
-  ctx.fillText('Mã QR check-in cá nhân — không chia sẻ cho người khác', W / 2, 1110);
+  ctx.fillText(t('Mã QR check-in cá nhân — không chia sẻ cho người khác'), W / 2, 1110);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject()), 'image/png'));
 }
 
 export default function QrCard({ member }: { member: GradMember }) {
+  const t = useT();
   const holder = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const qr = member.registration.qr;
@@ -53,7 +55,7 @@ export default function QrCard({ member }: { member: GradMember }) {
     if (!svg) return;
     setBusy(true);
     try {
-      const blob = await renderPng(svg as SVGSVGElement, member);
+      const blob = await renderPng(svg as SVGSVGElement, member, t);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -68,7 +70,7 @@ export default function QrCard({ member }: { member: GradMember }) {
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_10px_40px_-22px_rgba(15,42,92,0.35)] lg:sticky lg:top-6">
       <div className="relative bg-[#0f2a5c] px-5 py-4 text-white">
-        <p className="text-[0.7rem] font-semibold tracking-[0.22em] uppercase text-[#f5d27a]">Mã QR check-in</p>
+        <p className="text-[0.7rem] font-semibold tracking-[0.22em] uppercase text-[#f5d27a]">{t('Mã QR check-in')}</p>
         <p className="mt-0.5 font-display text-xl font-semibold">{member.round.title}</p>
       </div>
       {/* Đường răng cưa giả vé */}
@@ -82,16 +84,16 @@ export default function QrCard({ member }: { member: GradMember }) {
         </div>
         <div className="mt-3 font-semibold text-ink">{member.student.full_name}</div>
         <div className="font-mono text-sm font-semibold text-[#0f2a5c]">{member.student.student_code}</div>
-        {member.student.session_label && <div className="text-sm text-muted mt-0.5">{member.student.session_label}</div>}
+        {member.student.session_label && <div className="text-sm text-muted mt-0.5">{t(member.student.session_label)}</div>}
         <button type="button" onClick={download} disabled={busy}
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 h-11 rounded-lg bg-[#0f2a5c] hover:bg-[#163a7a]
                            text-white font-semibold transition-colors disabled:opacity-60">
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-          Tải mã QR
+          {t('Tải mã QR')}
         </button>
         <p className="mt-3 text-xs text-muted flex items-start gap-1.5 text-left">
           <ShieldCheck size={14} className="shrink-0 mt-0.5 text-emerald-600" />
-          Mã gắn với riêng từng người, đối chiếu trên hệ thống khi check-in. Xuất trình mã này tại bàn check-in; không chia sẻ cho người khác.
+          {t('Mã gắn với riêng từng người, đối chiếu trên hệ thống khi check-in. Xuất trình mã này tại bàn check-in; không chia sẻ cho người khác.')}
         </p>
       </div>
     </div>

@@ -9,6 +9,15 @@ const nextConfig = {
   // Tắt redirect 308 khi URL có trailing slash — tránh xung đột với Django URLs.
   skipTrailingSlashRedirect: true,
 
+  // HTML khác nhau theo cookie ngôn ngữ nên không cho bộ đệm dùng chung giữ lại (private). Mặc định của Next là
+  // no-store: trình duyệt bỏ luôn bộ nhớ nút Back, sinh viên bấm Back là mất form đang điền.
+  async headers() {
+    return [{
+      source: '/((?!_next/|api/|img/|icons/|favicon.ico).*)',
+      headers: [{ key: 'Cache-Control', value: 'private, no-cache' }],
+    }];
+  },
+
   // KHÔNG dùng rewrite proxy cho /api/*.
   //
   // Lý do: Next.js strip trailing slash trước khi rewrite chạy, khiến

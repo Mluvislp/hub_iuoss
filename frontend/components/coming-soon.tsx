@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui, badge } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { FEATURE_META, type FeatureKey } from '@/lib/features';
@@ -12,6 +13,7 @@ import { FEATURE_META, type FeatureKey } from '@/lib/features';
  * không gradient/đổ bóng nặng, không emoji.
  */
 export default function ComingSoon({ feature }: { feature: FeatureKey }) {
+  const t = useT();
   const { label, icon: Icon } = FEATURE_META[feature];
 
   return (
@@ -24,23 +26,23 @@ export default function ComingSoon({ feature }: { feature: FeatureKey }) {
           <Icon size={24} className="text-primary" strokeWidth={1.75} />
         </div>
 
-        <h1 className="mt-5 text-title font-semibold text-ink">{label}</h1>
+        <h1 className="mt-5 text-title font-semibold text-ink">{t(label)}</h1>
 
         <div className="mt-2.5 flex justify-center">
-          <span className={cn(badge.base, badge.info)}>Đang phát triển</span>
+          <span className={cn(badge.base, badge.info)}>{t('Đang phát triển')}</span>
         </div>
 
         <p className="mt-5 text-sm text-muted leading-relaxed">
-          Chức năng đang được phát triển và sẽ sớm hoàn thiện.
+          {t('Chức năng đang được phát triển và sẽ sớm hoàn thiện.')}
         </p>
 
         <div className="mt-7 pt-6 border-t border-line2">
           <p className="text-meta text-muted">
-            Trong thời gian chờ, vui lòng liên hệ Phòng Công tác Sinh viên nếu cần hỗ trợ.
+            {t('Trong thời gian chờ, vui lòng liên hệ Phòng Công tác Sinh viên nếu cần hỗ trợ.')}
           </p>
           <Link href="/dashboard" className={cn(ui.btnSecondary, 'mt-4')}>
             <ArrowLeft size={15} />
-            Về Bảng thông tin
+            {t('Về Bảng thông tin')}
           </Link>
         </div>
       </section>

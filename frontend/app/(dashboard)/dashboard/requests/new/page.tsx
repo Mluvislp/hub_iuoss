@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ArrowRight, Info, FileText, Lock } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
 import { REQUEST_TYPE_LABELS, type RequestType } from '@/lib/types';
@@ -38,6 +39,7 @@ const TYPE_HINTS: Record<RequestType, string> = {
 };
 
 export default function NewRequestPage() {
+  const t = useT();
   const [requestType, setRequestType] = useState<RequestType | ''>('');
   // Loại hết lượt trong học kỳ: KHÔNG ẩn — làm mờ, không chọn được, nêu lý do ngay trên ô.
   const quota = useRequestQuota();
@@ -49,9 +51,9 @@ export default function NewRequestPage() {
 
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-meta text-muted">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <span className="text-ink font-medium">Yêu cầu giấy tờ</span>
+        <span className="text-ink font-medium">{t('Yêu cầu giấy tờ')}</span>
       </nav>
 
       <div className={ui.card}>
@@ -59,11 +61,10 @@ export default function NewRequestPage() {
         <div className="px-6 py-5 border-b border-line">
           <h1 className="flex items-center gap-2 text-[1.05rem] font-semibold text-ink">
             <FileText size={17} className="text-slate-500" />
-            Tạo yêu cầu giấy tờ
+            {t('Tạo yêu cầu giấy tờ')}
           </h1>
           <p className="text-sm text-muted mt-1">
-            Chọn loại giấy tờ cần cấp. Mỗi loại có biểu mẫu riêng để điền thông tin chính xác;
-            Phòng CTSV sẽ xử lý và phản hồi trên hệ thống.
+            {t('Chọn loại giấy tờ cần cấp. Mỗi loại có biểu mẫu riêng để điền thông tin chính xác; Phòng CTSV sẽ xử lý và phản hồi trên hệ thống.')}
           </p>
         </div>
 
@@ -72,7 +73,7 @@ export default function NewRequestPage() {
           <div>
             {/* Tiêu đề của một nhóm radio, không phải label của một ô → p + radiogroup. */}
             <p id="request-type-label" className={ui.fieldLabel}>
-              Loại giấy tờ <span className="text-danger-text">*</span>
+              {t('Loại giấy tờ')} <span className="text-danger-text">*</span>
             </p>
             <div role="radiogroup" aria-labelledby="request-type-label" className="grid sm:grid-cols-2 gap-2.5">
               {REQUEST_TYPES.map(([value, label]) => {
@@ -103,15 +104,15 @@ export default function NewRequestPage() {
                     />
                     <span>
                       <span className={cn('block text-sm font-medium', blocked ? 'text-slate-400' : selected ? 'text-primary' : 'text-ink')}>
-                        {label}
+                        {t(label)}
                       </span>
                       <span className={cn('block text-meta mt-0.5', blocked ? 'text-faint' : 'text-muted')}>
-                        {TYPE_HINTS[value]}
+                        {t(TYPE_HINTS[value])}
                       </span>
                       {blocked && (
                         <span className="mt-2 flex items-start gap-1.5 border-t border-line pt-2 text-[0.78rem] leading-relaxed text-slate-600">
                           <Lock size={13} className="mt-[3px] shrink-0 text-slate-400" />
-                          {lock!.reason}
+                          {t(lock!.reason)}
                         </span>
                       )}
                     </span>
@@ -127,19 +128,17 @@ export default function NewRequestPage() {
               <div className="flex items-start gap-3">
                 <Info size={16} className="text-slate-500 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-ink flex-1">
-                  Giấy <strong className="font-semibold">“{selectedLabel}”</strong> cần thêm một số thông tin
-                  từ hồ sơ (ngày sinh, CCCD, địa chỉ…) để lập giấy chính xác.
-                  Nhấn nút bên dưới để mở biểu mẫu và điền thông tin.
+                  {t.rich('Giấy <b>“{selectedLabel}”</b> cần thêm một số thông tin từ hồ sơ (ngày sinh, CCCD, địa chỉ…) để lập giấy chính xác. Nhấn nút bên dưới để mở biểu mẫu và điền thông tin.', { selectedLabel: t(selectedLabel), b: (c) => <strong className="font-semibold">{c}</strong> })}
                 </p>
               </div>
-              <Link href={dedicatedHref} className={cn(ui.btnPrimary, 'mt-3.5 w-full justify-center')}>
-                Mở biểu mẫu “{selectedLabel}”
+              <Link prefetch href={dedicatedHref} className={cn(ui.btnPrimary, 'mt-3.5 w-full justify-center')}>
+                {t('Mở biểu mẫu “{selectedLabel}”', { selectedLabel: t(selectedLabel) })}
                 <ArrowRight size={15} />
               </Link>
             </div>
           ) : (
             <p className="text-sm text-muted px-1">
-              Chọn một loại giấy tờ ở trên để tiếp tục.
+              {t('Chọn một loại giấy tờ ở trên để tiếp tục.')}
             </p>
           )}
         </div>
@@ -149,9 +148,7 @@ export default function NewRequestPage() {
       <div className="flex items-start gap-3 px-4 py-3 rounded-lg border border-line bg-surface-subtle">
         <Info size={16} className="text-primary flex-shrink-0 mt-0.5" />
         <p className="text-sm text-ink-3 leading-relaxed">
-          Sau khi gửi biểu mẫu, theo dõi trạng thái xử lý tại{' '}
-          <Link href="/dashboard" className="font-medium text-primary hover:underline">Bảng thông tin</Link>.
-          Thời gian xử lý: <strong className="text-ink font-medium">2–3 ngày làm việc</strong>.
+          {t.rich('Sau khi gửi biểu mẫu, theo dõi trạng thái xử lý tại <link>Bảng thông tin</link>. Thời gian xử lý: <b>2–3 ngày làm việc</b>.', { link: (c) => <Link href="/dashboard" className="font-medium text-primary hover:underline">{c}</Link>, b: (c) => <strong className="text-ink font-medium">{c}</strong> })}
         </p>
       </div>
     </div>

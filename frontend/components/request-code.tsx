@@ -4,9 +4,11 @@
 
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export function RequestCode({ code, size = 'sm' }: { code: string; size?: 'sm' | 'lg' }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
 
   async function copy(e: React.MouseEvent) {
@@ -32,7 +34,7 @@ export function RequestCode({ code, size = 'sm' }: { code: string; size?: 'sm' |
       <button
         type="button"
         onClick={copy}
-        aria-label={copied ? `Đã chép mã ${code}` : `Chép mã ${code}`}
+        aria-label={copied ? t('Đã chép mã {code}', { code }) : t('Chép mã {code}', { code })}
         // Vùng chạm ~30px (padding + margin âm) mà ô mã không to ra — icon chỉ 13px.
         className="-m-2.5 p-2.5 text-slate-400 hover:text-primary"
       >

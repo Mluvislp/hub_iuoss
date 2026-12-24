@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 /**
@@ -28,6 +29,7 @@ export function FormBusy({
   className?: string;
   children: React.ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="relative">
       <fieldset
@@ -52,7 +54,7 @@ export function FormBusy({
           >
             <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink shadow-md">
               <Loader2 size={15} className="animate-spin text-primary" />
-              {label}
+              {t(label)}
             </span>
           </div>
         </>

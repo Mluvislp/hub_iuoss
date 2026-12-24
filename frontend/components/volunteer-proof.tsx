@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, AlertTriangle, Hourglass, ImagePlus, Images, Loader2, Lock, Upload, X } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -40,14 +41,15 @@ function NewThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
 
 /** Ô ảnh vuông — bấm xem ảnh lớn; ✕ bỏ ảnh; ảnh vừa chọn (chưa nộp) có nhãn "Mới". */
 function Thumb({ src, name, onRemove, fresh }: { src: string | null; name: string; onRemove?: () => void; fresh?: boolean }) {
+  const t = useT();
   return (
     <div className={cn('relative aspect-square overflow-hidden rounded-lg border bg-slate-50', fresh ? 'border-primary' : 'border-line')}>
       {src
         ? <a href={src} target="_blank" rel="noreferrer" title={name}><img src={src} alt={name} className="h-full w-full object-cover" /></a>
         : <div className="h-full w-full animate-pulse bg-slate-100" />}
-      {fresh && <span className="absolute bottom-1 left-1 rounded bg-primary px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">Mới</span>}
+      {fresh && <span className="absolute bottom-1 left-1 rounded bg-primary px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">{t('Mới')}</span>}
       {onRemove && (
-        <button type="button" onClick={onRemove} aria-label={`Bỏ ảnh ${name}`}
+        <button type="button" onClick={onRemove} aria-label={t('Bỏ ảnh {name}', { name })}
           className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-slate-600 shadow hover:text-danger-text">
           <X size={16} />
         </button>
@@ -58,6 +60,7 @@ function Thumb({ src, name, onRemove, fresh }: { src: string | null; name: strin
 
 /** Popup nhắc nhở — Esc / nút đóng / bấm nền = thôi; "Đã đọc, chọn ảnh" mới mở hộp chọn file. */
 function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: () => void; onClose: () => void }) {
+  const t = useT();
   const okRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -77,18 +80,18 @@ function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: ()
         <div className="flex shrink-0 items-start gap-3 border-b border-warning-line bg-warning-soft px-4 py-3 text-warning-text">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium uppercase tracking-wide opacity-80">Trước khi tải ảnh</p>
-            <h2 id="proof-note-title" className="font-semibold leading-snug">Nhắc nhở minh chứng</h2>
+            <p className="text-xs font-medium uppercase tracking-wide opacity-80">{t('Trước khi tải ảnh')}</p>
+            <h2 id="proof-note-title" className="font-semibold leading-snug">{t('Nhắc nhở minh chứng')}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="-mr-1 rounded-md p-1 hover:bg-white/60"><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label={t('Đóng')} className="-mr-1 rounded-md p-1 hover:bg-white/60"><X size={18} /></button>
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4">
           <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{note}</p>
         </div>
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className={cn(ui.btnGhost, 'w-full sm:w-auto')}>Thôi</button>
+          <button type="button" onClick={onClose} className={cn(ui.btnGhost, 'w-full sm:w-auto')}>{t('Thôi')}</button>
           <button ref={okRef} type="button" onClick={onContinue} className={cn(ui.btnPrimary, 'w-full sm:w-auto')}>
-            <ImagePlus size={15} />Đã đọc, chọn ảnh
+            <ImagePlus size={15} />{t('Đã đọc, chọn ảnh')}
           </button>
         </div>
       </div>
@@ -100,6 +103,7 @@ function NoteModal({ note, onContinue, onClose }: { note: string; onContinue: ()
 export function ProofBox({ eventId, proof, onSaved }: {
   eventId: number; proof: VolunteerProof; onSaved: (d: VolunteerEventDetail, message: string) => void;
 }) {
+  const t = useT();
   const sub = proof.submission;
   const saved = sub?.files ?? [];
   const editable = proof.can_submit;
@@ -127,41 +131,41 @@ export function ProofBox({ eventId, proof, onSaved }: {
     if (!list?.length) return;
     const all = Array.from(list);
     const bad = all.find((f) => !f.type.startsWith('image/') && !/\.(heic|heif)$/i.test(f.name));
-    if (bad) { setError(`${bad.name}: chỉ nhận ảnh.`); return; }
+    if (bad) { setError(t('{name}: chỉ nhận ảnh.', { name: bad.name })); return; }
     const big = all.find((f) => f.size > proof.max_file_bytes);
-    if (big) { setError(`${big.name}: mỗi ảnh tối đa ${fmtSize(proof.max_file_bytes)}.`); return; }
-    if (all.length > room) { setError(`Chỉ còn chọn được ${room} ảnh (tối đa ${proof.max_files}).`); return; }
+    if (big) { setError(t('{name}: mỗi ảnh tối đa {maxFileBytes}.', { name: big.name, maxFileBytes: fmtSize(proof.max_file_bytes) })); return; }
+    if (all.length > room) { setError(t('Chỉ còn chọn được {room} ảnh (tối đa {maxFiles}).', { room, maxFiles: proof.max_files })); return; }
     setFiles((s) => [...s, ...all]); setError(null);
   }
   function reset() { setKeep(saved.map((f) => f.idx)); setFiles([]); setError(null); }
   async function submit() {
-    if (!count) { setError('Chọn ít nhất một ảnh minh chứng.'); return; }
+    if (!count) { setError(t('Chọn ít nhất một ảnh minh chứng.')); return; }
     const fd = new FormData();
     fd.set('keep', JSON.stringify(keep));
     files.forEach((f) => fd.append('file', f));
     setBusy(true); setError(null);
     try {
       const d = await api.volunteer.proof(eventId, fd);
-      onSaved(d, sub ? 'Đã nộp lại ảnh minh chứng.' : 'Đã nộp ảnh minh chứng.');
+      onSaved(d, sub ? t('Đã nộp lại ảnh minh chứng.') : t('Đã nộp ảnh minh chứng.'));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Không nộp được. Kiểm tra kết nối rồi thử lại.');
+      setError(err instanceof ApiError ? err.message : t('Không nộp được. Kiểm tra kết nối rồi thử lại.'));
     } finally { setBusy(false); }
   }
 
   // Một dòng trạng thái ngắn (nhãn trạng thái đã ở góc khung): lý do từ chối · giờ nộp · vì sao đang khoá.
   const status = sub?.state === 'rejected'
-    ? { tone: 'error' as const, icon: AlertCircle, text: <><span className="font-medium">Lý do từ chối: </span>{sub.note}</> }
+    ? { tone: 'error' as const, icon: AlertCircle, text: <><span className="font-medium">{t('Lý do từ chối:')} </span>{sub.note}</> }
     : sub?.state === 'submitted'
-      ? { tone: 'info' as const, icon: Hourglass, text: <>Đã nộp {hmdmy(sub.submitted_at)}.</> }
+      ? { tone: 'info' as const, icon: Hourglass, text: <>{t('Đã nộp {submittedAt}.', { submittedAt: hmdmy(sub.submitted_at) })}</> }
       : !editable && sub?.state !== 'passed' && proof.blocker
-          ? { tone: 'neutral' as const, icon: Lock, text: <>{proof.blocker}{proof.opens_at && proof.blocker.includes('Chưa tới') ? ` Mở lúc ${hmdmy(proof.opens_at)}.` : ''}</> }
+          ? { tone: 'neutral' as const, icon: Lock, text: <>{t(proof.blocker)}{proof.opens_at && proof.blocker.includes('Chưa tới') ? t(' Mở lúc {opensAt}.', { opensAt: hmdmy(proof.opens_at) }) : ''}</> }
           : null;
 
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}><Images size={16} className="text-slate-500" />Ảnh minh chứng</h2>
-        {sub && <span className={cn(badge.base, STATE_BADGE[sub.state] ?? badge.neutral)}>{sub.state_label}</span>}
+        <h2 className={ui.sectionTitle}><Images size={16} className="text-slate-500" />{t('Ảnh minh chứng')}</h2>
+        {sub && <span className={cn(badge.base, STATE_BADGE[sub.state] ?? badge.neutral)}>{t(sub.state_label)}</span>}
       </div>
       <div className="space-y-3 px-5 py-4">
         {proof.content && <p className="whitespace-pre-line text-[0.88rem] leading-relaxed text-ink">{proof.content}</p>}
@@ -178,25 +182,25 @@ export function ProofBox({ eventId, proof, onSaved }: {
             {editable && room > 0 && (
               <button type="button" onClick={choose}
                 className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line text-muted hover:border-primary hover:text-primary-text">
-                <ImagePlus size={22} /><span className="text-[0.8rem] font-medium">Thêm ảnh</span>
+                <ImagePlus size={22} /><span className="text-[0.8rem] font-medium">{t('Thêm ảnh')}</span>
               </button>
             )}
           </div>
         )}
         {editable && (
           <p className="text-[0.78rem] text-muted">
-            {count}/{proof.max_files} ảnh · mỗi ảnh tối đa {fmtSize(proof.max_file_bytes)}{proof.closes_at ? ` · hạn nộp ${hmdmy(proof.closes_at)}` : ''}
+            {t('{count}/{maxFiles} ảnh · mỗi ảnh tối đa {maxFileBytes}', { count, maxFiles: proof.max_files, maxFileBytes: fmtSize(proof.max_file_bytes) })}{proof.closes_at ? t(' · hạn nộp {closesAt}', { closesAt: hmdmy(proof.closes_at) }) : ''}
           </p>
         )}
         <input ref={inputRef} type="file" accept="image/*,.heic,.heif" multiple className="hidden"
           onChange={(e) => { picked(e.target.files); e.target.value = ''; }} />
-        {error && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{error}</p></div>}
+        {error && <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{t(error)}</p></div>}
         {editable && dirty && (
           <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-            {sub && <button type="button" className={ui.btnGhost} onClick={reset} disabled={busy}>Hoàn tác</button>}
+            {sub && <button type="button" className={ui.btnGhost} onClick={reset} disabled={busy}>{t('Hoàn tác')}</button>}
             <button type="button" className={cn(ui.btnPrimary, 'w-full sm:w-auto')} disabled={busy || !count} onClick={submit}>
               {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-              {!sub ? 'Nộp minh chứng' : sub.state === 'rejected' ? 'Nộp lại' : 'Lưu ảnh mới'}
+              {!sub ? t('Nộp minh chứng') : sub.state === 'rejected' ? t('Nộp lại') : t('Lưu ảnh mới')}
             </button>
           </div>
         )}
