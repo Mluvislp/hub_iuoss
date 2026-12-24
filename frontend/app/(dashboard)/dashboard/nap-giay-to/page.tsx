@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ChevronRight, FileUp, Loader2, MessageSquare, Paperclip, Plus, Ticket } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge, notice, noticeIcon } from '@/lib/ui';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -27,6 +28,7 @@ const FILTERS: { key: 'all' | RequestStatus; label: string }[] = [
 ];
 
 export default function SubmissionListPage() {
+  const t = useT();
   const [rows, setRows] = useState<SubmissionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | RequestStatus>('all');
@@ -37,7 +39,7 @@ export default function SubmissionListPage() {
   useEffect(() => {
     api.submissions.list()
       .then(setRows)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Không tải được danh sách.'));
+      .catch((err) => setError(err instanceof ApiError ? err.message : t('Không tải được danh sách.')));
   }, []);
 
   const counts = (rows ?? []).reduce<Record<string, number>>((acc, r) => {
@@ -58,37 +60,37 @@ export default function SubmissionListPage() {
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink">Nạp giấy tờ trực tiếp</h1>
+          <h1 className="text-xl font-semibold text-ink">{t('Nạp giấy tờ trực tiếp')}</h1>
           <p className="mt-1 text-sm text-muted">
-            Nạp ảnh chụp / bản scan giấy tờ cần Phòng Công tác Sinh viên xét, theo dõi xử lý và nhận lại giấy.
+            {t('Nạp ảnh chụp / bản scan giấy tờ cần Phòng Công tác Sinh viên xét, theo dõi xử lý và nhận lại giấy.')}
           </p>
         </div>
         <button type="button" onClick={() => setWarning(true)} className={ui.btnPrimary}>
           <Plus size={15} />
-          Nạp giấy tờ
+          {t('Nạp giấy tờ')}
         </button>
       </div>
 
       {needsAction > 0 && (
         <div className={cn(notice.base, notice.warning)}>
           <AlertCircle className={noticeIcon.warning} />
-          <p><strong>{needsAction}</strong> yêu cầu cần bổ sung thông tin. Mở yêu cầu để sửa lại hoặc trả lời Phòng CTSV.</p>
+          <p>{t.rich('<b>{n}</b> yêu cầu cần bổ sung thông tin. Mở yêu cầu để sửa lại hoặc trả lời Phòng CTSV.', { n: needsAction, b: (c) => <strong>{c}</strong> })}</p>
         </div>
       )}
       {ready > 0 && (
         <div className={cn(notice.base, notice.success)}>
           <Ticket className={noticeIcon.success} />
-          <p><strong>{ready}</strong> yêu cầu đã hoàn thành — mang mã trả hồ sơ đến Phòng Công tác Sinh viên (O1.105) để nhận lại giấy.</p>
+          <p>{t.rich('<b>{n}</b> yêu cầu đã hoàn thành — mang mã trả hồ sơ đến Phòng Công tác Sinh viên (O1.105) để nhận lại giấy.', { n: ready, b: (c) => <strong>{c}</strong> })}</p>
         </div>
       )}
 
       {error && (
-        <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{error}</p></div>
+        <div className={cn(notice.base, notice.error)}><AlertCircle className={noticeIcon.error} /><p>{t(error)}</p></div>
       )}
 
       {rows === null && !error && (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
-          <Loader2 size={16} className="animate-spin" /> Đang tải…
+          <Loader2 size={16} className="animate-spin" /> {t('Đang tải…')}
         </div>
       )}
 
@@ -98,10 +100,10 @@ export default function SubmissionListPage() {
             <span className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-[#f8fafc]">
               <FileUp size={20} className="text-slate-400" />
             </span>
-            <p className="text-sm font-medium text-ink">Chưa nạp giấy tờ nào</p>
-            <p className="mt-1 text-[0.82rem] text-muted">Giấy tờ cần Phòng CTSV xét, ký hoặc đóng dấu — nạp ảnh chụp / bản scan tại đây.</p>
+            <p className="text-sm font-medium text-ink">{t('Chưa nạp giấy tờ nào')}</p>
+            <p className="mt-1 text-[0.82rem] text-muted">{t('Giấy tờ cần Phòng CTSV xét, ký hoặc đóng dấu — nạp ảnh chụp / bản scan tại đây.')}</p>
             <button type="button" onClick={() => setWarning(true)} className={cn(ui.btnPrimary, 'mt-4')}>
-              <Plus size={15} /> Nạp giấy tờ
+              <Plus size={15} /> {t('Nạp giấy tờ')}
             </button>
           </div>
         </section>
@@ -121,7 +123,7 @@ export default function SubmissionListPage() {
                     filter === key ? 'border-primary bg-primary-soft text-primary-text' : 'border-line bg-white text-slate-600 hover:bg-slate-50',
                   )}
                 >
-                  {label}
+                  {t(label)}
                   <span className={cn('rounded-full px-1.5 text-[0.7rem]', filter === key ? 'bg-white text-primary-text' : 'bg-slate-100 text-slate-500')}>{n}</span>
                 </button>
               );
@@ -135,19 +137,19 @@ export default function SubmissionListPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ink line-clamp-1" title={s.document_name}>{s.document_name}</span>
-                      <span className={cn(badge.base, REQUEST_STATUS_STYLES[s.status])}>{REQUEST_STATUS_LABELS[s.status]}</span>
+                      <span className={cn(badge.base, REQUEST_STATUS_STYLES[s.status])}>{t(REQUEST_STATUS_LABELS[s.status])}</span>
                       {s.comment_count > 0 && (
                         <span className={cn(badge.base, badge.neutral)}><MessageSquare size={12} />{s.comment_count}</span>
                       )}
                     </div>
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.78rem] text-muted">
                       <RequestCode code={s.code} />
-                      <span>Gửi {formatDateTime(s.created_at)}</span>
-                      <span className="inline-flex items-center gap-1"><Paperclip size={12} /> {s.file_count} file · {s.copies} bản</span>
+                      <span>{t('Gửi {createdAt}', { createdAt: formatDateTime(s.created_at) })}</span>
+                      <span className="inline-flex items-center gap-1"><Paperclip size={12} /> {t('{fileCount} file · {copies} bản', { fileCount: s.file_count, copies: s.copies })}</span>
                       {s.return_code && (
                         <span className="inline-flex items-center gap-1">
                           <Ticket size={13} className="text-slate-400" />
-                          Mã trả hồ sơ <span className="font-mono font-semibold text-ink">{s.return_code}</span>
+                          {t('Mã trả hồ sơ')} <span className="font-mono font-semibold text-ink">{s.return_code}</span>
                         </span>
                       )}
                     </p>

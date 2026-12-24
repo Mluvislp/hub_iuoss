@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from 'react';
 import { Home, Lock, MapPin, User } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { accentIcon, ui } from '@/lib/ui';
 import { cn, fromDateInput, toDateInput, todayInput } from '@/lib/utils';
 import type { CccdValue, OffCampusForm, OffCampusSubmit, Province } from '@/lib/types';
@@ -25,15 +26,16 @@ export type DeclarationVariant = 'offcampus' | 'address';
 
 /** Ô thông tin cá nhân chỉ xem, không có nút sửa (họ tên, email trường). */
 export function ReadonlyField({ label, value, note }: { label: string; value: string; note?: string }) {
+  const t = useT();
   return (
     <div>
-      <div className="text-meta font-medium text-ink mb-1.5">{label}</div>
+      <div className="text-meta font-medium text-ink mb-1.5">{t(label)}</div>
       <div className={cn(
         'flex items-center gap-2 h-10 px-3 rounded-lg border border-line bg-surface-subtle text-sm',
         value ? 'text-ink' : 'text-muted italic',
       )}>
         <Lock size={13} className="text-faint flex-shrink-0" />
-        {value || 'Chưa có thông tin'}
+        {value || t('Chưa có thông tin')}
       </div>
       {note && <p className="mt-1 text-xs text-muted">{note}</p>}
     </div>
@@ -42,15 +44,16 @@ export function ReadonlyField({ label, value, note }: { label: string; value: st
 
 /** Ô phụ chỉ xem (nơi cấp, ngày cấp CCCD) — cùng kiểu ô khoá nhưng thấp hơn. */
 function LockedMini({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div>
-      <div className="block text-[0.75rem] text-muted mb-1">{label}</div>
+      <div className="block text-[0.75rem] text-muted mb-1">{t(label)}</div>
       <div className={cn(
         'flex items-center gap-2 h-9 px-3 rounded-lg border border-line bg-slate-50 text-[0.85rem]',
         value ? 'text-ink' : 'text-slate-400 italic',
       )}>
         <Lock size={12} className="text-slate-400 flex-shrink-0" />
-        <span className="truncate" title={value}>{value || 'Chưa có thông tin'}</span>
+        <span className="truncate" title={value}>{value || t('Chưa có thông tin')}</span>
       </div>
     </div>
   );
@@ -60,6 +63,7 @@ function LockedMini({ label, value }: { label: string; value: string }) {
 export function ChoiceTile({
   active, title, desc, onClick, disabled,
 }: { active: boolean; title: string; desc: string; onClick: () => void; disabled?: boolean }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -84,7 +88,7 @@ export function ChoiceTile({
         <span className={cn('block text-sm font-semibold', active ? 'text-primary-text' : 'text-ink')}>
           {title}
         </span>
-        <span className="block text-xs text-muted mt-0.5">{desc}</span>
+        <span className="block text-xs text-muted mt-0.5">{t(desc)}</span>
       </span>
     </button>
   );
@@ -92,6 +96,7 @@ export function ChoiceTile({
 
 /** Toàn bộ trạng thái đang nhập của form khai báo. */
 export function useDeclarationDraft(form: OffCampusForm | null, variant: DeclarationVariant = 'offcampus') {
+  const t = useT();
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   // CCCD gồm 3 phần; `drafts['student.citizen_id']` giữ số thẻ, 2 phần còn lại ở đây.
   const [cccdExtra, setCccdExtra] = useState({ issue_place: '', issue_date: '' });
@@ -153,18 +158,18 @@ export function useDeclarationDraft(form: OffCampusForm | null, variant: Declara
     if (requireCccd && form) {
       const onFile = ((form.fields['student.citizen_id']?.value ?? {}) as CccdValue).number || '';
       if (!/^\d{12}$/.test(onFile) && !drafts['student.citizen_id']?.trim())
-        local.citizen_id = 'Bắt buộc nhập số CCCD để khai báo khám sức khỏe.';
+        local.citizen_id = t('Bắt buộc nhập số CCCD để khai báo khám sức khỏe.');
     }
-    if (!permanent.provinceCode) local.permanent_province = 'Vui lòng chọn tỉnh/thành.';
-    if (!permanent.wardCode) local.permanent_ward = 'Vui lòng chọn phường/xã.';
-    if (!permanent.street.trim()) local.permanent_street = 'Vui lòng nhập địa chỉ chi tiết.';
+    if (!permanent.provinceCode) local.permanent_province = t('Vui lòng chọn tỉnh/thành.');
+    if (!permanent.wardCode) local.permanent_ward = t('Vui lòng chọn phường/xã.');
+    if (!permanent.street.trim()) local.permanent_street = t('Vui lòng nhập địa chỉ chi tiết.');
     if (noTemp) {
-      if (!noTempAllowed) local.temporary_in_hcmc = 'Chỉ chọn “Không có tạm trú” khi thường trú tại TP.HCM.';
-    } else if (inHcmc === null) local.temporary_in_hcmc = 'Vui lòng chọn một phương án.';
+      if (!noTempAllowed) local.temporary_in_hcmc = t('Chỉ chọn “Không có tạm trú” khi thường trú tại TP.HCM.');
+    } else if (inHcmc === null) local.temporary_in_hcmc = t('Vui lòng chọn một phương án.');
     else {
-      if (!inHcmc && !temporary.provinceCode) local.temporary_province = 'Vui lòng chọn tỉnh/thành.';
-      if (!temporary.wardCode) local.temporary_ward = 'Vui lòng chọn phường/xã.';
-      if (!temporary.street.trim()) local.temporary_street = 'Vui lòng nhập địa chỉ chi tiết.';
+      if (!inHcmc && !temporary.provinceCode) local.temporary_province = t('Vui lòng chọn tỉnh/thành.');
+      if (!temporary.wardCode) local.temporary_ward = t('Vui lòng chọn phường/xã.');
+      if (!temporary.street.trim()) local.temporary_street = t('Vui lòng nhập địa chỉ chi tiết.');
     }
     return local;
   }
@@ -210,6 +215,7 @@ export type DeclarationDraft = ReturnType<typeof useDeclarationDraft>;
 export function DeclarationFields({
   form, draft, provinces,
 }: { form: OffCampusForm; draft: DeclarationDraft; provinces: Province[] }) {
+  const t = useT();
   const {
     drafts, setDrafts, cccdExtra, setCccdExtra, permanent, setPermanent,
     temporary, setTemporary, inHcmc, setInHcmc, noTemp, setNoTemp, noTempAllowed, variant,
@@ -225,40 +231,39 @@ export function DeclarationFields({
       {/* ── 1. Thông tin cá nhân ── */}
       <section>
         <h2 className="flex items-center gap-2 text-section font-semibold text-ink mb-1">
-          <User size={15} className={accentIcon.primary} /> Thông tin cá nhân
+          <User size={15} className={accentIcon.primary} /> {t('Thông tin cá nhân')}
         </h2>
         <p className="text-xs text-muted mb-3">
-          Thông tin lấy từ hồ sơ của trường. Cần sửa thì bấm <b>Yêu cầu chỉnh sửa</b> —
-          thay đổi sẽ được phòng CTSV duyệt trước khi có hiệu lực.
+          {t.rich('Thông tin lấy từ hồ sơ của trường. Cần sửa thì bấm <b>Yêu cầu chỉnh sửa</b> — thay đổi sẽ được phòng CTSV duyệt trước khi có hiệu lực.', { b: (c) => <b>{c}</b> })}
         </p>
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <ReadonlyField label="Họ và tên" value={form.student.full_name} />
-          <ReadonlyField label="Mã số sinh viên" value={form.student.student_code} />
-          <ReadonlyField label="Giới tính" value={form.student.sex} />
+          <ReadonlyField label={t('Họ và tên')} value={form.student.full_name} />
+          <ReadonlyField label={t('Mã số sinh viên')} value={form.student.student_code} />
+          <ReadonlyField label={t('Giới tính')} value={t(form.student.sex)} />
           <ReadonlyField
-            label="Email trường cấp"
+            label={t('Email trường cấp')}
             value={form.student.university_email}
-            note="Do trường cấp, không tự sửa được."
+            note={t('Do trường cấp, không tự sửa được.')}
           />
           <PersonalField
             field={{ ...form.fields['student.citizen_id'], value: cccdCurrent.number }}
             draft={drafts['student.citizen_id']}
-            placeholder="12 chữ số"
+            placeholder={t('12 chữ số')}
             onUnlock={() => setDraft('student.citizen_id', cccdCurrent.number || '')}
             onCancel={() => setDraft('student.citizen_id', undefined)}
             onChange={(v) => { setDraft('student.citizen_id', v); clearError('citizen_id'); }}
             error={fieldErrors.citizen_id}
             lockedExtra={
               <div className="grid sm:grid-cols-2 gap-2 mt-2">
-                <LockedMini label="Nơi cấp" value={cccdCurrent.issue_place || ''} />
-                <LockedMini label="Ngày cấp" value={cccdCurrent.issue_date || ''} />
+                <LockedMini label={t('Nơi cấp')} value={cccdCurrent.issue_place || ''} />
+                <LockedMini label={t('Ngày cấp')} value={cccdCurrent.issue_date || ''} />
               </div>
             }
             extra={
               <div className="grid sm:grid-cols-2 gap-2 mt-2">
                 <div>
-                  <label htmlFor="cccd-issue-place" className="block text-xs text-muted mb-1">Nơi cấp</label>
+                  <label htmlFor="cccd-issue-place" className="block text-xs text-muted mb-1">{t('Nơi cấp')}</label>
                   <IssuePlaceSelect
                     id="cccd-issue-place"
                     value={cccdExtra.issue_place}
@@ -267,7 +272,7 @@ export function DeclarationFields({
                   />
                 </div>
                 <div>
-                  <label htmlFor="cccd-issue-date" className="block text-xs text-muted mb-1">Ngày cấp</label>
+                  <label htmlFor="cccd-issue-date" className="block text-xs text-muted mb-1">{t('Ngày cấp')}</label>
                   <input
                     id="cccd-issue-date"
                     type="date"
@@ -289,7 +294,7 @@ export function DeclarationFields({
             onCancel={() => setDraft('contact.personal_email', undefined)}
             onChange={(v) => { setDraft('contact.personal_email', v); clearError('personal_email'); }}
             error={fieldErrors.personal_email}
-            hint="Không dùng email do trường cấp."
+            hint={t('Không dùng email do trường cấp.')}
           />
           <PersonalField
             field={{ ...form.fields['contact.mobile_phone'],
@@ -307,9 +312,9 @@ export function DeclarationFields({
       {/* ── 2. Thường trú ── */}
       <section>
         <h2 className="flex items-center gap-2 text-section font-semibold text-ink mb-1">
-          <MapPin size={15} className={accentIcon.primary} /> Địa chỉ thường trú
+          <MapPin size={15} className={accentIcon.primary} /> {t('Địa chỉ thường trú')}
         </h2>
-        <p className="text-xs text-muted mb-3">Địa chỉ theo hộ khẩu / nơi ở lâu dài của gia đình.</p>
+        <p className="text-xs text-muted mb-3">{t('Địa chỉ theo hộ khẩu / nơi ở lâu dài của gia đình.')}</p>
         <AddressFields
           idPrefix="perm"
           value={permanent}
@@ -330,20 +335,20 @@ export function DeclarationFields({
       {/* ── 3. Tạm trú ── */}
       <section>
         <h2 className="flex items-center gap-2 text-section font-semibold text-ink mb-1">
-          <Home size={15} className={accentIcon.primary} /> Nơi tạm trú hiện tại
+          <Home size={15} className={accentIcon.primary} /> {t('Nơi tạm trú hiện tại')}
         </h2>
         <p className="text-xs text-muted mb-3">
           {isAddress
-            ? 'Nơi sinh viên đang tạm trú.'
-            : 'Sinh viên hiện có đang tạm trú tại Thành phố Hồ Chí Minh hay không?'}
+            ? t('Nơi sinh viên đang tạm trú.')
+            : t('Sinh viên hiện có đang tạm trú tại Thành phố Hồ Chí Minh hay không?')}
           <span className="text-danger-text"> *</span>
         </p>
 
         <div className={cn('grid gap-3', noTempAllowed ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
           <ChoiceTile
             active={!noTemp && inHcmc === true}
-            title={isAddress ? 'Tạm trú tại TP. Hồ Chí Minh' : 'Có'}
-            desc={isAddress ? 'Địa chỉ tạm trú thuộc TP. Hồ Chí Minh' : 'Đang tạm trú tại TP. Hồ Chí Minh'}
+            title={isAddress ? t('Tạm trú tại TP. Hồ Chí Minh') : t('Có')}
+            desc={isAddress ? t('Địa chỉ tạm trú thuộc TP. Hồ Chí Minh') : t('Đang tạm trú tại TP. Hồ Chí Minh')}
             onClick={() => {
               setNoTemp(false);
               setInHcmc(true);
@@ -359,8 +364,8 @@ export function DeclarationFields({
           />
           <ChoiceTile
             active={!noTemp && inHcmc === false}
-            title={isAddress ? 'Tạm trú ngoài TP. Hồ Chí Minh' : 'Không'}
-            desc={isAddress ? 'Địa chỉ tạm trú thuộc tỉnh/thành phố khác' : 'Đang ở tỉnh/thành phố khác'}
+            title={isAddress ? t('Tạm trú ngoài TP. Hồ Chí Minh') : t('Không')}
+            desc={isAddress ? t('Địa chỉ tạm trú thuộc tỉnh/thành phố khác') : t('Đang ở tỉnh/thành phố khác')}
             onClick={() => {
               setNoTemp(false);
               setInHcmc(false);
@@ -374,8 +379,8 @@ export function DeclarationFields({
           {noTempAllowed && (
             <ChoiceTile
               active={noTemp}
-              title="Không có tạm trú"
-              desc="Đang ở tại địa chỉ thường trú"
+              title={t('Không có tạm trú')}
+              desc={t('Đang ở tại địa chỉ thường trú')}
               onClick={() => {
                 setNoTemp(true);
                 setInHcmc(null);
@@ -386,7 +391,7 @@ export function DeclarationFields({
           )}
         </div>
         {fieldErrors.temporary_in_hcmc && (
-          <p className="mt-1.5 text-xs text-danger-text">{fieldErrors.temporary_in_hcmc}</p>
+          <p className="mt-1.5 text-xs text-danger-text">{t(fieldErrors.temporary_in_hcmc)}</p>
         )}
 
         {!noTemp && inHcmc !== null && (
@@ -420,15 +425,16 @@ export function DeclarationFields({
 
 /** Bản xem lại (form đã khóa): thông tin cá nhân + địa chỉ đã khai. */
 export function DeclarationSummary({ form }: { form: OffCampusForm }) {
+  const t = useT();
   // Điện thoại: nhãn TRÊN, giá trị DƯỚI (căn trái) — xếp ngang thì nhãn bị bóp gãy chữ và
   // địa chỉ dài canh phải khó đọc. Từ sm trở lên mới xếp hai cột.
   const row = (label: string, value: string) => (
     <div key={label}
          className="flex flex-col gap-0.5 py-2.5 border-b border-line2 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <span className="text-sm text-muted sm:w-40 sm:shrink-0">{label}</span>
+      <span className="text-sm text-muted sm:w-40 sm:shrink-0">{t(label)}</span>
       <span className={cn('min-w-0 text-sm [overflow-wrap:anywhere] sm:text-right',
                           value ? 'font-medium text-ink' : 'italic text-muted')}>
-        {value || 'Chưa có'}
+        {value || t('Chưa có')}
       </span>
     </div>
   );
@@ -436,31 +442,31 @@ export function DeclarationSummary({ form }: { form: OffCampusForm }) {
     <>
       <section>
         <h2 className="flex items-center gap-2 text-section font-semibold text-ink mb-2">
-          <User size={15} className={accentIcon.primary} /> Thông tin cá nhân
+          <User size={15} className={accentIcon.primary} /> {t('Thông tin cá nhân')}
         </h2>
         <div className="rounded-lg border border-line px-4 py-1">
-          {row('Họ và tên', form.student.full_name)}
-          {row('Mã số sinh viên', form.student.student_code)}
-          {row('Giới tính', form.student.sex)}
-          {row('Email trường cấp', form.student.university_email)}
+          {row(t('Họ và tên'), form.student.full_name)}
+          {row(t('Mã số sinh viên'), form.student.student_code)}
+          {row(t('Giới tính'), t(form.student.sex))}
+          {row(t('Email trường cấp'), form.student.university_email)}
           {Object.entries(form.fields).flatMap(([key, f]) => {
             if (key !== 'student.citizen_id') return [row(f.label, f.value as string)];
             // CCCD tách 3 dòng — gộp một dòng thì quá dài trên điện thoại.
             const c = (f.value ?? {}) as CccdValue;
-            return [row(f.label, c.number), row('Nơi cấp', c.issue_place), row('Ngày cấp', c.issue_date)];
+            return [row(f.label, c.number), row(t('Nơi cấp'), c.issue_place), row(t('Ngày cấp'), c.issue_date)];
           })}
         </div>
       </section>
 
       <section>
         <h2 className="flex items-center gap-2 text-section font-semibold text-ink mb-2">
-          <MapPin size={15} className={accentIcon.primary} /> Địa chỉ đã khai
+          <MapPin size={15} className={accentIcon.primary} /> {t('Địa chỉ đã khai')}
         </h2>
         <div className="rounded-lg border border-line px-4 py-1">
-          {row('Thường trú', form.permanent.display)}
-          {row('Tạm trú', form.temporary_none ? 'Không có tạm trú' : form.temporary.display)}
+          {row(t('Thường trú'), form.permanent.display)}
+          {row(t('Tạm trú'), form.temporary_none ? t('Không có tạm trú') : form.temporary.display)}
           {!form.temporary_none && form.temporary_in_hcmc !== null
-            && row('Tạm trú tại TP.HCM', form.temporary_in_hcmc ? 'Có' : 'Không')}
+            && row(t('Tạm trú tại TP.HCM'), form.temporary_in_hcmc ? t('Có') : t('Không'))}
         </div>
       </section>
     </>

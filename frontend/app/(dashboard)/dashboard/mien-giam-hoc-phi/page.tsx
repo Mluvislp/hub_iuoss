@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FileCheck2, FileClock, FilePlus2, FileUp, History, Loader2, RefreshCw } from 'lucide-react';
 import { RejectionNotice } from '@/components/rejection-notice';
+import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { accentIcon, badge, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -26,31 +27,33 @@ const ACTION_ICON = { submit: FilePlus2, confirm: RefreshCw, supplement: FileUp 
 const TH = 'px-5 py-2.5 text-left text-xs font-medium text-muted';
 const THEAD_ROW = 'border-b border-line bg-surface-subtle';
 
-const fmtMoney = (n: number | null | undefined) => (n == null ? '' : `${n.toLocaleString('vi-VN')} đ`);
+const fmtMoney = (n: number | null | undefined, t: TFunction) => (n == null ? '' : t('{amount} đ', { amount: t.number(n) }));
 
-const categoryNames = (app: TuitionExemptionApplication) => app.categories.map((c) => c.name).join(', ');
+const categoryNames = (app: TuitionExemptionApplication, t: TFunction) => app.categories.map((c) => t(c.name)).join(', ');
 
 type AwardOf = (app: TuitionExemptionApplication) => TuitionExemptionAward | undefined;
 
 /** Ô kết quả của một đơn: số được giảm (kèm %) khi đã có kết quả; đơn Hoàn thành mà chưa có thì báo chờ. */
-function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAward | undefined): React.ReactNode {
+function awardText(app: TuitionExemptionApplication, award: TuitionExemptionAward | undefined, t: TFunction): React.ReactNode {
   if (award) return <AmountWithPercent award={award} />;
-  return app.status === 'done' ? 'Chờ danh sách chính thức' : '';
+  return app.status === 'done' ? t('Chờ danh sách chính thức') : '';
 }
 
 function DetailButton({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button type="button" className={ui.btnSecondary} onClick={onClick}>
-      <FileClock className="h-4 w-4" />Chi tiết
+      <FileClock className="h-4 w-4" />{t('Chi tiết')}
     </button>
   );
 }
 
 function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
+  const t = useT();
   return (
     <div className={ui.dtRow}>
-      <span className={ui.dtLabel}>{label}</span>
-      <span className={ui.dtValue}>{value || <span className="italic font-normal text-muted">Chưa cập nhật</span>}</span>
+      <span className={ui.dtLabel}>{t(label)}</span>
+      <span className={ui.dtValue}>{value || <span className="italic font-normal text-muted">{t('Chưa cập nhật')}</span>}</span>
     </div>
   );
 }
@@ -59,6 +62,7 @@ function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
 function CurrentCard({ state, awardOf, onOpen }: {
   state: TuitionExemptionState; awardOf: AwardOf; onOpen: (id: number) => void;
 }) {
+  const t = useT();
   const r = state.round;
   const app = state.application;
   const award = app ? awardOf(app) : undefined;
@@ -68,62 +72,62 @@ function CurrentCard({ state, awardOf, onOpen }: {
         <div>
           <h2 className={ui.sectionTitle}>
             <FileCheck2 size={16} className={accentIcon.success} />
-            Đơn miễn giảm học phí
+            {t('Đơn miễn giảm học phí')}
           </h2>
           <p className="mt-1 text-xs font-normal text-muted">
-            Trạng thái đơn bạn đã nộp trong đợt đang nhận hồ sơ
+            {t('Trạng thái đơn bạn đã nộp trong đợt đang nhận hồ sơ')}
           </p>
         </div>
-        {app && <StatusBadge status={app.status} label={app.status_label} />}
+        {app && <StatusBadge status={app.status} label={t(app.status_label)} />}
       </div>
 
       {app ? (
         <div className="px-5 py-5">
           <div className="rounded-lg border border-primary-line bg-primary-wash px-5 py-4">
-            <div className={ui.label}>Đợt nhận hồ sơ</div>
+            <div className={ui.label}>{t('Đợt nhận hồ sơ')}</div>
             <div className="mt-1.5 text-lg font-semibold text-ink">{app.round_title}</div>
             <div className="mt-2 text-meta text-muted">
-              Đơn {app.submission_kind_label.toLowerCase()} · Nộp lúc {fmtDateTime(app.submitted_at)}
+              {t('Đơn {submissionKindLabel} · Nộp lúc {submittedAt}', { submissionKindLabel: t(app.submission_kind_label.toLowerCase()), submittedAt: fmtDateTime(app.submitted_at) })}
             </div>
           </div>
 
           {app.status === 'awaiting_supplement' && (
-            <RejectionNotice className="mt-4" eyebrow="Chờ sinh viên bổ sung"
-                             title={`${app.invalid_documents.length} giấy tờ chưa hợp lệ — vui lòng nộp lại`}>
+            <RejectionNotice className="mt-4" eyebrow={t('Chờ sinh viên bổ sung')}
+                             title={t('{count} giấy tờ chưa hợp lệ — vui lòng nộp lại', { count: app.invalid_documents.length })}>
               <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-primary-text">
                   {app.invalid_documents.map((d) => d.label).join(', ')}
                 </p>
                 <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => onOpen(app.id)}>
-                  <FileUp size={16} /> Nộp lại giấy tờ
+                  <FileUp size={16} /> {t('Nộp lại giấy tờ')}
                 </button>
               </div>
             </RejectionNotice>
           )}
 
           {app.can_supplement && app.status === 'rejected' && (
-            <RejectionNotice className="mt-4" eyebrow="Đơn bị từ chối" title={app.rejection_reason || 'Đơn bị từ chối'}
+            <RejectionNotice className="mt-4" eyebrow={t('Đơn bị từ chối')} title={t(app.rejection_reason || t('Đơn bị từ chối'))}
                              note={app.review_note}>
               <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-primary-text">
-                  Bổ sung giấy tờ trước {fmtDateTime(app.supplement_closes_at)} (giờ đóng đợt) để đơn được xử lý lại.
+                  {t('Bổ sung giấy tờ trước {supplementClosesAt} (giờ đóng đợt) để đơn được xử lý lại.', { supplementClosesAt: fmtDateTime(app.supplement_closes_at) })}
                 </p>
                 <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => onOpen(app.id)}>
-                  <FileUp size={16} /> Bổ sung giấy tờ
+                  <FileUp size={16} /> {t('Bổ sung giấy tờ')}
                 </button>
               </div>
             </RejectionNotice>
           )}
 
           <dl className="mt-4">
-            <DefRow label="Đối tượng" value={categoryNames(app)} />
-            {r && <DefRow label="Học kỳ" value={r.term_label} />}
-            {r && <DefRow label="Hạn nộp hồ sơ" value={fmtDateTime(r.closes_at)} />}
+            <DefRow label={t('Đối tượng')} value={categoryNames(app, t)} />
+            {r && <DefRow label={t('Học kỳ')} value={r.term_label} />}
+            {r && <DefRow label={t('Hạn nộp hồ sơ')} value={fmtDateTime(r.closes_at)} />}
             {(award || app.status === 'done') && (
               <>
-                {award && <DefRow label="Học phí kỳ này" value={fmtMoney(award.base_fee_vnd ?? award.first_fee_vnd)} />}
-                <DefRow label="Được giảm" value={awardText(app, award)} />
-                {award && <DefRow label="Còn phải đóng" value={fmtMoney(award.payable_vnd)} />}
+                {award && <DefRow label={t('Học phí kỳ này')} value={fmtMoney(award.base_fee_vnd ?? award.first_fee_vnd, t)} />}
+                <DefRow label={t('Được giảm')} value={awardText(app, award, t)} />
+                {award && <DefRow label={t('Còn phải đóng')} value={fmtMoney(award.payable_vnd, t)} />}
               </>
             )}
           </dl>
@@ -135,12 +139,12 @@ function CurrentCard({ state, awardOf, onOpen }: {
       ) : (
         <div className="px-5 py-10 text-center">
           <p className="text-sm text-muted">
-            {r ? 'Bạn chưa nộp đơn cho đợt này.' : 'Hiện chưa có đợt nhận hồ sơ nào đang mở.'}
+            {r ? t('Bạn chưa nộp đơn cho đợt này.') : t('Hiện chưa có đợt nhận hồ sơ nào đang mở.')}
           </p>
           <p className="mt-1.5 text-meta text-muted">
             {r
-              ? 'Xem đợt đang mở và nộp hồ sơ ở mục bên dưới.'
-              : 'Theo dõi thông báo của Phòng Công tác Sinh viên để biết thời gian nộp.'}
+              ? t('Xem đợt đang mở và nộp hồ sơ ở mục bên dưới.')
+              : t('Theo dõi thông báo của Phòng Công tác Sinh viên để biết thời gian nộp.')}
           </p>
         </div>
       )}
@@ -152,14 +156,15 @@ function CurrentCard({ state, awardOf, onOpen }: {
 function HistoryCard({ history, awardOf, onOpen }: {
   history: TuitionExemptionApplication[]; awardOf: AwardOf; onOpen: (id: number) => void;
 }) {
+  const t = useT();
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
         <h2 className={ui.sectionTitle}>
           <History size={16} className={accentIcon.primary} />
-          Lịch sử nộp đơn
+          {t('Lịch sử nộp đơn')}
         </h2>
-        <span className="text-xs text-muted">{history.length} đơn</span>
+        <span className="text-xs text-muted">{t('{count} đơn', { count: history.length })}</span>
       </div>
       <div className="divide-y divide-line2 md:hidden">
         {history.map((app) => (
@@ -167,15 +172,15 @@ function HistoryCard({ history, awardOf, onOpen }: {
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-semibold text-ink">{app.round_title}</p>
-                <p className="mt-1 text-xs text-muted">Nộp lúc {fmtDateTime(app.submitted_at)}</p>
+                <p className="mt-1 text-xs text-muted">{t('Nộp lúc {submittedAt}', { submittedAt: fmtDateTime(app.submitted_at) })}</p>
               </div>
-              <StatusBadge status={app.status} label={app.status_label} />
+              <StatusBadge status={app.status} label={t(app.status_label)} />
             </div>
             {app.categories.length > 0 && (
-              <p className="text-xs text-ink-3"><span className="text-muted">Đối tượng: </span>{categoryNames(app)}</p>
+              <p className="text-xs text-ink-3"><span className="text-muted">{t('Đối tượng:')} </span>{categoryNames(app, t)}</p>
             )}
-            {awardText(app, awardOf(app)) && (
-              <p className="text-xs text-ink-3"><span className="text-muted">Được giảm: </span>{awardText(app, awardOf(app))}</p>
+            {awardText(app, awardOf(app), t) && (
+              <p className="text-xs text-ink-3"><span className="text-muted">{t('Được giảm:')} </span>{awardText(app, awardOf(app), t)}</p>
             )}
             <div className="flex [&>button]:w-full">
               <DetailButton onClick={() => onOpen(app.id)} />
@@ -187,12 +192,12 @@ function HistoryCard({ history, awardOf, onOpen }: {
         <table className="w-full text-sm">
           <thead>
             <tr className={THEAD_ROW}>
-              <th className={cn(TH, 'w-[26%]')}>Đợt</th>
-              <th className={cn(TH, 'px-3')}>Đối tượng</th>
-              <th className={cn(TH, 'px-3')}>Ngày nộp</th>
-              <th className={cn(TH, 'px-3')}>Trạng thái</th>
-              <th className={cn(TH, 'px-3 text-right')}>Được giảm</th>
-              <th className={cn(TH, 'text-right')}>Thao tác</th>
+              <th className={cn(TH, 'w-[26%]')}>{t('Đợt')}</th>
+              <th className={cn(TH, 'px-3')}>{t('Đối tượng')}</th>
+              <th className={cn(TH, 'px-3')}>{t('Ngày nộp')}</th>
+              <th className={cn(TH, 'px-3')}>{t('Trạng thái')}</th>
+              <th className={cn(TH, 'px-3 text-right')}>{t('Được giảm')}</th>
+              <th className={cn(TH, 'text-right')}>{t('Thao tác')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line2">
@@ -200,14 +205,14 @@ function HistoryCard({ history, awardOf, onOpen }: {
               <tr key={app.id} className="hover:bg-surface-subtle transition-colors">
                 <td className="px-5 py-3 text-sm font-medium text-ink">
                   {app.round_title}
-                  <span className="mt-0.5 block text-xs font-normal text-muted">{app.submission_kind_label}</span>
+                  <span className="mt-0.5 block text-xs font-normal text-muted">{t(app.submission_kind_label)}</span>
                 </td>
                 <td className="max-w-[240px] px-3 py-3 text-ink-3">
-                  <span className="line-clamp-2" title={categoryNames(app) || undefined}>{categoryNames(app) || '—'}</span>
+                  <span className="line-clamp-2" title={categoryNames(app, t) || undefined}>{categoryNames(app, t) || '—'}</span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-meta text-ink-3">{fmtDateTime(app.submitted_at)}</td>
-                <td className="px-3 py-3"><StatusBadge status={app.status} label={app.status_label} /></td>
-                <td className="whitespace-nowrap px-3 py-3 text-right text-meta text-ink-3">{awardText(app, awardOf(app)) || '—'}</td>
+                <td className="px-3 py-3"><StatusBadge status={app.status} label={t(app.status_label)} /></td>
+                <td className="whitespace-nowrap px-3 py-3 text-right text-meta text-ink-3">{awardText(app, awardOf(app), t) || '—'}</td>
                 <td className="px-5 py-3 text-right"><DetailButton onClick={() => onOpen(app.id)} /></td>
               </tr>
             ))}
@@ -220,6 +225,7 @@ function HistoryCard({ history, awardOf, onOpen }: {
 
 /** Khối nộp hồ sơ: diện đang hưởng + ô đợt đang mở — như "Tham gia Bảo hiểm Y tế". */
 function ApplyCard({ state }: { state: TuitionExemptionState }) {
+  const t = useT();
   const r = state.round;
   const plan = state.plan;
   const app = state.application;
@@ -227,21 +233,21 @@ function ApplyCard({ state }: { state: TuitionExemptionState }) {
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}>Nộp hồ sơ miễn giảm học phí</h2>
+        <h2 className={ui.sectionTitle}>{t('Nộp hồ sơ miễn giảm học phí')}</h2>
       </div>
       <div className="p-5 space-y-6">
         {plan && plan.renewals.length > 0 && (
           <div className="rounded-lg border border-primary-line bg-primary-soft p-4">
-            <h3 className="text-sm font-semibold text-ink">Diện bạn đang được hưởng</h3>
+            <h3 className="text-sm font-semibold text-ink">{t('Diện bạn đang được hưởng')}</h3>
             <ul className="mt-2 divide-y divide-primary-line/60">
               {plan.renewals.map((c) => (
                 <li key={c.code} className="flex flex-wrap items-center gap-2 py-2.5">
                   <div className="min-w-[180px] flex-1">
-                    <div className="text-sm font-medium text-ink">{c.name}</div>
-                    {c.last_verified && <div className="text-xs text-muted">Xác nhận gần nhất: {c.last_verified}</div>}
+                    <div className="text-sm font-medium text-ink">{t(c.name)}</div>
+                    {c.last_verified && <div className="text-xs text-muted">{t('Xác nhận gần nhất: {lastVerified}', { lastVerified: c.last_verified })}</div>}
                   </div>
                   <span className={cn(badge.base, MODE_BADGE[c.mode])}>
-                    {c.mode === 'confirm' ? 'Chỉ cần xác nhận' : 'Cần bổ sung giấy tờ'}
+                    {c.mode === 'confirm' ? t('Chỉ cần xác nhận') : t('Cần bổ sung giấy tờ')}
                   </span>
                 </li>
               ))}
@@ -250,30 +256,30 @@ function ApplyCard({ state }: { state: TuitionExemptionState }) {
         )}
 
         <div className={cn(plan && plan.renewals.length > 0 && 'border-t border-line2 pt-5')}>
-          <h3 className="text-sm font-semibold text-ink">Đợt nhận hồ sơ</h3>
+          <h3 className="text-sm font-semibold text-ink">{t('Đợt nhận hồ sơ')}</h3>
           <p className="mb-4 text-sm text-muted">
-            Phòng Công tác Sinh viên nhận hồ sơ miễn giảm học phí theo từng đợt trong học kỳ.
+            {t('Phòng Công tác Sinh viên nhận hồ sơ miễn giảm học phí theo từng đợt trong học kỳ.')}
           </p>
           {r ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col justify-between rounded-lg border border-line bg-surface-subtle p-4">
                 <div>
                   <h3 className="text-sm font-semibold text-ink">{r.title}</h3>
-                  <p className="mt-1 text-xs text-muted">{r.term_label} · Đang mở</p>
-                  <p className="mt-1 text-xs font-medium text-ink">Hạn cuối nộp: {fmtDateTime(r.closes_at)}</p>
+                  <p className="mt-1 text-xs text-muted">{t('{termLabel} · Đang mở', { termLabel: t(r.term_label) })}</p>
+                  <p className="mt-1 text-xs font-medium text-ink">{t('Hạn cuối nộp: {closesAt}', { closesAt: fmtDateTime(r.closes_at) })}</p>
                 </div>
                 <div className="mt-4">
                   {app ? (
                     <button disabled className={cn(ui.btnOutline, 'w-full cursor-not-allowed border-line bg-surface-muted text-faint')}>
-                      Đã nộp đơn đợt này
+                      {t('Đã nộp đơn đợt này')}
                     </button>
                   ) : plan ? (
                     <Link href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
-                      <Icon size={16} /> {plan.action_label}
+                      <Icon size={16} /> {t(plan.action_label)}
                     </Link>
                   ) : (
                     <button disabled className={cn(ui.btnOutline, 'w-full cursor-not-allowed border-line bg-surface-muted text-faint')}>
-                      Chưa mở
+                      {t('Chưa mở')}
                     </button>
                   )}
                 </div>
@@ -281,12 +287,12 @@ function ApplyCard({ state }: { state: TuitionExemptionState }) {
             </div>
           ) : (
             <p className="rounded-lg border border-line bg-surface-subtle px-4 py-3 text-sm text-muted">
-              Hiện chưa có đợt nhận hồ sơ nào đang mở.
+              {t('Hiện chưa có đợt nhận hồ sơ nào đang mở.')}
             </p>
           )}
           {plan && plan.inactive_history.length > 0 && (
             <p className="mt-3 text-meta text-muted">
-              Diện không còn nhận hồ sơ ở đợt này: {plan.inactive_history.map((c) => c.name).join(', ')}.
+              {t('Diện không còn nhận hồ sơ ở đợt này: {inactiveHistory}.', { inactiveHistory: plan.inactive_history.map((c) => c.name).join(', ') })}
             </p>
           )}
         </div>
@@ -296,6 +302,7 @@ function ApplyCard({ state }: { state: TuitionExemptionState }) {
 }
 
 export default function TuitionWaiverPage() {
+  const t = useT();
   const router = useRouter();
   const [state, setState] = useState<TuitionExemptionState | null>(null);
   const [error, setError] = useState('');
@@ -308,7 +315,7 @@ export default function TuitionWaiverPage() {
   const load = useCallback(() => {
     api.tuitionExemption.state()
       .then(setState)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Không tải được dữ liệu.'));
+      .catch((e) => setError(e instanceof ApiError ? e.message : t('Không tải được dữ liệu.')));
   }, []);
 
   useEffect(() => {
@@ -349,8 +356,7 @@ export default function TuitionWaiverPage() {
       )}
 
       <p className="text-xs text-muted">
-        Hồ sơ miễn giảm học phí do Phòng Công tác Sinh viên tiếp nhận và xét duyệt. Nếu thông tin có sai sót, vui
-        lòng liên hệ Phòng Công tác Sinh viên để được hỗ trợ.
+        {t('Hồ sơ miễn giảm học phí do Phòng Công tác Sinh viên tiếp nhận và xét duyệt. Nếu thông tin có sai sót, vui lòng liên hệ Phòng Công tác Sinh viên để được hỗ trợ.')}
       </p>
     </div>
   );

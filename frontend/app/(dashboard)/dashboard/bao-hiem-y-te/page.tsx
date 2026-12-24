@@ -8,6 +8,7 @@ import { InsuranceModal } from '@/components/insurance-modal';
 import { InsuranceTimeline, historyTimeline } from '@/components/insurance-timeline';
 import { RejectionNotice } from '@/components/rejection-notice';
 import Link from 'next/link';
+import { useT, type TFunction } from '@/lib/i18n';
 import { getVisibleInsurancePeriods } from '@/lib/insurance-periods';
 import { AlertCircle, FileClock, History, Hospital, Loader2, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -33,13 +34,15 @@ const TH = 'px-5 py-2.5 text-left text-xs font-medium text-muted';
 const THEAD_ROW = 'border-b border-line bg-surface-subtle';
 
 function Empty() {
-  return <span className="italic font-normal text-muted">Chưa cập nhật</span>;
+  const t = useT();
+  return <span className="italic font-normal text-muted">{t('Chưa cập nhật')}</span>;
 }
 
 function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
+  const t = useT();
   return (
     <div className={ui.dtRow}>
-      <span className={ui.dtLabel}>{label}</span>
+      <span className={ui.dtLabel}>{t(label)}</span>
       <span className={ui.dtValue}>{value || <Empty />}</span>
     </div>
   );
@@ -65,10 +68,10 @@ function HospitalValue({ card }: { card: HealthInsuranceCard }) {
 }
 
 /** Khoảng hiệu lực "từ – đến"; thiếu vế nào thì nói rõ vế đó. */
-function periodText(card: HealthInsuranceCard): string {
+function periodText(card: HealthInsuranceCard, t: TFunction): string {
   if (!card.valid_from && !card.valid_until) return '';
-  if (!card.valid_from) return `Đến ${formatDate(card.valid_until)}`;
-  if (!card.valid_until) return `Từ ${formatDate(card.valid_from)}`;
+  if (!card.valid_from) return t('Đến {validUntil}', { validUntil: formatDate(card.valid_until) });
+  if (!card.valid_until) return t('Từ {validFrom}', { validFrom: formatDate(card.valid_from) });
   return `${formatDate(card.valid_from)} — ${formatDate(card.valid_until)}`;
 }
 
@@ -77,6 +80,7 @@ function hideHistoricalCardDetails(card: HealthInsuranceCard): boolean {
 }
 
 function ExternalDeclarationDetail({ row }: { row: ExternalInsuranceDeclaration }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<import('@/lib/types').SubmittedInsurance | null>(null);
   const [error, setError] = useState('');
@@ -89,21 +93,22 @@ function ExternalDeclarationDetail({ row }: { row: ExternalInsuranceDeclaration 
   const status = detail?.status || row.status;
   return <>
     <button type="button" className={ui.btnSecondary} onClick={() => { setError(''); setOpen(true); }}>
-      <FileClock className="h-4 w-4" />Chi tiết
+      <FileClock className="h-4 w-4" />{t('Chi tiết')}
     </button>
-    {open && <InsuranceModal eyebrow="Khai báo BHYT tại nơi khác" title={'Bản khai #' + row.id} onClose={() => setOpen(false)}>
-      {error && <p role="alert" className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">{error}</p>}
+    {open && <InsuranceModal eyebrow={t('Khai báo BHYT tại nơi khác')} title={t('Bản khai #') + row.id} onClose={() => setOpen(false)}>
+      {error && <p role="alert" className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">{t(error)}</p>}
       {detail ? <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">Trạng thái hiện tại</span><InsuranceStatus status={status} /></div>
-        <RejectionNotice rejected={status === 'rejected'} eyebrow="Bản khai bị từ chối" note={detail.review_note} />
+        <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">{t('Trạng thái hiện tại')}</span><InsuranceStatus status={status} /></div>
+        <RejectionNotice rejected={status === 'rejected'} eyebrow={t('Bản khai bị từ chối')} note={detail.review_note} />
         <SubmittedInsuranceInfo data={detail} external />
-        <InsuranceTimeline items={historyTimeline(detail.history, 'external')} empty="Bản khai chưa có lịch sử chi tiết." />
-      </div> : !error && <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 size={16} className="animate-spin" />Đang tải…</p>}
+        <InsuranceTimeline items={historyTimeline(detail.history, 'external')} empty={t('Bản khai chưa có lịch sử chi tiết.')} />
+      </div> : !error && <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 size={16} className="animate-spin" />{t('Đang tải…')}</p>}
     </InsuranceModal>}
   </>;
 }
 
 function HospitalChangeDetail({ row, className }: { row: HospitalChangeRequestRow; className?: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<import('@/lib/types').SubmittedInsurance | null>(null);
   const [error, setError] = useState('');
@@ -118,26 +123,27 @@ function HospitalChangeDetail({ row, className }: { row: HospitalChangeRequestRo
   const newHospital = detail?.display?.hospital_code || row.hospital_name || row.hospital_code;
   return <>
     <button type="button" className={cn(ui.btnSecondary, className)} onClick={() => { setError(''); setOpen(true); }}>
-      <FileClock className="h-4 w-4" />Chi tiết
+      <FileClock className="h-4 w-4" />{t('Chi tiết')}
     </button>
-    {open && <InsuranceModal eyebrow="Đổi nơi khám chữa bệnh ban đầu" title={'Yêu cầu #' + row.id} onClose={() => setOpen(false)}>
-      {error && <p role="alert" className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">{error}</p>}
+    {open && <InsuranceModal eyebrow={t('Đổi nơi khám chữa bệnh ban đầu')} title={t('Yêu cầu #') + row.id} onClose={() => setOpen(false)}>
+      {error && <p role="alert" className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">{t(error)}</p>}
       {detail ? <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">Trạng thái hiện tại</span><InsuranceStatus status={status} /></div>
-        <RejectionNotice rejected={status === 'rejected'} eyebrow="Yêu cầu bị từ chối" note={detail.review_note} />
+        <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">{t('Trạng thái hiện tại')}</span><InsuranceStatus status={status} /></div>
+        <RejectionNotice rejected={status === 'rejected'} eyebrow={t('Yêu cầu bị từ chối')} note={detail.review_note} />
         <p className="rounded-lg border border-line bg-slate-50 px-4 py-3 text-sm">
-          <span className="text-muted">Nơi KCB ban đầu: </span>
+          <span className="text-muted">{t('Nơi KCB ban đầu:')} </span>
           <span className="text-slate-400 line-through">{oldHospital}</span>
           {' → '}<span className="font-medium text-ink">{newHospital}</span>
         </p>
         <SubmittedInsuranceInfo data={detail} hospitalChange />
-        <InsuranceTimeline items={historyTimeline(detail.history, 'hospital-change')} empty="Yêu cầu chưa có lịch sử chi tiết." />
-      </div> : !error && <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 size={16} className="animate-spin" />Đang tải…</p>}
+        <InsuranceTimeline items={historyTimeline(detail.history, 'hospital-change')} empty={t('Yêu cầu chưa có lịch sử chi tiết.')} />
+      </div> : !error && <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 size={16} className="animate-spin" />{t('Đang tải…')}</p>}
     </InsuranceModal>}
   </>;
 }
 
 export default function HealthInsurancePage() {
+  const t = useT();
   const [data, setData] = useState<HealthInsuranceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -145,7 +151,7 @@ export default function HealthInsurancePage() {
   useEffect(() => {
     api.healthInsurance.get()
       .then(setData)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Không thể tải dữ liệu.'))
+      .catch((e) => setError(e instanceof ApiError ? e.message : t('Không thể tải dữ liệu.')))
       .finally(() => setLoading(false));
   }, []);
 
@@ -162,14 +168,14 @@ export default function HealthInsurancePage() {
   const showCoverage = current && !hideHistoricalCardDetails(current);
   const remaining = showCoverage ? daysLeft(current.valid_until) : null;
   const expiringSoon = remaining !== null && remaining <= EXPIRING_SOON_DAYS;
-  const period = showCoverage ? periodText(current) : '';
+  const period = showCoverage ? periodText(current, t) : '';
 
   return (
     <div className="space-y-6">
       {error && (
         <div className={cn(notice.base, notice.warning)}>
           <AlertCircle className={noticeIcon.warning} />
-          {error}
+          {t(error)}
         </div>
       )}
 
@@ -179,10 +185,10 @@ export default function HealthInsurancePage() {
           <div>
             <h2 className={ui.sectionTitle}>
               <ShieldCheck size={16} className={accentIcon.success} />
-              Thẻ bảo hiểm y tế
+              {t('Thẻ bảo hiểm y tế')}
             </h2>
             <p className="mt-1 text-xs font-normal text-muted">
-              Sinh viên tạo yêu cầu tại mục &quot;Tạo yêu cầu mới&quot; trong trường hợp cần cập nhật thông tin
+              {t('Sinh viên tạo yêu cầu tại mục "Tạo yêu cầu mới" trong trường hợp cần cập nhật thông tin')}
             </p>
           </div>
           {showCoverage && <HealthValidityBadge validUntil={current.valid_until} />}
@@ -192,26 +198,25 @@ export default function HealthInsurancePage() {
           <div className="px-5 py-5">
             {/* Mã thẻ là thứ SV cần nhất khi đi khám → cho nổi lên trên cùng. */}
             <div className={cn(subtle, 'px-5 py-4')}>
-              <div className={ui.label}>Mã thẻ BHYT</div>
+              <div className={ui.label}>{t('Mã thẻ BHYT')}</div>
               <div className="mt-1.5 font-mono text-xl font-semibold text-ink tracking-wide break-all">
                 {current.medical_insurance_code || <Empty />}
               </div>
-              {period && <div className="mt-2 text-meta text-muted">Giá trị sử dụng: {period}</div>}
+              {period && <div className="mt-2 text-meta text-muted">{t('Giá trị sử dụng: {period}', { period })}</div>}
             </div>
 
             {expiringSoon && (
               <p className="mt-3 flex items-start gap-2 text-meta text-warning-text">
                 <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
                 <span>
-                  Thẻ còn hiệu lực {remaining} ngày. Vui lòng theo dõi thông báo gia hạn từ Phòng
-                  Công tác Sinh viên.
+                  {t('Thẻ còn hiệu lực {remaining} ngày. Vui lòng theo dõi thông báo gia hạn từ Phòng Công tác Sinh viên.', { remaining })}
                 </span>
               </p>
             )}
 
             <dl className="mt-4">
               <DefRow
-                label="Mã số BHXH"
+                label={t('Mã số BHXH')}
                 value={
                   current.social_insurance_code && (
                     <span className="font-mono text-meta">{current.social_insurance_code}</span>
@@ -219,21 +224,20 @@ export default function HealthInsurancePage() {
                 }
               />
               {showCoverage && <DefRow
-                label="Nơi đăng ký khám chữa bệnh"
+                label={t('Nơi đăng ký khám chữa bệnh')}
                 // HospitalValue trả null khi thiếu mã, nhưng bản thân phần tử JSX luôn
                 // "truthy" → DefRow không hiện "Chưa cập nhật". Kiểm tra ở đây.
                 value={current.hospital_code ? <HospitalValue card={current} /> : null}
               />}
-              <DefRow label="Diện đăng ký" value={current.registration_type} />
-              <DefRow label="Năm tham gia" value={current.registration_year} />
+              <DefRow label={t('Diện đăng ký')} value={t(current.registration_type)} />
+              <DefRow label={t('Năm tham gia')} value={current.registration_year} />
             </dl>
           </div>
         ) : (
           <div className="px-5 py-10 text-center">
-            <p className="text-sm text-muted">Chưa có thông tin bảo hiểm y tế.</p>
+            <p className="text-sm text-muted">{t('Chưa có thông tin bảo hiểm y tế.')}</p>
             <p className="mt-1.5 text-meta text-muted">
-              Trường hợp đã tham gia BHYT tại trường, vui lòng liên hệ Phòng Công tác Sinh viên để được
-              cập nhật.
+              {t('Trường hợp đã tham gia BHYT tại trường, vui lòng liên hệ Phòng Công tác Sinh viên để được cập nhật.')}
             </p>
           </div>
         )}
@@ -245,9 +249,9 @@ export default function HealthInsurancePage() {
           <div className={ui.cardHeader}>
             <h2 className={ui.sectionTitle}>
               <History size={16} className={accentIcon.neutral} />
-              Các thẻ trước đây
+              {t('Các thẻ trước đây')}
             </h2>
-            <span className="text-xs text-muted">{history.length} thẻ</span>
+            <span className="text-xs text-muted">{t('{count} thẻ', { count: history.length })}</span>
           </div>
           <div className="divide-y divide-line2 md:hidden">
             {history.map(card => (
@@ -255,9 +259,9 @@ export default function HealthInsurancePage() {
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-mono text-sm font-semibold text-ink">
-                      {card.medical_insurance_code || 'Chưa có mã thẻ'}
+                      {card.medical_insurance_code || t('Chưa có mã thẻ')}
                     </p>
-                    <p className="mt-1 text-xs text-muted">{card.registration_type || 'Chưa xác định diện tham gia'}</p>
+                    <p className="mt-1 text-xs text-muted">{t(card.registration_type || t('Chưa xác định diện tham gia'))}</p>
                   </div>
                   <span className="shrink-0 rounded-full border border-line bg-surface-subtle px-2.5 py-1 text-xs font-medium text-ink-3">
                     {card.registration_year || '—'}
@@ -265,17 +269,17 @@ export default function HealthInsurancePage() {
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                   <div>
-                    <span className="block text-muted">Mã số BHXH</span>
+                    <span className="block text-muted">{t('Mã số BHXH')}</span>
                     <span className="mt-0.5 block break-all font-mono text-ink">{card.social_insurance_code || '—'}</span>
                   </div>
                   {!hideHistoricalCardDetails(card) && <div>
-                    <span className="block text-muted">Giá trị sử dụng</span>
-                    <span className="mt-0.5 block text-ink">{periodText(card) || '—'}</span>
+                    <span className="block text-muted">{t('Giá trị sử dụng')}</span>
+                    <span className="mt-0.5 block text-ink">{periodText(card, t) || '—'}</span>
                   </div>}
                 </div>
                 {!hideHistoricalCardDetails(card) && (card.hospital_name || card.hospital_code) && (
                   <p className="border-t border-line2 pt-2 text-xs text-ink-3">
-                    <span className="text-muted">Nơi đăng ký KCB: </span>
+                    <span className="text-muted">{t('Nơi đăng ký KCB:')} </span>
                     {card.hospital_name || card.hospital_code}
                   </p>
                 )}
@@ -286,12 +290,12 @@ export default function HealthInsurancePage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className={THEAD_ROW}>
-                  <th className={TH}>Mã thẻ</th>
-                  <th className={cn(TH, 'px-3')}>Mã số BHXH</th>
-                  <th className={cn(TH, 'px-3')}>Nơi đăng ký KCB</th>
-                  <th className={cn(TH, 'px-3')}>Diện đăng ký</th>
-                  <th className={cn(TH, 'px-3')}>Năm</th>
-                  <th className={TH}>Giá trị sử dụng</th>
+                  <th className={TH}>{t('Mã thẻ')}</th>
+                  <th className={cn(TH, 'px-3')}>{t('Mã số BHXH')}</th>
+                  <th className={cn(TH, 'px-3')}>{t('Nơi đăng ký KCB')}</th>
+                  <th className={cn(TH, 'px-3')}>{t('Diện đăng ký')}</th>
+                  <th className={cn(TH, 'px-3')}>{t('Năm')}</th>
+                  <th className={TH}>{t('Giá trị sử dụng')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -313,8 +317,8 @@ export default function HealthInsurancePage() {
                       </span>}
                     </td>
                     <td className="px-3 py-3 text-ink-3 max-w-[220px]">
-                      <span className="line-clamp-2" title={card.registration_type ?? undefined}>
-                        {card.registration_type || '—'}
+                      <span className="line-clamp-2" title={t(card.registration_type ?? undefined)}>
+                        {t(card.registration_type || '—')}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-ink-3">{card.registration_year || '—'}</td>
@@ -324,7 +328,7 @@ export default function HealthInsurancePage() {
                         validityState(card.valid_until) === 'expired' ? 'text-muted' : 'text-ink',
                       )}
                     >
-                      {hideHistoricalCardDetails(card) ? null : periodText(card) || '—'}
+                      {hideHistoricalCardDetails(card) ? null : periodText(card, t) || '—'}
                     </td>
                   </tr>
                 ))}
@@ -340,7 +344,7 @@ export default function HealthInsurancePage() {
           <div className={ui.cardHeader}>
             <h2 className={ui.sectionTitle}>
               <History size={16} className={accentIcon.primary} />
-              Lịch sử đăng ký BHYT
+              {t('Lịch sử đăng ký BHYT')}
             </h2>
           </div>
           <div className="divide-y divide-line2 md:hidden">
@@ -349,9 +353,9 @@ export default function HealthInsurancePage() {
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">
-                      {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
+                      {t('{period} năm {registrationYear}', { period: t(PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period), registrationYear: reg.registration_year })}
                     </p>
-                    <p className="mt-1 text-xs text-muted">Đăng ký lúc {new Date(reg.created_at).toLocaleString('vi-VN')}</p>
+                    <p className="mt-1 text-xs text-muted">{t('Đăng ký lúc {createdAt}', { createdAt: new Date(reg.created_at).toLocaleString('vi-VN') })}</p>
                   </div>
                   <InsuranceStatus status={reg.status} />
                 </div>
@@ -365,17 +369,17 @@ export default function HealthInsurancePage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className={THEAD_ROW}>
-                  <th className={cn(TH, 'w-[28%]')}>Đợt</th>
-                  <th className={cn(TH, 'w-[28%]')}>Ngày đăng ký</th>
-                  <th className={cn(TH, 'w-[24%]')}>Trạng thái</th>
-                  <th className={cn(TH, 'text-right')}>Thao tác</th>
+                  <th className={cn(TH, 'w-[28%]')}>{t('Đợt')}</th>
+                  <th className={cn(TH, 'w-[28%]')}>{t('Ngày đăng ký')}</th>
+                  <th className={cn(TH, 'w-[24%]')}>{t('Trạng thái')}</th>
+                  <th className={cn(TH, 'text-right')}>{t('Thao tác')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line2">
                 {data.registrations.map(reg => (
                   <tr key={reg.id} className="hover:bg-surface-subtle transition-colors">
                     <td className="px-5 py-3 font-medium text-sm text-ink">
-                      {PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period} năm {reg.registration_year}
+                      {t('{period} năm {registrationYear}', { period: t(PERIOD_LABELS[reg.registration_period?.toUpperCase()] ?? reg.registration_period), registrationYear: reg.registration_year })}
                     </td>
                     <td className="px-5 py-3 text-meta text-ink-3">{new Date(reg.created_at).toLocaleString('vi-VN')}</td>
                     <td className="px-5 py-3">
@@ -395,7 +399,7 @@ export default function HealthInsurancePage() {
           <div className={ui.cardHeader}>
             <h2 className={ui.sectionTitle}>
               <History size={16} className={accentIcon.primary} />
-              Lịch sử khai báo BHYT tại nơi khác
+              {t('Lịch sử khai báo BHYT tại nơi khác')}
             </h2>
           </div>
           <div className="divide-y divide-line2 md:hidden">
@@ -404,7 +408,7 @@ export default function HealthInsurancePage() {
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-mono text-sm font-semibold text-ink">{row.medical_insurance_code}</p>
-                    <p className="mt-1 text-xs text-muted">Khai lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
+                    <p className="mt-1 text-xs text-muted">{t('Khai lúc {createdAt}', { createdAt: new Date(row.created_at).toLocaleString('vi-VN') })}</p>
                   </div>
                   <InsuranceStatus status={row.status} />
                 </div>
@@ -418,11 +422,11 @@ export default function HealthInsurancePage() {
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead><tr className={THEAD_ROW}>
-                <th className={TH}>Mã thẻ</th>
-                <th className={TH}>Giá trị sử dụng</th>
-                <th className={TH}>Ngày khai</th>
-                <th className={TH}>Trạng thái</th>
-                <th className={cn(TH, 'text-right')}>Thao tác</th>
+                <th className={TH}>{t('Mã thẻ')}</th>
+                <th className={TH}>{t('Giá trị sử dụng')}</th>
+                <th className={TH}>{t('Ngày khai')}</th>
+                <th className={TH}>{t('Trạng thái')}</th>
+                <th className={cn(TH, 'text-right')}>{t('Thao tác')}</th>
               </tr></thead>
               <tbody className="divide-y divide-line2">
                 {data.external_declarations.map(row => (
@@ -445,7 +449,7 @@ export default function HealthInsurancePage() {
           <div className={ui.cardHeader}>
             <h2 className={ui.sectionTitle}>
               <History size={16} className={accentIcon.primary} />
-              Lịch sử yêu cầu đổi nơi khám chữa bệnh ban đầu
+              {t('Lịch sử yêu cầu đổi nơi khám chữa bệnh ban đầu')}
             </h2>
           </div>
           <div className="divide-y divide-line2 md:hidden">
@@ -453,8 +457,8 @@ export default function HealthInsurancePage() {
               <article key={row.id} className="space-y-3 px-4 py-4">
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold text-ink">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</p>
-                    <p className="mt-1 text-xs text-muted">Gửi lúc {new Date(row.created_at).toLocaleString('vi-VN')}</p>
+                    <p className="font-semibold text-ink">{t('{period} năm {intakeYear}', { period: t(PERIOD_LABELS[row.intake_period] ?? row.intake_period), intakeYear: row.intake_year })}</p>
+                    <p className="mt-1 text-xs text-muted">{t('Gửi lúc {createdAt}', { createdAt: new Date(row.created_at).toLocaleString('vi-VN') })}</p>
                   </div>
                   <InsuranceStatus status={row.status} />
                 </div>
@@ -469,16 +473,16 @@ export default function HealthInsurancePage() {
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead><tr className={THEAD_ROW}>
-                <th className={TH}>Đợt</th>
-                <th className={TH}>Nơi KCB cũ → mới</th>
-                <th className={TH}>Ngày gửi</th>
-                <th className={TH}>Trạng thái</th>
-                <th className={cn(TH, 'text-right')}>Thao tác</th>
+                <th className={TH}>{t('Đợt')}</th>
+                <th className={TH}>{t('Nơi KCB cũ → mới')}</th>
+                <th className={TH}>{t('Ngày gửi')}</th>
+                <th className={TH}>{t('Trạng thái')}</th>
+                <th className={cn(TH, 'text-right')}>{t('Thao tác')}</th>
               </tr></thead>
               <tbody className="divide-y divide-line2">
                 {data.hospital_change.requests.map(row => (
                   <tr key={row.id} className="hover:bg-[#f9fafb] transition-colors">
-                    <td className="px-5 py-3 font-medium text-[0.85rem] text-ink whitespace-nowrap">{PERIOD_LABELS[row.intake_period] ?? row.intake_period} năm {row.intake_year}</td>
+                    <td className="px-5 py-3 font-medium text-[0.85rem] text-ink whitespace-nowrap">{t('{period} năm {intakeYear}', { period: t(PERIOD_LABELS[row.intake_period] ?? row.intake_period), intakeYear: row.intake_year })}</td>
                     <td className="px-5 py-3 text-[0.82rem] text-slate-600 max-w-[320px]">
                       <span className="text-slate-400 line-through">{row.old_hospital_name || row.old_hospital_code || '—'}</span>
                       {' → '}<span className="font-medium text-ink">{row.hospital_name || row.hospital_code}</span>
@@ -499,15 +503,15 @@ export default function HealthInsurancePage() {
       {/* ── Các cách tham gia BHYT ─────────────────────────── */}
       <section className={ui.card}>
         <div className={ui.cardHeader}>
-          <h2 className={ui.sectionTitle}>Tham gia Bảo hiểm Y tế</h2>
+          <h2 className={ui.sectionTitle}>{t('Tham gia Bảo hiểm Y tế')}</h2>
         </div>
         <div className="p-5 space-y-6">
           <div className="rounded-lg border border-line bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Đã tham gia BHYT tại nơi khác?</h3>
-              <p className="mt-1 text-meta text-muted">Khai thông tin thẻ để nhà trường kiểm tra và xác nhận.</p>
+              <h3 className="text-sm font-semibold text-ink">{t('Đã tham gia BHYT tại nơi khác?')}</h3>
+              <p className="mt-1 text-meta text-muted">{t('Khai thông tin thẻ để nhà trường kiểm tra và xác nhận.')}</p>
             </div>
-            <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, "mt-3 shrink-0 sm:mt-0")}>Khai thông tin tại nơi khác</Link>
+            <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, "mt-3 shrink-0 sm:mt-0")}>{t('Khai thông tin tại nơi khác')}</Link>
           </div>
           {(() => {
             const change = data?.hospital_change;
@@ -517,30 +521,30 @@ export default function HealthInsurancePage() {
               <div className="rounded-lg border border-line bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
                 <div>
                   <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                    <Hospital size={15} className="text-slate-500" />Đổi nơi khám chữa bệnh ban đầu
+                    <Hospital size={15} className="text-slate-500" />{t('Đổi nơi khám chữa bệnh ban đầu')}
                   </h3>
                   <p className="mt-1 text-[0.82rem] text-muted">
                     {!open
-                      ? 'Hiện chưa mở đợt nhận yêu cầu đổi nơi khám chữa bệnh ban đầu.'
+                      ? t('Hiện chưa mở đợt nhận yêu cầu đổi nơi khám chữa bệnh ban đầu.')
                       : !change?.has_source
-                        ? 'Chỉ áp dụng khi đã có thẻ BHYT mua tại trường: đơn đăng ký tại trường đã Phát hành hoặc thẻ diện ĐHQT còn hạn.'
-                        : `${change.config!.name} · hạn cuối ${formatDate(change.config!.end_date)}. Thông tin lấy từ thẻ BHYT mua tại trường của bạn.`}
+                        ? t('Chỉ áp dụng khi đã có thẻ BHYT mua tại trường: đơn đăng ký tại trường đã Phát hành hoặc thẻ diện ĐHQT còn hạn.')
+                        : t('{name} · hạn cuối {endDate}. Thông tin lấy từ thẻ BHYT mua tại trường của bạn.', { name: change.config!.name, endDate: formatDate(change.config!.end_date) })}
                   </p>
                 </div>
                 {enabled ? (
-                  <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'mt-3 shrink-0 sm:mt-0')}>Gửi yêu cầu đổi nơi KCB</Link>
+                  <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'mt-3 shrink-0 sm:mt-0')}>{t('Gửi yêu cầu đổi nơi KCB')}</Link>
                 ) : (
                   <button disabled className={cn(ui.btnOutline, 'mt-3 shrink-0 cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 sm:mt-0')}>
-                    {open ? 'Chưa đủ điều kiện' : 'Chưa mở'}
+                    {open ? t('Chưa đủ điều kiện') : t('Chưa mở')}
                   </button>
                 )}
               </div>
             );
           })()}
           <div className="border-t border-line2 pt-5">
-            <h3 className="text-sm font-semibold text-ink">Đăng ký BHYT tại trường</h3>
+            <h3 className="text-sm font-semibold text-ink">{t('Đăng ký BHYT tại trường')}</h3>
             <p className="text-sm text-muted mb-4">
-              Sinh viên có thể đăng ký mua mới hoặc gia hạn BHYT tại trường vào các đợt theo quy định.
+              {t('Sinh viên có thể đăng ký mua mới hoặc gia hạn BHYT tại trường vào các đợt theo quy định.')}
             </p>
             <div className="grid sm:grid-cols-2 gap-4">
               {getVisibleInsurancePeriods(data?.periods ?? []).map((p) => {
@@ -562,14 +566,14 @@ export default function HealthInsurancePage() {
                     <h3 className="font-semibold text-ink text-sm">{p.name}</h3>
                     <p className="text-xs text-muted mt-1">
                       {isOpen
-                        ? 'Đang mở'
+                        ? t('Đang mở')
                         : p.status === 'expired'
-                          ? 'Đã kết thúc'
-                          : `Dự kiến mở từ ${formatDate(p.start_date)}`}
+                          ? t('Đã kết thúc')
+                          : t('Dự kiến mở từ {startDate}', { startDate: formatDate(p.start_date) })}
                     </p>
                     {isOpen && (
                       <p className="text-xs font-medium text-ink mt-1">
-                        Hạn cuối đăng ký: {formatDate(p.end_date)}
+                        {t('Hạn cuối đăng ký: {endDate}', { endDate: formatDate(p.end_date) })}
                       </p>
                     )}
                   </div>
@@ -577,7 +581,7 @@ export default function HealthInsurancePage() {
                     {isOpen && blocked ? (
                       // Nút xanh mờ 50% trông như lỗi hiển thị → dùng đúng kiểu nút vô hiệu như "Chưa mở".
                       <button disabled className={ui.btnOutline + " w-full bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed"}>
-                        {!data?.is_eligible ? 'Không đủ điều kiện' : 'Đã đăng ký đợt trước'}
+                        {!data?.is_eligible ? t('Không đủ điều kiện') : t('Đã đăng ký đợt trước')}
                       </button>
                     ) : isOpen ? (
                       <Link
@@ -590,18 +594,18 @@ export default function HealthInsurancePage() {
                         style={blocked ? { pointerEvents: 'none', opacity: 0.5 } : {}}
                       >
                         {!data?.is_eligible
-                          ? "Không đủ điều kiện"
+                          ? t('Không đủ điều kiện')
                           : blockedByEarlierRegistration
-                            ? "Đã đăng ký đợt trước"
-                            : "Đăng ký ngay"}
+                            ? t('Đã đăng ký đợt trước')
+                            : t('Đăng ký ngay')}
                       </Link>
                     ) : p.status === 'expired' ? (
                       <button disabled className={ui.btnOutline + " w-full bg-surface-muted text-faint border-line cursor-not-allowed"}>
-                        Đã kết thúc
+                        {t('Đã kết thúc')}
                       </button>
                     ) : (
                       <button disabled className={ui.btnOutline + " w-full bg-surface-muted text-faint border-line cursor-not-allowed"}>
-                        Chưa mở
+                        {t('Chưa mở')}
                       </button>
                     )}
                   </div>
@@ -613,8 +617,7 @@ export default function HealthInsurancePage() {
         </div>
       </section>
       <p className="text-xs text-muted">
-        Thông tin BHYT do Phòng Công tác Sinh viên quản lý. Nếu phát hiện sai sót, vui lòng liên hệ
-        Phòng Công tác Sinh viên để được điều chỉnh.
+        {t('Thông tin BHYT do Phòng Công tác Sinh viên quản lý. Nếu phát hiện sai sót, vui lòng liên hệ Phòng Công tác Sinh viên để được điều chỉnh.')}
       </p>
     </div>
   );

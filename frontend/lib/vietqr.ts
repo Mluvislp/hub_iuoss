@@ -48,7 +48,7 @@ export function toAscii(s: string): string {
   return s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, (m) => (m === 'đ' ? 'd' : 'D'))
+    .replace(/[đĐ]/g, (m) => (m === 'đ' ? 'd' : 'D'))   // i18n-ignore
     .replace(/[^\w\s.-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

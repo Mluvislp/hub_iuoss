@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AlertTriangle, ChevronRight, Construction, Home } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { badge, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { useDialog } from '@/lib/use-dialog';
@@ -53,13 +54,14 @@ export function fmtDateTime(iso: string) {
 
 /** Breadcrumb cùng khuôn form BHYT: Trang chủ › Miễn giảm học phí › trang hiện tại. */
 export function Breadcrumb({ current }: { current: string }) {
+  const t = useT();
   return (
     <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted" aria-label="Breadcrumb">
       <Link href="/dashboard" className="hover:text-primary flex items-center gap-1.5">
-        <Home size={14} /> Trang chủ
+        <Home size={14} /> {t('Trang chủ')}
       </Link>
       <ChevronRight size={14} />
-      <Link href={BASE} className="hover:text-primary">Miễn giảm học phí</Link>
+      <Link href={BASE} className="hover:text-primary">{t('Miễn giảm học phí')}</Link>
       <ChevronRight size={14} />
       <span className="font-medium text-ink">{current}</span>
     </nav>
@@ -67,25 +69,28 @@ export function Breadcrumb({ current }: { current: string }) {
 }
 
 export function ErrorBox({ text }: { text: string }) {
+  const t = useT();
   return (
     <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">
-      <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {text}
+      <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {t(text)}
     </div>
   );
 }
 
 /** Pill trạng thái đơn — cùng dáng `InsuranceStatus` (chấm màu + chữ). */
 export function StatusBadge({ status, label }: { status: TuitionExemptionStatus; label: string }) {
+  const t = useT();
   return (
     <span className={cn(badge.base, 'max-w-full whitespace-nowrap', STATUS_BADGE[status] ?? badge.neutral)}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />
-      {label}
+      {t(label)}
     </span>
   );
 }
 
 /** Pop-up "Sinh viên không đủ điều kiện do …" — cùng khung với FreshmanWarningModal. */
 export function IneligibleModal({ message, onClose }: { message: string; onClose: () => void }) {
+  const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   useDialog(boxRef, btn);
@@ -95,11 +100,11 @@ export function IneligibleModal({ message, onClose }: { message: string; onClose
            className="w-full flex flex-col overflow-hidden rounded-t-xl border border-danger-line bg-white shadow-card sm:max-w-md sm:rounded-lg">
         <div className="flex items-start gap-3 border-b border-danger-line bg-danger-soft px-4 py-3 text-danger-text">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <h2 id="mghp-ineligible-title" className="font-semibold leading-snug">Không đủ điều kiện</h2>
+          <h2 id="mghp-ineligible-title" className="font-semibold leading-snug">{t('Không đủ điều kiện')}</h2>
         </div>
         <p className="px-4 py-4 text-sm text-ink leading-relaxed">{message}</p>
         <div className="flex justify-end border-t border-line2 px-4 py-3">
-          <button ref={btn} type="button" className={ui.btnPrimary} onClick={onClose}>Tôi đã hiểu</button>
+          <button ref={btn} type="button" className={ui.btnPrimary} onClick={onClose}>{t('Tôi đã hiểu')}</button>
         </div>
       </div>
     </div>,

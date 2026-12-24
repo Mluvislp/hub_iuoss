@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertCircle, ArrowLeft, ChevronDown, GraduationCap, Loader2, LockKeyhole, QrCode, ShieldCheck, UserRound,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { GradError, MS_PURPOSE_KEY, gradApi, gradHomePath, type Audience, type GradMember } from '@/lib/graduation';
 
@@ -30,11 +31,12 @@ function MicrosoftLogo() {
 }
 
 function ErrorBox({ message }: { message: string }) {
+  const t = useT();
   if (!message) return null;
   return (
     <div role="alert" className="flex items-start gap-2.5 p-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
       <AlertCircle size={16} className="shrink-0 mt-0.5" />
-      <span>{message}</span>
+      <span>{t(message)}</span>
     </div>
   );
 }
@@ -55,18 +57,19 @@ function Select({ id, value, onChange, children, className }: {
 
 /** Panel trái: giới thiệu 3 bước — cố định chiều cao theo form bên phải. */
 function Aside({ audience }: { audience: Audience | null }) {
+  const t = useT();
   const steps = [
-    { icon: UserRound, title: 'Chọn đối tượng', text: 'Sinh viên hoặc học viên cao học.' },
-    { icon: ShieldCheck, title: 'Xác minh thông tin', text: 'Đối chiếu với danh sách tốt nghiệp của Trường.' },
-    { icon: QrCode, title: 'Đăng ký & nhận mã QR', text: 'Tải ảnh trình chiếu (nếu có), nhận mã QR check-in.' },
+    { icon: UserRound, title: t('Chọn đối tượng'), text: t('Sinh viên hoặc học viên cao học.') },
+    { icon: ShieldCheck, title: t('Xác minh thông tin'), text: t('Đối chiếu với danh sách tốt nghiệp của Trường.') },
+    { icon: QrCode, title: t('Đăng ký & nhận mã QR'), text: t('Tải ảnh trình chiếu (nếu có), nhận mã QR check-in.') },
   ];
   const active = audience ? 1 : 0;
   return (
     <aside className="relative overflow-hidden bg-[#0f2a5c] text-white p-7 sm:p-8 md:rounded-l-xl">
       <div aria-hidden className="absolute -right-16 -top-16 h-48 w-48 rounded-full border border-white/10" />
       <div aria-hidden className="absolute -right-6 -top-6 h-28 w-28 rounded-full border border-[#f5d27a]/25" />
-      <p className="text-[0.7rem] font-semibold tracking-[0.25em] uppercase text-[#f5d27a]">Các bước đăng ký</p>
-      <h3 className="mt-2 font-display text-[1.9rem] leading-tight font-semibold">Ghi danh tham dự</h3>
+      <p className="text-[0.7rem] font-semibold tracking-[0.25em] uppercase text-[#f5d27a]">{t('Các bước đăng ký')}</p>
+      <h3 className="mt-2 font-display text-[1.9rem] leading-tight font-semibold">{t('Ghi danh tham dự')}</h3>
       <ol className="mt-6 space-y-5">
         {steps.map((s, i) => {
           const Icon = s.icon;
@@ -82,8 +85,8 @@ function Aside({ audience }: { audience: Audience | null }) {
                 <Icon size={16} />
               </span>
               <div>
-                <div className={cn('font-semibold', state === 'next' && 'text-white/70')}>{i + 1}. {s.title}</div>
-                <div className="text-sm text-white/65 leading-snug mt-0.5">{s.text}</div>
+                <div className={cn('font-semibold', state === 'next' && 'text-white/70')}>{i + 1}. {t(s.title)}</div>
+                <div className="text-sm text-white/65 leading-snug mt-0.5">{t(s.text)}</div>
               </div>
             </li>
           );
@@ -105,6 +108,7 @@ export default function Verify({ msEnabled, onVerified, notice, lockedMessage }:
   /** Có giá trị ⇒ chưa mở đợt: khóa ô chọn đối tượng, hiện câu này. */
   lockedMessage?: string;
 }) {
+  const t = useT();
   const [audience, setAudience] = useState<Audience | null>(null);
 
   return (
@@ -114,11 +118,11 @@ export default function Verify({ msEnabled, onVerified, notice, lockedMessage }:
         {notice}
         {!audience ? (
           <div>
-            <h3 className="text-lg font-semibold text-ink">Đối tượng đăng ký</h3>
-            <p className="text-sm text-muted mt-1 mb-5">Chọn đúng đối tượng để dùng cách xác minh phù hợp.</p>
+            <h3 className="text-lg font-semibold text-ink">{t('Đối tượng đăng ký')}</h3>
+            <p className="text-sm text-muted mt-1 mb-5">{t('Chọn đúng đối tượng để dùng cách xác minh phù hợp.')}</p>
             {lockedMessage && (
               <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[#ecd9a0] bg-[#fdf9ec] px-3.5 py-2.5 text-sm text-[#7a5d0f]">
-                <LockKeyhole size={15} className="shrink-0" /> {lockedMessage}
+                <LockKeyhole size={15} className="shrink-0" /> {t(lockedMessage)}
               </div>
             )}
             <div className="grid gap-3" aria-disabled={lockedMessage ? true : undefined}>
@@ -137,8 +141,8 @@ export default function Verify({ msEnabled, onVerified, notice, lockedMessage }:
                     <Icon size={20} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-ink">{title}</span>
-                    <span className="block text-sm text-muted mt-0.5">{desc}</span>
+                    <span className="block font-semibold text-ink">{t(title)}</span>
+                    <span className="block text-sm text-muted mt-0.5">{t(desc)}</span>
                   </span>
                   <ChevronDown size={18} className="-rotate-90 text-slate-300 group-hover:text-[#a07d1c] transition-colors" />
                 </button>
@@ -149,7 +153,7 @@ export default function Verify({ msEnabled, onVerified, notice, lockedMessage }:
           <div>
             <button type="button" onClick={() => setAudience(null)}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink mb-5">
-              <ArrowLeft size={15} /> Chọn lại đối tượng
+              <ArrowLeft size={15} /> {t('Chọn lại đối tượng')}
             </button>
             {audience === 'student'
               ? <StudentVerify msEnabled={msEnabled} onVerified={onVerified} />
@@ -162,6 +166,7 @@ export default function Verify({ msEnabled, onVerified, notice, lockedMessage }:
 }
 
 function StudentVerify({ msEnabled, onVerified }: { msEnabled: boolean; onVerified: (m: GradMember) => void }) {
+  const t = useT();
   const [uid, setUid] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -171,12 +176,12 @@ function StudentVerify({ msEnabled, onVerified }: { msEnabled: boolean; onVerifi
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    if (!uid.trim() || !password) { setError('Vui lòng nhập MSSV và mật khẩu.'); return; }
+    if (!uid.trim() || !password) { setError(t('Vui lòng nhập MSSV và mật khẩu.')); return; }
     setBusy(true);
     try {
       onVerified(await gradApi.verifyLdap(uid.trim(), password));
     } catch (err) {
-      setError(err instanceof GradError ? err.message : 'Có lỗi xảy ra. Vui lòng thử lại.');
+      setError(err instanceof GradError ? err.message : t('Có lỗi xảy ra. Vui lòng thử lại.'));
     } finally {
       setBusy(false);
     }
@@ -192,15 +197,15 @@ function StudentVerify({ msEnabled, onVerified }: { msEnabled: boolean; onVerifi
       sessionStorage.setItem('hub_ms_next', gradHomePath() + '#dang-ky');
       window.location.href = authorize_url;
     } catch {
-      setError('Chưa mở được trang đăng nhập Microsoft. Vui lòng thử lại.');
+      setError(t('Chưa mở được trang đăng nhập Microsoft. Vui lòng thử lại.'));
       setMsBusy(false);
     }
   }
 
   return (
     <div>
-      <h3 className="text-lg font-semibold text-ink">Xác minh sinh viên</h3>
-      <p className="text-sm text-muted mt-1 mb-5">Dùng email sinh viên (Outlook) hoặc tài khoản LDAP.</p>
+      <h3 className="text-lg font-semibold text-ink">{t('Xác minh sinh viên')}</h3>
+      <p className="text-sm text-muted mt-1 mb-5">{t('Dùng email sinh viên (Outlook) hoặc tài khoản LDAP.')}</p>
 
       {msEnabled && (
         <>
@@ -208,37 +213,34 @@ function StudentVerify({ msEnabled, onVerified }: { msEnabled: boolean; onVerifi
                   className="inline-flex w-full items-center justify-center gap-2.5 h-12 rounded-lg border border-slate-300 bg-white
                              font-semibold text-ink hover:bg-slate-50 hover:border-slate-400 transition-colors disabled:opacity-60">
             {msBusy ? <Loader2 size={18} className="animate-spin" /> : <MicrosoftLogo />}
-            Xác minh bằng Outlook
+            {t('Xác minh bằng Outlook')}
           </button>
           <div className="flex items-center gap-3 my-5 text-xs font-medium uppercase tracking-wider text-slate-400">
-            <span className="h-px flex-1 bg-line" /> hoặc tài khoản LDAP <span className="h-px flex-1 bg-line" />
+            <span className="h-px flex-1 bg-line" /> {t('hoặc tài khoản LDAP')} <span className="h-px flex-1 bg-line" />
           </div>
         </>
       )}
 
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="grad-uid" className={labelCls}>Mã số sinh viên</label>
+          <label htmlFor="grad-uid" className={labelCls}>{t('Mã số sinh viên')}</label>
           <input id="grad-uid" className={cn(field, 'uppercase placeholder:normal-case')} value={uid}
-                 onChange={(e) => setUid(e.target.value)} autoComplete="username" placeholder="VD: ITITIU21001" />
+                 onChange={(e) => setUid(e.target.value)} autoComplete="username" placeholder={t('VD: ITITIU21001')} />
         </div>
         <div>
-          <label htmlFor="grad-pw" className={labelCls}>Mật khẩu</label>
+          <label htmlFor="grad-pw" className={labelCls}>{t('Mật khẩu')}</label>
           <input id="grad-pw" type="password" className={field} value={password}
-                 onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Mật khẩu tài khoản LDAP" />
+                 onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder={t('Mật khẩu tài khoản LDAP')} />
         </div>
         <ErrorBox message={error} />
         <button type="submit" disabled={busy || msBusy} className={btnPrimary}>
           {busy ? <Loader2 size={17} className="animate-spin" /> : <LockKeyhole size={17} />}
-          Xác minh
+          {t('Xác minh')}
         </button>
       </form>
       <p className="mt-4 text-center text-sm text-slate-500">
-        Quên mật khẩu LDAP?{' '}
-        <a href="https://ldap.hcmiu.edu.vn/iupwd/?action=sendtoken" target="_blank" rel="noopener noreferrer"
-           className="font-medium text-[#a07d1c] hover:underline">
-          Đặt lại tại đây
-        </a>
+        {t.rich('Quên mật khẩu LDAP? <link>Đặt lại tại đây</link>', { link: (c) => <a href="https://ldap.hcmiu.edu.vn/iupwd/?action=sendtoken" target="_blank" rel="noopener noreferrer"
+           className="font-medium text-[#a07d1c] hover:underline">{c}</a> })}
       </p>
     </div>
   );
@@ -247,6 +249,7 @@ function StudentVerify({ msEnabled, onVerified }: { msEnabled: boolean; onVerifi
 const pad = (n: number) => String(n).padStart(2, '0');
 
 function GraduateVerify({ onVerified }: { onVerified: (m: GradMember) => void }) {
+  const t = useT();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [sex, setSex] = useState('');
@@ -264,18 +267,18 @@ function GraduateVerify({ onVerified }: { onVerified: (m: GradMember) => void })
     e.preventDefault();
     setError('');
     if (!code.trim() || !name.trim() || !sex || !day || !month || !year) {
-      setError('Vui lòng nhập đủ mã học viên, họ tên, giới tính và ngày sinh.');
+      setError(t('Vui lòng nhập đủ mã học viên, họ tên, giới tính và ngày sinh.'));
       return;
     }
     const d = new Date(Number(year), Number(month) - 1, Number(day));
-    if (d.getDate() !== Number(day)) { setError('Ngày sinh không hợp lệ.'); return; }
+    if (d.getDate() !== Number(day)) { setError(t('Ngày sinh không hợp lệ.')); return; }
     setBusy(true);
     try {
       onVerified(await gradApi.verifyInfo({
         code: code.trim(), full_name: name.trim(), sex, date_of_birth: `${year}-${pad(+month)}-${pad(+day)}`,
       }));
     } catch (err) {
-      setError(err instanceof GradError ? err.message : 'Có lỗi xảy ra. Vui lòng thử lại.');
+      setError(err instanceof GradError ? err.message : t('Có lỗi xảy ra. Vui lòng thử lại.'));
     } finally {
       setBusy(false);
     }
@@ -283,42 +286,42 @@ function GraduateVerify({ onVerified }: { onVerified: (m: GradMember) => void })
 
   return (
     <div>
-      <h3 className="text-lg font-semibold text-ink">Xác minh học viên cao học</h3>
-      <p className="text-sm text-muted mt-1 mb-5">Thông tin phải khớp hồ sơ học viên tại Trường.</p>
+      <h3 className="text-lg font-semibold text-ink">{t('Xác minh học viên cao học')}</h3>
+      <p className="text-sm text-muted mt-1 mb-5">{t('Thông tin phải khớp hồ sơ học viên tại Trường.')}</p>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="hv-code" className={labelCls}>Mã học viên</label>
+            <label htmlFor="hv-code" className={labelCls}>{t('Mã học viên')}</label>
             <input id="hv-code" className={cn(field, 'uppercase placeholder:normal-case')} value={code}
-                   onChange={(e) => setCode(e.target.value)} placeholder="VD: MBAIU23001" autoComplete="off" />
+                   onChange={(e) => setCode(e.target.value)} placeholder={t('VD: MBAIU23001')} autoComplete="off" />
           </div>
           <div>
-            <label htmlFor="hv-sex" className={labelCls}>Giới tính</label>
+            <label htmlFor="hv-sex" className={labelCls}>{t('Giới tính')}</label>
             <Select id="hv-sex" value={sex} onChange={setSex}>
-              <option value="">Chọn giới tính</option>
-              <option value="Nam">Nam</option>
-              <option value="Nữ">Nữ</option>
+              <option value="">{t('Chọn giới tính')}</option>
+              <option value="Nam">{t('Nam')}</option>
+              <option value="Nữ">{t('Nữ')}</option>
             </Select>
           </div>
         </div>
         <div>
-          <label htmlFor="hv-name" className={labelCls}>Họ và tên</label>
+          <label htmlFor="hv-name" className={labelCls}>{t('Họ và tên')}</label>
           <input id="hv-name" className={field} value={name} onChange={(e) => setName(e.target.value)}
-                 placeholder="Họ và tên có dấu, đúng như trên hồ sơ" autoComplete="name" />
+                 placeholder={t('Họ và tên có dấu, đúng như trên hồ sơ')} autoComplete="name" />
         </div>
         <fieldset>
-          <legend className={labelCls}>Ngày sinh</legend>
+          <legend className={labelCls}>{t('Ngày sinh')}</legend>
           <div className="grid grid-cols-3 gap-3">
             <Select value={day} onChange={setDay}>
-              <option value="">Ngày</option>
+              <option value="">{t('Ngày')}</option>
               {Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{pad(i + 1)}</option>)}
             </Select>
             <Select value={month} onChange={setMonth}>
-              <option value="">Tháng</option>
-              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {pad(i + 1)}</option>)}
+              <option value="">{t('Tháng')}</option>
+              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{t('Tháng {i}', { i: pad(i + 1) })}</option>)}
             </Select>
             <Select value={year} onChange={setYear}>
-              <option value="">Năm</option>
+              <option value="">{t('Năm')}</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
           </div>
@@ -326,7 +329,7 @@ function GraduateVerify({ onVerified }: { onVerified: (m: GradMember) => void })
         <ErrorBox message={error} />
         <button type="submit" disabled={busy} className={btnPrimary}>
           {busy ? <Loader2 size={17} className="animate-spin" /> : <LockKeyhole size={17} />}
-          Xác minh
+          {t('Xác minh')}
         </button>
       </form>
     </div>

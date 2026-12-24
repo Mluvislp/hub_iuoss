@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 
@@ -56,6 +57,7 @@ export default function SearchableSelect({
   disabled = false,
   id,
 }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -139,7 +141,7 @@ export default function SearchableSelect({
         )}
       >
         <span className="truncate">
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : t(placeholder)}
           {selected?.hint && <span className="ml-1.5 text-xs text-muted">({selected.hint})</span>}
         </span>
         <ChevronDown size={16} className="shrink-0 text-faint" />
@@ -154,14 +156,14 @@ export default function SearchableSelect({
               value={query}
               onChange={(e) => { setQuery(e.target.value); setActive(0); }}
               onKeyDown={onKeyDown}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
+              placeholder={t(searchPlaceholder)}
+              aria-label={t(searchPlaceholder)}
               className="h-10 w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
             />
           </div>
 
           {shown.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted">{emptyText}</p>
+            <p className="px-3 py-3 text-sm text-muted">{t(emptyText)}</p>
           ) : (
             <ul ref={listRef} role="listbox" className="max-h-64 overflow-y-auto py-1">
               {shown.map((o, i) => (
@@ -188,7 +190,7 @@ export default function SearchableSelect({
 
           {filtered.length > shown.length && (
             <p className="border-t border-line2 px-3 py-2 text-xs text-muted">
-              Đang hiện {shown.length} trong {filtered.length} kết quả — gõ thêm để thu hẹp.
+              {t('Đang hiện {count} trong {count2} kết quả — gõ thêm để thu hẹp.', { count: shown.length, count2: filtered.length })}
             </p>
           )}
         </div>

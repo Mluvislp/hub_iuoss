@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import { Lock, PencilLine } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { OffCampusField } from '@/lib/types';
@@ -26,6 +27,7 @@ interface Props {
 export default function PersonalField({
   field, draft, onUnlock, onChange, onCancel, error, placeholder, hint, extra, lockedExtra,
 }: Props) {
+  const t = useT();
   const unlocked = draft !== undefined;
   const blank = !field.value;
   const id = useId();
@@ -35,18 +37,18 @@ export default function PersonalField({
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <label htmlFor={unlocked ? id : undefined} className="text-meta font-medium text-ink">{field.label}</label>
+        <label htmlFor={unlocked ? id : undefined} className="text-meta font-medium text-ink">{t(field.label)}</label>
 
         {unlocked ? (
           <button type="button" onClick={onCancel}
                   className="touch-target text-xs font-medium text-muted hover:text-ink">
-            Hủy sửa
+            {t('Hủy sửa')}
           </button>
         ) : (
           <button type="button" onClick={onUnlock}
                   className="touch-target inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline">
             <PencilLine size={11} />
-            {blank ? 'Bổ sung' : 'Yêu cầu chỉnh sửa'}
+            {blank ? t('Bổ sung') : t('Yêu cầu chỉnh sửa')}
           </button>
         )}
       </div>
@@ -59,7 +61,7 @@ export default function PersonalField({
             aria-describedby={hasMsg ? msgId : undefined}
             type="text"
             value={draft}
-            placeholder={placeholder}
+            placeholder={t(placeholder)}
             onChange={(e) => onChange(e.target.value)}
             className={cn(ui.input, error ? 'border-danger-line' : 'border-warning-line')}
             autoFocus
@@ -72,14 +74,14 @@ export default function PersonalField({
           blank ? 'border-line bg-surface-subtle text-muted italic' : 'border-line bg-surface-subtle text-ink',
         )}>
           <Lock size={13} className="text-faint flex-shrink-0" />
-          {field.value || 'Chưa có thông tin'}
+          {field.value || t('Chưa có thông tin')}
         </div>
       )}
       {!unlocked && lockedExtra}
 
-      {error && <p id={msgId} className="mt-1 text-xs text-danger-text">{error}</p>}
+      {error && <p id={msgId} className="mt-1 text-xs text-danger-text">{t(error)}</p>}
       {hint && !error && !unlocked && (
-        <p id={msgId} className="mt-1 text-xs text-muted">{hint}</p>
+        <p id={msgId} className="mt-1 text-xs text-muted">{t(hint)}</p>
       )}
     </div>
   );

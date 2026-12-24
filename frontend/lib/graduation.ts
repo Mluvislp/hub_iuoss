@@ -5,6 +5,9 @@
 // nào khác của Hub, và để chung sẽ làm middleware tưởng là đã đăng nhập Hub. Lưu sessionStorage —
 // đóng tab là hết, máy dùng chung không để lại phiên.
 
+import type { TFunction } from './i18n';
+import { browserLocale, translateNow } from './i18n/translate';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 const TOKEN_KEY = 'hub_grad_token';
 export const MS_PURPOSE_KEY = 'hub_ms_purpose';
@@ -161,13 +164,15 @@ async function call<T>(path: string, init: RequestInit = {}, auth = false): Prom
   try {
     res = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
   } catch {
-    throw new GradError(0, 'Không kết nối được máy chủ. Vui lòng thử lại.');
+    throw new GradError(0, translateNow('Không kết nối được máy chủ. Vui lòng thử lại.'));
   }
   const data = res.headers.get('Content-Type')?.includes('application/json') ? await res.json() : {};
   if (!res.ok) {
     if (auth && res.status === 401) clearGradToken();
     const detail = (data as { detail?: string }).detail;
-    throw new GradError(res.status, detail || `Có lỗi xảy ra (HTTP ${res.status}). Vui lòng thử lại.`);
+    throw new GradError(res.status, detail
+      ? translateNow(detail)
+      : translateNow('Có lỗi xảy ra (HTTP {status}). Vui lòng thử lại.', { status: res.status }));
   }
   return data as T;
 }
@@ -212,7 +217,7 @@ export const gradApi = {
     const res = await fetch(`${API_BASE}/graduation/receipt/${slot === 2 ? '?slot=2' : ''}`, {
       headers: { Authorization: `Bearer ${getGradToken() ?? ''}` },
     });
-    if (!res.ok) throw new GradError(res.status, 'Không tải được minh chứng.');
+    if (!res.ok) throw new GradError(res.status, translateNow('Không tải được minh chứng.'));
     return res.blob();
   },
   updateBank: (bank: BankInput) =>
@@ -222,7 +227,7 @@ export const gradApi = {
     const res = await fetch(`${API_BASE}/graduation/photo/`, {
       headers: { Authorization: `Bearer ${getGradToken() ?? ''}` },
     });
-    if (!res.ok) throw new GradError(res.status, 'Không tải được ảnh.');
+    if (!res.ok) throw new GradError(res.status, translateNow('Không tải được ảnh.'));
     return res.blob();
   },
   cancel: (reason: string) =>
@@ -252,7 +257,7 @@ export function holderOf(fullName: string): string {
 }
 
 const otherOwner = (expected: string) =>
-  `Tên chủ tài khoản phải trùng họ tên người tốt nghiệp (${expected}). Chỉ nhận tài khoản ngân hàng đứng tên chính người tốt nghiệp.`;
+  translateNow('Tên chủ tài khoản phải trùng họ tên người tốt nghiệp ({name}). Chỉ nhận tài khoản ngân hàng đứng tên chính người tốt nghiệp.', { name: expected });
 
 /** Câu lỗi của riêng ô tên chủ tài khoản ('' nếu hợp lệ hoặc còn trống). `ownerName` = họ tên người tốt
  *  nghiệp: đang gõ dở (còn là phần đầu của tên đúng) thì chưa báo, lệch hẳn mới báo. */
@@ -283,7 +288,8 @@ export function checkBank(b: BankInput, ownerName = ''): string {
 }
 
 export function formatMB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
+  const mb = (bytes / (1024 * 1024)).toFixed(2);
+  return `${browserLocale() === 'en' ? mb : mb.replace('.', ',')} MB`;
 }
 
 async function readHead(file: File, n: number): Promise<Uint8Array> {
@@ -308,9 +314,9 @@ function dimensions(file: File): Promise<{ width: number; height: number }> {
 
 /** Kiểm nội dung ảnh — trả câu lỗi (tiếng Việt) hoặc null. Tên file KHÔNG xét: máy chủ tự đặt <mã>.jpg|png. */
 export async function checkPhoto(file: File): Promise<string | null> {
-  if (file.size >= PHOTO_MAX_BYTES) return `Ảnh quá lớn (${formatMB(file.size)}). Dung lượng phải dưới 5 MB.`;
+  if (file.size >= PHOTO_MAX_BYTES) return translateNow('Ảnh quá lớn ({size}). Dung lượng phải dưới 5 MB.', { size: formatMB(file.size) });
   if (file.size < PHOTO_MIN_BYTES) {
-    return `Ảnh quá nhỏ (${formatMB(file.size)}). Dung lượng cần từ 1 MB trở lên để không bị vỡ nét khi trình chiếu.`;
+    return translateNow('Ảnh quá nhỏ ({size}). Dung lượng cần từ 1 MB trở lên để không bị vỡ nét khi trình chiếu.', { size: formatMB(file.size) });
   }
   const head = await readHead(file, 8);
   const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
@@ -321,7 +327,7 @@ export async function checkPhoto(file: File): Promise<string | null> {
   try {
     const { width, height } = await dimensions(file);
     if (Math.min(width, height) < PHOTO_MIN_SIDE) {
-      return `Ảnh có độ phân giải thấp (${width}×${height} px). Cạnh ngắn cần từ ${PHOTO_MIN_SIDE} px trở lên.`;
+      return translateNow('Ảnh có độ phân giải thấp ({width}×{height} px). Cạnh ngắn cần từ {min} px trở lên.', { width, height, min: PHOTO_MIN_SIDE });
     }
   } catch {
     return 'Không đọc được ảnh — file có thể bị hỏng. Vui lòng chọn ảnh khác.';
@@ -334,7 +340,7 @@ export const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
 
 export async function checkReceipt(file: File): Promise<string | null> {
   if (!file.size) return 'File minh chứng trống.';
-  if (file.size > RECEIPT_MAX_BYTES) return `Minh chứng quá lớn (${formatMB(file.size)}) — dung lượng tối đa 10 MB.`;
+  if (file.size > RECEIPT_MAX_BYTES) return translateNow('Minh chứng quá lớn ({size}) — dung lượng tối đa 10 MB.', { size: formatMB(file.size) });
   const head = await readHead(file, 8);
   const isPdf = [0x25, 0x50, 0x44, 0x46, 0x2d].every((b, i) => head[i] === b);
   const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
@@ -344,11 +350,11 @@ export async function checkReceipt(file: File): Promise<string | null> {
 }
 
 /** Mốc hạn để hiển thị: "hết ngày 18/11/2026" nếu là 23:59, còn lại "16:00 ngày 20/11/2026". */
-export function deadlineText(iso: string | null | undefined): string {
+export function deadlineText(iso: string | null | undefined, t: TFunction): string {
   if (!iso) return '';
   const d = new Date(iso);
   const opt = { timeZone: 'Asia/Ho_Chi_Minh' } as const;
   const day = d.toLocaleDateString('vi-VN', { ...opt, day: '2-digit', month: '2-digit', year: 'numeric' });
   const time = d.toLocaleTimeString('vi-VN', { ...opt, hour: '2-digit', minute: '2-digit', hour12: false });
-  return time === '23:59' ? `hết ngày ${day}` : `${time} ngày ${day}`;
+  return time === '23:59' ? t('hết ngày {day}', { day }) : t('{time} ngày {day}', { time, day });
 }
