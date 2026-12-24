@@ -27,12 +27,25 @@ Câu hỏi bài kiểm tra — 6 loại của form Sự kiện CTSV (`volunteers
      "required": true, "note": "…", "note_image": "civic/<đợt>/note-<uuid>.jpg", "points": 2,
      "options": [{"id": "o_…", "label": "…"}],                    # single / multi
      "min": 1, "max": 2, "integer": true,                          # multi: số lựa chọn · number: khoảng giá trị
-     "correct": [...]}                                             # đáp án (xem bên dưới)
+     "correct": [...],                                             # đáp án (xem bên dưới)
+     "rules": {…}}                                                 # short_text / long_text: tự chấm theo quy tắc
 
 `correct` theo loại: single = [id lựa chọn đúng] · multi = [mọi id đúng] ·
 short_text = [các đáp án chấp nhận, không phân biệt hoa thường] · date = ["YYYY-MM-DD"] · number = ["12.5"].
 Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / bỏ trống = 0). short_text / date / number để trống
 `correct` và long_text ⇒ NGƯỜI CHẤM cho 0..điểm câu.
+
+Quy tắc tự chấm (người dùng chốt 24/12/2026) — short_text (thay cho `correct`) / long_text:
+    "rules": {"min_words": 30,                                     # ít nhất N tiếng (`words`)
+              "keywords": [["Bác Hồ", "Hồ Chí Minh"], ["Hiến pháp"]],   # mỗi nhóm = một từ khóa, các cách viết
+              "min_keywords": 1,                                   # cần ít nhất N nhóm (không có = tất cả)
+              "unique": true,                                      # không trùng nguyên văn bài nộp TRƯỚC
+              "no_padding": true,                                  # không độn chữ (`padding_share` < PADDING_MAX)
+              "fail": "manual|zero"}                               # không thỏa ⇒ chờ người chấm | 0 điểm
+Thỏa MỌI quy tắc đã bật ⇒ đủ điểm câu ngay khi nộp. So chữ theo `words`: bỏ hoa thường, dấu câu; dấu thanh đặt ở
+đâu cũng như nhau ("hoà" = "hòa") nhưng vẫn phân biệt dấu ("đang" ≠ "Đảng"); từ khóa khớp nguyên tiếng. "Không trùng":
+app ghi dấu vân tay câu trả lời vào `answers[KEYS]` (Hub lúc nộp, Dashboard lúc chấm lại), bài nộp sau trùng bài nộp
+trước ⇒ không thỏa — ai nộp trước vẫn được tính. `auto_score` = None ⇒ câu chờ người chấm.
 
 Tiến độ một SV (`civic_participants.progress`):
     {"attendance": {"state": "present|absent", "by": id, "at": iso,
@@ -52,8 +65,11 @@ SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài
 chứng được duyệt. Vắng ⇒ "Vắng"; một bài kiểm tra chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
 Bài kiểm tra chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt cách Bài kiểm tra.
 """
+import hashlib
 import re
 import secrets
+import unicodedata
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 ATTENDANCE, QUIZ, EVIDENCE = "attendance", "quiz", "evidence"
@@ -92,6 +108,15 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_TIME_LIMIT = 600           # phút
 SUBMIT_GRACE = 60              # giây — bài tự nộp lúc hết giờ có thể tới máy chủ trễ vài giây
 
+# Quy tắc tự chấm câu chữ (docstring đầu file)
+RULE_TYPES = (SHORT, LONG)
+FAIL_MANUAL, FAIL_ZERO = "manual", "zero"
+MAX_MIN_WORDS, MAX_KEYWORDS, MAX_ALTS, MAX_KEYWORD = 2000, 30, 10, 100
+PADDING_MAX = 0.35             # phần lặp lại từ mức này ⇒ "độn chữ"
+KEYS = "_keys"                 # answers[KEYS] = {qid: dấu vân tay} — so trùng bài khác; không phải câu trả lời
+_WORD = re.compile(r"\w+")
+_TONES = "\u0300\u0301\u0303\u0309\u0323"       # huyền, sắc, ngã, hỏi, nặng (dạng tách NFD)
+
 
 def new_id(prefix):
     return f"{prefix}_{secrets.token_hex(4)}"
@@ -120,6 +145,99 @@ def _text(value, limit):
 def _norm(value):
     """So đáp án trả lời ngắn: bỏ hoa thường, khoảng trắng thừa."""
     return " ".join(str(value or "").split()).casefold()
+
+
+def words(text):
+    """Chữ → các tiếng đã chuẩn hoá để so: bỏ hoa thường, dấu câu; dấu thanh ghi tách ra cuối tiếng nên đặt ở đâu cũng
+    như nhau ("hoà" = "hòa") mà vẫn phân biệt dấu ("đang" ≠ "Đảng")."""
+    out = []
+    for w in _WORD.findall(unicodedata.normalize("NFC", str(text or "")).casefold()):
+        d = unicodedata.normalize("NFD", w)
+        tone = next((c for c in d if c in _TONES), "")
+        if tone:
+            w = unicodedata.normalize("NFC", "".join(c for c in d if c not in _TONES)) + "#" + str(_TONES.index(tone))
+        out.append(w)
+    return out
+
+
+def padding_share(tokens):
+    """Phần lặp lại của câu trả lời (0..1) — lớn hơn trong hai: tỉ lệ cụm 3 tiếng trùng cụm đã có ("tốt tốt tốt…",
+    chép đôi một đoạn), tỉ lệ tiếng xuất hiện nhiều nhất (từ 12 tiếng trở lên)."""
+    n = len(tokens)
+    if n < 4:
+        return 0.0
+    tri = [tuple(tokens[i:i + 3]) for i in range(n - 2)]
+    share = 1 - len(set(tri)) / len(tri)
+    if n >= 12:
+        share = max(share, Counter(tokens).most_common(1)[0][1] / n)
+    return share
+
+
+def _has_phrase(joined, phrase):
+    """`joined` = " tiếng tiếng … " của câu trả lời; khớp nguyên tiếng ("an" không khớp trong "toàn")."""
+    toks = words(phrase)
+    return bool(toks) and f" {' '.join(toks)} " in joined
+
+
+def rules_of(q):
+    """Quy tắc tự chấm của câu chữ (dict) — None nếu câu không dùng quy tắc."""
+    q = q or {}
+    r = q.get("rules")
+    return r if q.get("type") in RULE_TYPES and isinstance(r, dict) and r else None
+
+
+def rule_check(q, a, dup=False):
+    """Câu trả lời so với quy tắc → {"ok": thỏa mọi quy tắc, "notes": [{"ok", "text"}]} (hiện cho người chấm).
+    `dup`: câu trả lời trùng bài nộp trước (app tra `answers[KEYS]`)."""
+    r = rules_of(q) or {}
+    toks = words(a)
+    notes = []
+    if r.get("min_words"):
+        notes.append({"ok": len(toks) >= r["min_words"], "text": f"{len(toks)} từ (cần ≥ {r['min_words']})"})
+    if r.get("keywords"):
+        joined = f" {' '.join(toks)} "
+        hit = [k for k in r["keywords"] if any(_has_phrase(joined, alt) for alt in k)]
+        need = r.get("min_keywords") or len(r["keywords"])
+        miss = [k[0] for k in r["keywords"] if k not in hit]
+        notes.append({"ok": len(hit) >= need, "text": f"{len(hit)}/{len(r['keywords'])} từ khóa (cần ≥ {need})"
+                      + (f", thiếu: {', '.join(miss)}" if miss else "")})
+    if r.get("no_padding"):
+        share = padding_share(toks)
+        notes.append({"ok": share < PADDING_MAX,
+                      "text": f"độn chữ — lặp lại {round(share * 100)}%" if share >= PADDING_MAX else "không độn chữ"})
+    if r.get("unique"):
+        notes.append({"ok": not dup, "text": "trùng nguyên văn bài nộp trước" if dup else "không trùng bài khác"})
+    return {"ok": all(n["ok"] for n in notes), "notes": notes}
+
+
+def rules_text(q):
+    """Tóm tắt quy tắc cho staff: "≥ 30 từ · từ khóa 1/3 · không trùng · không độn chữ · không thỏa: chờ người chấm"."""
+    r = rules_of(q)
+    if not r:
+        return ""
+    parts = [f"≥ {r['min_words']} từ"] if r.get("min_words") else []
+    if r.get("keywords"):
+        parts.append(f"từ khóa {r.get('min_keywords') or len(r['keywords'])}/{len(r['keywords'])}: "
+                     + ", ".join(" / ".join(k) for k in r["keywords"]))
+    parts += ["không trùng bài khác"] * bool(r.get("unique")) + ["không độn chữ"] * bool(r.get("no_padding"))
+    return " · ".join(parts + ["không thỏa: " + ("0 điểm" if r.get("fail") == FAIL_ZERO else "chờ người chấm")])
+
+
+def answer_key(a):
+    """Dấu vân tay câu trả lời (theo `words`) — "" nếu không có chữ."""
+    toks = words(a)
+    return hashlib.sha1(" ".join(toks).encode()).hexdigest()[:16] if toks else ""
+
+
+def answer_keys(quiz, answers):
+    """{qid: dấu vân tay} các câu bật "không trùng bài khác" có trả lời — app lưu ở answers[KEYS] để so bài nộp sau."""
+    out = {}
+    for q in (quiz or {}).get("questions") or []:
+        if (rules_of(q) or {}).get("unique"):
+            k = answer_key((answers or {}).get(q["id"]))
+            if k:
+                out[q["id"]] = k
+    return out
 
 
 def _date(value):
@@ -152,8 +270,25 @@ def needs_attendance(config, progress):
 
 
 def is_auto(q):
-    """Câu tự chấm: loại có lựa chọn, hoặc trả lời ngắn / ngày / số đã nhập đáp án."""
+    """Câu luôn có điểm ngay khi nộp: loại có lựa chọn; trả lời ngắn / ngày / số đã nhập đáp án; câu chữ theo quy tắc
+    mà không thỏa thì 0 điểm. Câu quy tắc "không thỏa ⇒ chờ người chấm" không tính (xem `auto_score`)."""
+    r = rules_of(q)
+    if r:
+        return r.get("fail") == FAIL_ZERO
     return q.get("type") in ALWAYS_AUTO or (q.get("type") in (SHORT, DATE, NUMBER) and bool(q.get("correct")))
+
+
+def auto_score(q, a, dup=False):
+    """Điểm máy chấm cho một câu trả lời; None = chờ người chấm. Bỏ trống ⇒ 0."""
+    if a in (None, "", []):
+        return 0
+    if rules_of(q):
+        if rule_check(q, a, dup)["ok"]:
+            return q["points"]
+        return 0 if is_auto(q) else None
+    if is_auto(q):
+        return q["points"] if is_correct(q, a) else 0
+    return None
 
 
 def quiz_ready(quiz):
@@ -265,7 +400,58 @@ def _clean_question(raw, i, used, old_q):
             if n is None:
                 raise ValueError(f"Câu {i}: đáp án phải là số.")
             q["correct"] = [fmt(n)]
+    if kind in RULE_TYPES:
+        rules = _clean_rules(raw.get("rules"), i)
+        if rules and q.get("correct"):
+            raise ValueError(f"Câu {i}: chọn một cách chấm — đáp án chấp nhận hoặc tự chấm theo quy tắc.")
+        if rules:
+            q["rules"] = rules
     return q
+
+
+def _clean_rules(raw, i):
+    """Quy tắc tự chấm từ trình soạn → bản sạch; không bật quy tắc nào ⇒ None (người chấm). Lỗi ⇒ ValueError."""
+    if not isinstance(raw, dict):
+        return None
+    r = {}
+    mw = str(raw.get("min_words") if raw.get("min_words") is not None else "").strip()
+    if mw:
+        if not mw.isdigit() or not 1 <= int(mw) <= MAX_MIN_WORDS:
+            raise ValueError(f"Câu {i}: số từ tối thiểu là số nguyên từ 1 đến {MAX_MIN_WORDS}.")
+        r["min_words"] = int(mw)
+    groups, seen = [], set()
+    for line in raw.get("keywords") or []:
+        group = []
+        for alt in (line if isinstance(line, list) else str(line or "").split("/")):
+            alt = _text(alt, MAX_KEYWORD)
+            if not alt:
+                continue
+            key = " ".join(words(alt))
+            if not key:
+                raise ValueError(f"Câu {i}: từ khóa \"{alt}\" không có chữ hay số nào.")
+            if key not in seen:
+                seen.add(key)
+                group.append(alt)
+        if group:
+            groups.append(group[:MAX_ALTS])
+    if len(groups) > MAX_KEYWORDS:
+        raise ValueError(f"Câu {i}: tối đa {MAX_KEYWORDS} từ khóa.")
+    if groups:
+        r["keywords"] = groups
+        mk = str(raw.get("min_keywords") if raw.get("min_keywords") is not None else "").strip()
+        if mk:
+            if not mk.isdigit() or not 1 <= int(mk) <= len(groups):
+                raise ValueError(f"Câu {i}: số từ khóa cần có là số nguyên từ 1 đến {len(groups)} (trống = tất cả).")
+            if int(mk) < len(groups):
+                r["min_keywords"] = int(mk)
+    if raw.get("unique"):
+        r["unique"] = True
+    if raw.get("no_padding"):
+        r["no_padding"] = True
+    if not r:
+        return None
+    r["fail"] = FAIL_ZERO if raw.get("fail") == FAIL_ZERO else FAIL_MANUAL
+    return r
 
 
 def _shape(q):
@@ -338,8 +524,8 @@ def _clean_quiz_body(raw, old, locked, title):
 
 
 def public_questions(quiz):
-    """Câu hỏi cho SV — bỏ đáp án."""
-    return [{k: v for k, v in q.items() if k != "correct"} for q in (quiz or {}).get("questions") or []]
+    """Câu hỏi cho SV — bỏ đáp án, quy tắc tự chấm (từ khóa)."""
+    return [{k: v for k, v in q.items() if k not in ("correct", "rules")} for q in (quiz or {}).get("questions") or []]
 
 
 # ── Làm bài + chấm ───────────────────────────────────────────────────────────
@@ -404,32 +590,32 @@ def is_correct(q, a):
     return [a] == c[:1]
 
 
-def auto_scores(quiz, answers):
-    """Điểm tự chấm: câu tự chấm đúng hoàn toàn ⇒ đủ điểm, sai ⇒ 0; câu bỏ trống ⇒ 0; câu người chấm có trả lời ⇒ chưa có."""
+def auto_scores(quiz, answers, dupes=()):
+    """Điểm máy chấm khi nộp: {qid: điểm} — câu chờ người chấm (`auto_score` = None) không có mặt.
+    `dupes`: các qid mà câu trả lời trùng bài nộp trước (quy tắc "không trùng bài khác")."""
     out = {}
     for q in (quiz or {}).get("questions") or []:
-        a = (answers or {}).get(q["id"])
-        if is_auto(q):
-            out[q["id"]] = q["points"] if is_correct(q, a) else 0
-        elif a in (None, "", []):
-            out[q["id"]] = 0
+        s = auto_score(q, (answers or {}).get(q["id"]), q["id"] in dupes)
+        if s is not None:
+            out[q["id"]] = s
     return out
 
 
-def rescore(quiz, qp, old_quiz=None):
-    """Chấm lại bài đã nộp sau khi sửa đáp án / điểm: câu tự chấm tính lại; câu người chấm giữ điểm (kẹp ≤ điểm câu).
-
-    Câu TRƯỚC tự chấm nay bỏ đáp án (thành người chấm) ⇒ bỏ điểm tự chấm cũ để câu về "Chờ chấm" (`old_quiz` = đề cũ)."""
+def rescore(quiz, qp, old_quiz=None, dupes=()):
+    """Chấm lại bài đã nộp sau khi sửa đáp án / điểm / quy tắc: phần máy chấm tính lại; điểm người chấm giữ (kẹp ≤ điểm
+    câu). Câu mà đề cũ (`old_quiz`) cho MÁY chấm, nay phải chờ người chấm ⇒ bỏ điểm cũ để câu về "Chờ chấm"."""
     answers = (qp or {}).get("answers") or {}
     old = (qp or {}).get("scores") or {}
-    was_auto = {q["id"] for q in (old_quiz or {}).get("questions") or [] if is_auto(q)}
-    auto = auto_scores(quiz, answers)
+    before = {q["id"]: q for q in (old_quiz or {}).get("questions") or []}
     out = {}
     for q in (quiz or {}).get("questions") or []:
-        if q["id"] in auto:
-            out[q["id"]] = auto[q["id"]]
-        elif q["id"] in old and q["id"] not in was_auto:
-            out[q["id"]] = min(old[q["id"]], q["points"])
+        qid = q["id"]
+        a, dup = answers.get(qid), qid in dupes
+        s = auto_score(q, a, dup)
+        if s is not None:
+            out[qid] = s
+        elif qid in old and not (qid in before and auto_score(before[qid], a, dup) is not None):
+            out[qid] = min(old[qid], q["points"])
     return out
 
 
@@ -439,13 +625,17 @@ def pending_questions(quiz, qp):
     return [q for q in (quiz or {}).get("questions") or [] if q["id"] not in scores]
 
 
-def clean_grade(quiz, scores):
-    """Điểm người chấm nhập cho câu không tự chấm → {qid: điểm}; ngoài khoảng 0..điểm câu ⇒ ValueError."""
+def clean_grade(quiz, scores, answers=None, dupes=()):
+    """Điểm người chấm nhập → {qid: điểm}; chỉ nhận câu máy không chấm (`answers` có ⇒ theo `auto_score` của câu trả
+    lời, không có ⇒ theo `is_auto`); ngoài khoảng 0..điểm câu ⇒ ValueError."""
     out = {}
     by_id = {q["id"]: q for q in (quiz or {}).get("questions") or []}
     for qid, raw in (scores if isinstance(scores, dict) else {}).items():
         q = by_id.get(qid)
-        if q is None or is_auto(q) or raw in ("", None):
+        if q is None or raw in ("", None):
+            continue
+        machine = is_auto(q) if answers is None else auto_score(q, answers.get(qid), qid in dupes) is not None
+        if machine:
             continue
         n = _num(raw)
         if n is None or not 0 <= n <= q["points"]:

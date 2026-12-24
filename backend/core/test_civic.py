@@ -322,6 +322,35 @@ class CivicCompletionHubTests(CivicHubBase):
         self.assertEqual((summary['state'], 'answers' in summary), ('grading', False))
         self.assertEqual(self.client.get(self.quiz_url()).data['answers'][q2], 'Hay')
 
+    def test_text_rules_scored_on_submit_and_unique(self):
+        """Câu chữ tự chấm theo quy tắc: chấm ngay lúc nộp; đề không lộ quy tắc; bài nộp sau trùng nguyên văn ⇒ không thỏa."""
+        ruled = cp.clean_quiz({'title': 'Bài 1', 'max_score': 10, 'pass_score': 6, 'questions': [
+            {'type': 'single', 'title': 'A?', 'points': 6, 'options': [{'label': 'Đúng', 'correct': True}, {'label': 'Sai'}]},
+            {'type': 'long_text', 'title': 'Viết cảm nghĩ', 'points': 4, 'required': True,
+             'rules': {'min_words': '5', 'keywords': ['Hiến pháp / hien phap'], 'unique': True, 'fail': 'zero'}}]})
+        c = self.session.completion
+        c['quizzes'][0] = {**c['quizzes'][0], 'questions': ruled['questions']}
+        self.session.completion = c
+        self.session.save()
+        d = self.client.get(self.quiz_url()).data
+        self.assertNotIn('rules', d['questions'][1])
+        q1, q2 = (q['id'] for q in d['questions'])
+        right = d['questions'][0]['options'][0]['id']
+        text = 'Em hiểu thêm về Hiến pháp và pháp luật.'
+        r = self.client.post(self.quiz_url(), {'answers': {q1: right, q2: text}}, format='json')
+        self.assertEqual((r.status_code, r.data['state'], r.data['score']), (200, 'passed', '10'))
+        self.assertNotIn(cp.KEYS, r.data['answers'])
+        from .civic_models import CivicQuizSubmission
+        self.assertIn(q2, CivicQuizSubmission.objects.get(student=self.iu).answers[cp.KEYS])
+        # SV thứ hai chép nguyên văn (khác hoa thường, dấu câu) ⇒ câu chữ 0 điểm (không thỏa = 0) ⇒ 6 / 10
+        P.objects.create(session=self.session, student=self.it25, student_code=self.it25.current_student_code,
+                         slot_id='s_aaaa0002', progress={'attendance': {'state': 'present'}})
+        self.login(self.it25)
+        r = self.client.post(self.quiz_url(), {'answers': {q1: right, q2: 'em hiểu thêm về HIẾN PHÁP và pháp luật'}},
+                             format='json')
+        self.assertEqual((r.status_code, r.data['state'], r.data['score']), (200, 'passed', '6'))
+        self.assertEqual(CivicQuizSubmission.objects.get(student=self.it25).scores[q2], 0)
+
     def test_unpublished_hidden_and_quiz_needs_registration(self):
         cfg = self.session.completion
         cfg['quizzes'][1]['published'] = False

@@ -24,6 +24,9 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 - Bài kiểm tra có giới hạn thời gian (`time_limit` phút): đề chỉ trả sau khi SV bấm Bắt đầu (`start_quiz` ghi giờ máy chủ
   một lần vào `progress.quiz_starts`); nộp tới hạn + `cp.SUBMIT_GRACE` giây, quá thì từ chối. Đồng hồ trên Hub đếm theo
   giờ máy chủ (`server_now`) — đổi giờ máy, tải lại, đổi thiết bị đều không kéo dài được.
+- Câu chữ tự chấm theo quy tắc (`cp.rule_check`, 24/12/2026): chấm ngay lúc nộp. Quy tắc "không trùng bài khác": lưu dấu
+  vân tay câu trả lời vào `answers[cp.KEYS]`, trùng bài đã nộp ⇒ không thỏa. Đề trả cho SV không có quy tắc (từ khóa),
+  bài làm trả lại cho SV bỏ `answers[cp.KEYS]`.
 """
 from datetime import timedelta
 from pathlib import Path
@@ -620,7 +623,7 @@ def quiz_for(student, session, part, zid, now=None):
                        if q.get('note_image') else None}
                       for q in (cp.public_questions(quiz) if show else [])],
         'registered': bool(part and part.status in OPEN_STATUSES),
-        'submitted_at': _iso(mine.submitted_at) if mine else None, 'answers': (mine.answers or {}) if mine else {},
+        'submitted_at': _iso(mine.submitted_at) if mine else None, 'answers': {k: v for k, v in (mine.answers or {}).items() if k != cp.KEYS} if mine else {},
         'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
         'score': cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '',
     }
@@ -674,7 +677,13 @@ def submit_quiz(student, session, zid, answers, now=None, auto=False):
         clean, errors = cp.clean_answers(quiz, answers, partial=partial)
         if errors:
             raise CivicError('Bài làm chưa hợp lệ, kiểm tra các câu được đánh dấu đỏ.', errors=errors)
-        scores = cp.auto_scores(quiz, clean)
+        # Quy tắc "không trùng bài khác": so dấu vân tay với các bài đã nộp (ai nộp trước vẫn được tính).
+        keys = cp.answer_keys(quiz, clean)
+        dupes = {qid for qid, key in keys.items()
+                 if Sub.objects.filter(session_id=session.pk, quiz_id=zid, **{f'answers__{cp.KEYS}__{qid}': key}).exists()}
+        scores = cp.auto_scores(quiz, clean, dupes)
+        if keys:
+            clean = {**clean, cp.KEYS: keys}
         try:
             with transaction.atomic():
                 Sub.objects.create(participant_id=part.pk, session_id=session.pk, student_id=student.pk, quiz_id=zid,
