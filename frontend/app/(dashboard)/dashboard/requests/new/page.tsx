@@ -131,7 +131,7 @@ export default function NewRequestPage() {
                   {t.rich('Giấy <b>“{selectedLabel}”</b> cần thêm một số thông tin từ hồ sơ (ngày sinh, CCCD, địa chỉ…) để lập giấy chính xác. Nhấn nút bên dưới để mở biểu mẫu và điền thông tin.', { selectedLabel: t(selectedLabel), b: (c) => <strong className="font-semibold">{c}</strong> })}
                 </p>
               </div>
-              <Link href={dedicatedHref} className={cn(ui.btnPrimary, 'mt-3.5 w-full justify-center')}>
+              <Link prefetch href={dedicatedHref} className={cn(ui.btnPrimary, 'mt-3.5 w-full justify-center')}>
                 {t('Mở biểu mẫu “{selectedLabel}”', { selectedLabel: t(selectedLabel) })}
                 <ArrowRight size={15} />
               </Link>

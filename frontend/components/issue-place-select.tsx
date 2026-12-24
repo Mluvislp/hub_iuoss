@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 
-// i18n-ignore: tên cơ quan ghi trên thẻ, lưu nguyên văn vào hồ sơ — không dịch.
+// Lưu nguyên văn tiếng Việt vào hồ sơ; bản tiếng Anh chỉ thêm tên tiếng Anh trong ngoặc khi hiện ra.
 export const CCCD_ISSUE_PLACES = [
   // Thẻ CCCD gắn chip, 2021 – 30/06/2024 (đa số SV).
   'Cục Cảnh sát Quản lý Hành chính về Trật tự Xã hội',
@@ -65,7 +65,7 @@ export default function IssuePlaceSelect({
         className={cn(ui.input, className)}
       >
         <option value="">{t('Chọn nơi cấp')}</option>
-        {CCCD_ISSUE_PLACES.map((p) => <option key={p} value={p}>{p}</option>)}
+        {CCCD_ISSUE_PLACES.map((p) => <option key={p} value={p}>{t(p)}</option>)}
         <option value={OTHER}>{t('Khác (tự nhập)')}</option>
       </select>
       {other && (

@@ -52,7 +52,7 @@ export default function CccdForm({ onSaved }: { onSaved: (next: HealthCheckState
         </div>
         <div>
           <label htmlFor="hc-cccd-place" className="block text-xs text-ink mb-1">{t('Nơi cấp')}</label>
-          <input id="hc-cccd-place" type="text" value={issuePlace} maxLength={255} placeholder="Cục Cảnh sát QLHC về TTXH" /* i18n-ignore */
+          <input id="hc-cccd-place" type="text" value={issuePlace} maxLength={255} placeholder={t('Cục Cảnh sát QLHC về TTXH')}
                  onChange={(e) => setIssuePlace(e.target.value)}
                  className={cn(ui.input, 'h-9 text-sm bg-white')} />
         </div>

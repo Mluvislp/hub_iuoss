@@ -8,7 +8,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Loader2, Lock, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Loader2, Lock, Paperclip, Upload } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, ui } from '@/lib/ui';
@@ -60,9 +60,16 @@ function Evidence({ sessionId, it, canAct, onDone }: {
       )}
       {open && (
         <div className="space-y-2">
-          <input ref={input} type="file" multiple={(it.max_files ?? 1) > 1} accept={ACCEPT[it.accept ?? 'any']}
-            className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-text hover:file:bg-slate-50"
-            onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, it.max_files ?? 1)); setError(null); }} />
+          {/* Nút tự vẽ: chữ trên ô chọn file mặc định theo ngôn ngữ trình duyệt, không theo ngôn ngữ đang chọn. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
+            <label className={cn(ui.btnOutline, 'relative h-9 cursor-pointer overflow-hidden px-3 focus-within:ring-2 focus-within:ring-primary/40')}>
+              <Paperclip size={14} />{t('Chọn file')}
+              <input ref={input} type="file" multiple={(it.max_files ?? 1) > 1} accept={ACCEPT[it.accept ?? 'any']}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, it.max_files ?? 1)); setError(null); }} />
+            </label>
+            <span className="min-w-0 break-all">{files.length ? files.map((f) => f.name).join(', ') : t('Chưa chọn file')}</span>
+          </div>
           <p className="text-[0.75rem] text-muted">{t('{acceptLabel} · tối đa {maxFiles} file · ảnh ≤ 5 MB, PDF ≤ 10 MB', { acceptLabel: t(it.accept_label), maxFiles: it.max_files })}{it.files?.length ? t(' · nộp lại sẽ thay file cũ') : ''}</p>
           {error && <p className="flex items-center gap-1 text-[0.8rem] text-danger-text"><AlertCircle size={13} />{t(error)}</p>}
           <button type="button" className={cn(ui.btnSecondary)} disabled={busy || !files.length} onClick={send}>

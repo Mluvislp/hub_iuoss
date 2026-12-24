@@ -511,7 +511,7 @@ export default function HealthInsurancePage() {
               <h3 className="text-sm font-semibold text-ink">{t('Đã tham gia BHYT tại nơi khác?')}</h3>
               <p className="mt-1 text-meta text-muted">{t('Khai thông tin thẻ để nhà trường kiểm tra và xác nhận.')}</p>
             </div>
-            <Link href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, "mt-3 shrink-0 sm:mt-0")}>{t('Khai thông tin tại nơi khác')}</Link>
+            <Link prefetch href="/dashboard/bao-hiem-y-te/khai-noi-khac" className={cn(ui.btnOutline, "mt-3 shrink-0 sm:mt-0")}>{t('Khai thông tin tại nơi khác')}</Link>
           </div>
           {(() => {
             const change = data?.hospital_change;
@@ -532,7 +532,7 @@ export default function HealthInsurancePage() {
                   </p>
                 </div>
                 {enabled ? (
-                  <Link href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'mt-3 shrink-0 sm:mt-0')}>{t('Gửi yêu cầu đổi nơi KCB')}</Link>
+                  <Link prefetch href="/dashboard/bao-hiem-y-te/doi-noi-kcb" className={cn(ui.btnOutline, 'mt-3 shrink-0 sm:mt-0')}>{t('Gửi yêu cầu đổi nơi KCB')}</Link>
                 ) : (
                   <button disabled className={cn(ui.btnOutline, 'mt-3 shrink-0 cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 sm:mt-0')}>
                     {open ? t('Chưa đủ điều kiện') : t('Chưa mở')}
@@ -584,7 +584,7 @@ export default function HealthInsurancePage() {
                         {!data?.is_eligible ? t('Không đủ điều kiện') : t('Đã đăng ký đợt trước')}
                       </button>
                     ) : isOpen ? (
-                      <Link
+                      <Link prefetch
                         href={`/dashboard/bao-hiem-y-te/dang-ky?period=${p.id}`}
                         className={cn(ui.btnPrimary, "w-full text-center")}
                         onClick={(e) => {

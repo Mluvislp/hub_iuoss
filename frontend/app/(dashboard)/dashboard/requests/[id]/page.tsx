@@ -283,7 +283,7 @@ export default function RequestDetailPage() {
             </div>
           ) : null}
           {Object.entries(FIELD_LABELS).map(([key, label]) => {
-            const value = fieldValue(editable[key]);
+            const value = key === 'citizen_id_issue_place' ? t(fieldValue(editable[key])) : fieldValue(editable[key]);
             if (!value) return null;
             return (
               <div key={key} className={ui.dtRow}>

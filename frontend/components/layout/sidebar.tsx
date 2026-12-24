@@ -193,6 +193,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
                     <Link
                       key={item.href}
                       href={item.href}
+                      prefetch   /* nạp sẵn cả trang: trang dựng theo cookie ngôn ngữ nên Next không tự nạp */
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(

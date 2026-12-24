@@ -67,7 +67,7 @@ export default function RequestHistoryPage() {
             {t('Danh sách yêu cầu đã gửi, trạng thái xử lý và trao đổi với Phòng Công tác Sinh viên.')}
           </p>
         </div>
-        <Link href="/dashboard/requests/new" className={ui.btnPrimary}>
+        <Link prefetch href="/dashboard/requests/new" className={ui.btnPrimary}>
           <Plus size={15} />
           {t('Tạo yêu cầu')}
         </Link>

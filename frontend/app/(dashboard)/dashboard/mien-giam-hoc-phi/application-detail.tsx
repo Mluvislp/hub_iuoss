@@ -49,12 +49,12 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
     body.set('request_key', requestKey);
     body.set('row_version', String(app.row_version));
     Object.entries(files).forEach(([key, fs]) => fs.forEach((f) => body.append(key, f)));
-    if (![...body.keys()].some((k) => k.startsWith('doc_'))) { setError('Chọn ít nhất một file để bổ sung.'); return; }
+    if (![...body.keys()].some((k) => k.startsWith('doc_'))) { setError(t('Chọn ít nhất một file để bổ sung.')); return; }
     setSaving(true);
     try {
       onDone(await api.tuitionExemption.supplement(app.id, body));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Không gửi được hồ sơ bổ sung.');
+      setError(e instanceof ApiError ? e.message : t('Không gửi được hồ sơ bổ sung.'));
       if (e instanceof ApiError && e.data.errors) setErrors(e.data.errors as Record<string, string[]>);
     } finally {
       setSaving(false);

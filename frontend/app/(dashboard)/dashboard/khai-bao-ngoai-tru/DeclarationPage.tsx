@@ -93,7 +93,7 @@ export default function DeclarationPage({ variant }: { variant: DeclarationVaria
         <nav className="flex items-center gap-1.5 text-meta text-muted">
           <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
           <ChevronRight size={14} className="text-faint" />
-          <span className="text-ink font-medium">{copy.crumb}</span>
+          <span className="text-ink font-medium">{t(copy.crumb)}</span>
         </nav>
 
         <div className={ui.card}>
@@ -208,7 +208,7 @@ export default function DeclarationPage({ variant }: { variant: DeclarationVaria
       <nav className="flex items-center gap-1.5 text-meta text-muted">
         <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <span className="text-ink font-medium">{copy.crumb}</span>
+        <span className="text-ink font-medium">{t(copy.crumb)}</span>
       </nav>
 
       <div className={ui.card}>

@@ -87,7 +87,7 @@ function CurrentCard({ state, awardOf, onOpen }: {
             <div className={ui.label}>{t('Đợt nhận hồ sơ')}</div>
             <div className="mt-1.5 text-lg font-semibold text-ink">{app.round_title}</div>
             <div className="mt-2 text-meta text-muted">
-              {t('Đơn {submissionKindLabel} · Nộp lúc {submittedAt}', { submissionKindLabel: t(app.submission_kind_label.toLowerCase()), submittedAt: fmtDateTime(app.submitted_at) })}
+              {t('Đơn {submissionKindLabel} · Nộp lúc {submittedAt}', { submissionKindLabel: t(app.submission_kind_label).toLowerCase(), submittedAt: fmtDateTime(app.submitted_at) })}
             </div>
           </div>
 
@@ -121,7 +121,7 @@ function CurrentCard({ state, awardOf, onOpen }: {
 
           <dl className="mt-4">
             <DefRow label={t('Đối tượng')} value={categoryNames(app, t)} />
-            {r && <DefRow label={t('Học kỳ')} value={r.term_label} />}
+            {r && <DefRow label={t('Học kỳ')} value={t(r.term_label)} />}
             {r && <DefRow label={t('Hạn nộp hồ sơ')} value={fmtDateTime(r.closes_at)} />}
             {(award || app.status === 'done') && (
               <>
@@ -274,7 +274,7 @@ function ApplyCard({ state }: { state: TuitionExemptionState }) {
                       {t('Đã nộp đơn đợt này')}
                     </button>
                   ) : plan ? (
-                    <Link href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
+                    <Link prefetch href={`${BASE}/nop-ho-so`} className={cn(ui.btnPrimary, 'w-full text-center')}>
                       <Icon size={16} /> {t(plan.action_label)}
                     </Link>
                   ) : (

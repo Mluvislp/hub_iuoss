@@ -403,8 +403,8 @@ export default function TuitionWaiverSubmitPage() {
           </div>
           <div className="px-5 py-1">
             {([
-              [t('Họ và tên'), p.full_name], ['MSSV', p.student_code], [t('Ngày sinh'), fmtDate(p.date_of_birth)],
-              [t('Lớp'), p.class_code], ['Khoa', p.department_name], [t('Dân tộc'), plan.ethnicity],
+              [t('Họ và tên'), p.full_name], [t('MSSV'), p.student_code], [t('Ngày sinh'), fmtDate(p.date_of_birth)],
+              [t('Lớp'), p.class_code], [t('Khoa'), t(p.department_name)], [t('Dân tộc'), plan.ethnicity],
             ] as const).map(([k, v]) => (
               <div key={k} className={ui.dtRow}>
                 <span className={ui.dtLabel}>{k}</span><span className={ui.dtValue}>{v || '—'}</span>

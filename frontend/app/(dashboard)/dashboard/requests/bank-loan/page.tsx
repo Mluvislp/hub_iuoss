@@ -244,7 +244,7 @@ export default function BankLoanRequestPage() {
           </div>
 
           {/* Mã lớp, số điện thoại — ô xin sửa, chuyên viên duyệt */}
-          <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
             <EditableField
               label={t('Mã lớp hiện tại')}
               value={values.class_code} original={originals.class_code}
@@ -283,7 +283,7 @@ export default function BankLoanRequestPage() {
           {/* CCCD — ô xin sửa, chuyên viên duyệt */}
           <div>
             <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Căn cước công dân')}</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
               <EditableField
                 label={t('Số CCCD')}
                 value={values.citizen_id} original={originals.citizen_id}
