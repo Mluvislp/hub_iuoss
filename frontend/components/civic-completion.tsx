@@ -2,7 +2,7 @@
 
 /**
  * Khối "Hoàn thành đợt" ở trang chi tiết đợt SHCD — chỉ hiện SAU KHI sinh viên được điểm danh có mặt (máy chủ không trả
- * gì trước đó): kết quả điểm danh + bài quiz / minh chứng Phòng CTSV đã công khai; làm quiz (trang riêng) và nộp / nộp lại minh chứng ngay tại đây.
+ * gì trước đó): kết quả điểm danh + bài kiểm tra / minh chứng Phòng CTSV đã công khai; làm bài kiểm tra (trang riêng) và nộp / nộp lại minh chứng ngay tại đây.
  * Sinh viên hoàn thành khi đạt TẤT CẢ các cách — hệ thống tự ghi nhận.
  */
 

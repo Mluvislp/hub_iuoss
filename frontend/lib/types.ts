@@ -155,7 +155,7 @@ export interface CivicCompletionItem {
   label: string;
   state: string;
   state_label: string;
-  /** Quiz / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
+  /** Bài kiểm tra / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
   locked?: boolean;
   window?: 'unset' | 'upcoming' | 'open' | 'closed';
   ready?: boolean;
@@ -173,7 +173,7 @@ export interface CivicCompletionItem {
   note?: string;
   passed?: number;
   total?: number;
-  /** Số bài quiz Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
+  /** Số bài kiểm tra Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
   /** Minh chứng: false = chưa công khai nơi nộp. */
   published?: boolean;
   quizzes?: CivicQuizSummary[];
@@ -290,7 +290,7 @@ export interface CivicSessionSummary {
   locked_note: string;
 }
 
-/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */
+/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, bài kiểm tra, minh chứng, số đã đăng ký. */
 export interface CivicSessionPublic {
   id: number;
   title: string;
