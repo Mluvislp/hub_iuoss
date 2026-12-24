@@ -28,23 +28,23 @@ trước giấy tờ (`core/document_preview.py` → Dashboard `/documents/inter
 | Địa chỉ & cá nhân | `offcampus.py` (`mode` ngoại trú / địa chỉ) · `profile_changes.py` ⇄ · `personal_info.py` · `address_service.py` / `address_validators.py` ⇄ · `cccd.py` (đọc QR) |
 | BHYT | `insurance_contract.py` ⇄ (giống hệt) · `insurance_workflow.py` · `insurance_history*.py` ⇄ · `insurance_submission.py` · `insurance_files.py` (MIME/HEIC) · `insurance_editing.py` · `external_insurance_models.py` · `hospital_change_models.py` |
 | Khám sức khỏe | `health_check.py` · `health_check_models.py` · `health_check_result.py` (SCHEMA ⇄ `result_fields.py`) · `health_check_slots.py` ⇄ |
+| Miễn giảm học phí | `tuition_exemption_contract.py` ⇄ (giống hệt Dashboard) · `tuition_exemption.py` (đọc đợt/danh mục/đơn/kết quả; nộp + bổ sung là KHUNG) · `tuition_exemption_history.py` · `tuition_exemption_models.py` (4 bảng `hub_tuition_*`) · `api/tuition_exemption_views.py` |
 | Bằng THPT | `diploma.py` · `diploma_models.py` |
-| Miễn giảm học phí (nhánh sandbox) | `tuition_exemption.py` · `tuition_exemption_models.py` · `tuition_exemption_history.py` · `tuition_exemption_contract.py` ⇄ (giống hệt) · `api/tuition_exemption_views.py` |
 | Lễ tốt nghiệp | `graduation.py` · `graduation_models.py` · `api/graduation_views.py` · `api/graduation_auth.py` (phiên riêng) |
 | Hỏi đáp | `tickets.py` · `ticket_models.py` · `richtext.py` ⇄ · `templates/emails/ticket_staff.html` |
 | Link rút gọn `/<slug>` | `short_link_models.py` (chỉ đọc + tăng lượt) · API `short-links/<slug>/` · `frontend/app/[slug]` |
 | Sự kiện phòng CTSV | `volunteer_events.py` · `volunteer_models.py` · `volunteer_form.py` ⇄ · `api/volunteer_views.py` |
 | Sinh hoạt công dân | `civic.py` · `civic_models.py` · `civic_rules.py` ⇄ · `civic_completion.py` ⇄ · `api/civic_views.py` |
-| Kho ảnh SV | `student_images.py` · `student_image_models.py` — luồng mới lấy/lưu ảnh ở đây |
+| Kho ảnh SV | `student_images.py` · `student_image_models.py` — luồng mới lấy/lưu ảnh ở đây. Ảnh thẻ (`portrait`, `storage_key` = `files:…`) do Dashboard ghi, Hub chưa đọc được file |
 | `students/` | `models.py` (read-only) · `timeline.py` ⇄ (3 luật tính mốc) |
 
 ⇄ = có bản song sinh ở Dashboard, sửa cả hai (bảng đối chiếu ở `dashboard_iuoss/docs/ECOSYSTEM.md`).
 Lệnh quản trị: `backfill_insurance_workflow`, `backfill_student_images` (mặc định chỉ xem trước).
 
-**API** — `core/api/urls.py` (~70 route; sandbox ~76 vì có `tuition-exemption/…`), nhóm: `health/` · `features/` · `auth/…` · `dashboard/` · `health-insurance/…`
+**API** — `core/api/urls.py` (~70 route), nhóm: `health/` · `features/` · `auth/…` · `dashboard/` · `health-insurance/…`
 (registrations, external, hospital-change) · `requests/…` (+ `availability/`, `preview/`, `<id>/comments|soft-copy/`,
 `<loại>/form/` ×6) · `submissions/…` · `personal-info/` · `offcampus/…` · `address-declaration/…` · `graduation/…` · `volunteer-events/…` · `civic/…` ·
-`health-check/…` · `diploma/…` · `tickets/…` · `student-images/…` · `locations/…` · `hospitals/`.
+`health-check/…` · `tuition-exemption/…` · `diploma/…` · `tickets/…` · `student-images/…` · `locations/…` · `hospitals/`.
 
 ## Frontend
 
@@ -60,13 +60,13 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `khai-bao-ngoai-tru` | **tạm đóng** (`FEATURE_OFFCAMPUS`) |
 | `thong-tin-ca-nhan` | thông tin cá nhân — 7 cụm gửi duyệt (`FEATURE_PERSONAL_INFO`) |
 | `kham-suc-khoe` | khám sức khỏe định kỳ |
+| `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí: đợt, đơn, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`) |
 | `bang-tot-nghiep` | nộp bằng THPT (`FEATURE_DIPLOMA`) |
 | `hoi-dap` · `/new` · `/[id]` | hỏi đáp (`FEATURE_SUPPORT_TICKETS`) |
 | `requests` · `/new` · `/[id]` · `/{other,deferment,thuong-binh,bank-loan,english,conduct-score}` | yêu cầu giấy tờ (`FEATURE_DOCUMENT_REQUESTS`) |
 | `nap-giay-to` · `/new` · `/[id]` | nạp giấy tờ trực tiếp (`FEATURE_DIRECT_SUBMISSIONS`) |
-| `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí — đợt, nộp đơn, bổ sung, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`, nhánh sandbox) |
 | `su-kien` · `/[id]` | sự kiện phòng CTSV — xem, đăng ký, sửa, hủy (`FEATURE_VOLUNTEER_EVENTS`) |
-| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz/[zid]` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm bài kiểm tra (câu chữ có thể tự chấm theo quy tắc ngay lúc nộp), nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
+| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm bài kiểm tra, nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
 
 ## Tra tài liệu
 
@@ -77,7 +77,6 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | BHYT phía Hub (API, ảnh, SQL rollout) | `docs/INSURANCE.md` (nghiệp vụ: `dashboard_iuoss/docs/HEALTH_INSURANCE.md`) |
 | Giấy tờ · nạp giấy · địa chỉ & cá nhân · khám sức khỏe · bằng THPT · lễ tốt nghiệp · hỏi đáp | `dashboard_iuoss/docs/{DOCUMENT_REQUESTS,DIRECT_SUBMISSIONS,OFFCAMPUS,HEALTH_CHECK,DIPLOMA,GRADUATION,SUPPORT_TICKETS}.md` |
 | Quy ước chung (`is_current`, email, phân quyền) · hệ sinh thái · sandbox | `dashboard_iuoss/docs/{ARCHITECTURE,ECOSYSTEM,SANDBOX}.md` |
-| Miễn giảm học phí | `dashboard_iuoss/docs/TUITION_EXEMPTION.md` |
 | Setup local · cài server | `docs/README.md` · `docs/SERVER_SETUP.md` |
 | Song ngữ Việt – Anh: thêm chữ, thuật ngữ, cái gì giữ tiếng Việt | `docs/I18N.md` |
 | Schema `hub_*` | `docs/schema.sql` |

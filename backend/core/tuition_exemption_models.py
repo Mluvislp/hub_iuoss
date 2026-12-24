@@ -1,6 +1,6 @@
 """Miễn giảm học phí — 4 bảng Hub sở hữu (bản đối ứng: `dashboard_iuoss/tuition/models.py`).
 
-Schema: `dashboard_iuoss/docs/sql/20260930_mghp_schema.sql` (+ `_add_guardian.sql`).
+Schema: `dashboard_iuoss/docs/sql/20261222_mghp_production.sql` + `20261222b_mghp_3nf.sql`.
 Đổi cột phải sửa cả hai repo, ALTER trước rồi mới deploy.
 
 Hub tạo dòng và ghi mọi cột, TRỪ các cột Dashboard giữ (review/verify) — Hub không
@@ -13,8 +13,9 @@ from django.db import models
 class TuitionExemptionApplication(models.Model):
     """Một đơn MGHP: một SV, một đợt, nhiều đối tượng (`categories`).
 
-    Các cột thông tin là ẢNH CHỤP lúc nộp — Hub điền sẵn từ hồ sơ, SV xác nhận/sửa.
-    Tuyệt đối không ghi ngược vào `students*` / `student_bank_accounts` từ đây.
+    KHÔNG lưu lại thông tin cá nhân: đọc từ hồ sơ SV qua `student_id`
+    (`core.tuition_exemption.profile_fields`). SV sửa trên form → hàng chờ duyệt
+    `hub_profile_change_requests`; Hub không ghi thẳng vào `students*` từ đây.
     """
 
     id = models.BigAutoField(primary_key=True)
@@ -22,38 +23,14 @@ class TuitionExemptionApplication(models.Model):
                                 related_name="tuition_exemption_applications")
     round = models.ForeignKey("students.TuitionExemptionRound", on_delete=models.DO_NOTHING,
                               related_name="applications")
-    # Thông tin cá nhân
-    student_code = models.CharField(max_length=64)
-    full_name = models.CharField(max_length=255)
-    date_of_birth = models.DateField(null=True, blank=True)
-    citizen_id = models.CharField(max_length=20, null=True, blank=True)
-    citizen_id_issued_on = models.DateField(null=True, blank=True)
-    class_code = models.CharField(max_length=64, null=True, blank=True)
-    department_code = models.CharField(max_length=32, null=True, blank=True)
-    department_name = models.CharField(max_length=255, null=True, blank=True)
-    phone_number = models.CharField(max_length=20, null=True, blank=True)
-    # Tài khoản nhận hoàn tiền (ảnh chụp — phương án A)
-    bank_account_number = models.CharField(max_length=64, null=True, blank=True)
-    bank_account_holder = models.CharField(max_length=255, null=True, blank=True)
-    bank_name = models.CharField(max_length=255, null=True, blank=True)
-    # Cha mẹ
-    father_full_name = models.CharField(max_length=255, null=True, blank=True)
-    father_phone = models.CharField(max_length=20, null=True, blank=True)
-    mother_full_name = models.CharField(max_length=255, null=True, blank=True)
-    mother_phone = models.CharField(max_length=20, null=True, blank=True)
-    # Người giám hộ (SV mồ côi / không sống cùng cha mẹ) — 20260930_mghp_add_guardian.sql
-    guardian_full_name = models.CharField(max_length=255, null=True, blank=True)
-    guardian_phone = models.CharField(max_length=20, null=True, blank=True)
+    # Quan hệ người giám hộ – SV: hồ sơ (student_family_members) không có cột này.
     guardian_relationship = models.CharField(max_length=64, null=True, blank=True)
-    # Địa chỉ thường trú
-    permanent_address = models.CharField(max_length=500, null=True, blank=True)
-    permanent_ward_code = models.CharField(max_length=5, null=True, blank=True)
     # Phân loại: first_time | previously_reviewed
     submission_kind = models.CharField(max_length=20)
     previous_review_note = models.CharField(max_length=500, null=True, blank=True)
     # Thông tin riêng theo đối tượng (TSKK, KHAC…) — 20261001_mghp_official_categories.sql.
     category_details = models.JSONField(null=True, blank=True)
-    # Workflow — cột status..bank_synced_by_id do Dashboard ghi, Hub chỉ đọc
+    # Workflow — cột status..reviewed_at do Dashboard ghi, Hub chỉ đọc
     # (trừ lúc tạo đơn và lúc SV gửi bổ sung, theo tuition_exemption_contract.py).
     status = models.CharField(max_length=24, default="processing")
     rejection_reason_code = models.CharField(max_length=32, null=True, blank=True)
@@ -64,9 +41,6 @@ class TuitionExemptionApplication(models.Model):
     supplement_reviewed_at = models.DateTimeField(null=True, blank=True)
     reviewed_by_id = models.IntegerField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
-    bank_synced_at = models.DateTimeField(null=True, blank=True)
-    bank_synced_by_id = models.IntegerField(null=True, blank=True)
-    workflow_version = models.PositiveSmallIntegerField(default=1)
     row_version = models.PositiveIntegerField(default=0)
     submitted_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -79,7 +53,12 @@ class TuitionExemptionApplication(models.Model):
         unique_together = [("student", "round")]
 
     def __str__(self):
-        return f"MGHP #{self.pk} — {self.student_code}"
+        return f"MGHP #{self.pk} — SV {self.student_id}"
+
+    @property
+    def documents(self):
+        """Giấy tờ của đơn — bảng giấy tờ nối với đơn qua event đã nộp giấy đó."""
+        return TuitionExemptionDocument.objects.filter(event__application_id=self.pk)
 
 
 class TuitionExemptionApplicationCategory(models.Model):
@@ -154,8 +133,7 @@ class TuitionExemptionDocument(models.Model):
     `expires_at` sau khi cán bộ xác nhận là của Dashboard."""
 
     id = models.BigAutoField(primary_key=True)
-    application = models.ForeignKey(TuitionExemptionApplication, on_delete=models.DO_NOTHING,
-                                    related_name="documents")
+    # Đơn của giấy = event.application (không lưu lại application_id).
     application_category = models.ForeignKey(TuitionExemptionApplicationCategory,
                                              on_delete=models.DO_NOTHING, null=True, blank=True,
                                              related_name="documents")

@@ -297,21 +297,6 @@ const dictionary: Dictionary = {
   'Ảnh chép từ đơn đăng ký BHYT tại trường, không thay đổi được.': 'Images copied from your university health insurance application; they cannot be changed.',
   'Các ảnh này được giữ nguyên. Chỉ chọn ảnh mới trong biểu mẫu khi muốn thay thế.': 'These images are kept. Choose a new one in the form only to replace it.',
   'Đồng Nai': 'Dong Nai',
-  'Đến {validUntil}': 'Until {validUntil}',
-  'Từ {validFrom}': 'From {validFrom}',
-  'Sinh viên tạo yêu cầu tại mục "Tạo yêu cầu mới" trong trường hợp cần cập nhật thông tin': 'If this information needs updating, create a request under "New request"',
-  'Tham gia Bảo hiểm Y tế': 'Join health insurance',
-  'Đã tham gia BHYT tại nơi khác?': 'Already insured elsewhere?',
-  'Khai thông tin thẻ để nhà trường kiểm tra và xác nhận.': 'Declare your card details so the university can check and confirm them.',
-  'Khai thông tin tại nơi khác': 'Declare insurance from elsewhere',
-  'Chỉ áp dụng khi đã có thẻ BHYT mua tại trường: đơn đăng ký tại trường đã Phát hành hoặc thẻ diện ĐHQT còn hạn.': 'Only if you have a health insurance card bought through the university: an application marked Issued, or a valid card in the International University category.',
-  '{name} · hạn cuối {endDate}. Thông tin lấy từ thẻ BHYT mua tại trường của bạn.': '{name} · deadline {endDate}. The information comes from the health insurance card you bought through the university.',
-  'Gửi yêu cầu đổi nơi KCB': 'Request a change of care facility',
-  'Sinh viên có thể đăng ký mua mới hoặc gia hạn BHYT tại trường vào các đợt theo quy định.': 'You can buy or renew health insurance through the university during the set rounds.',
-  'Hạn cuối đăng ký: {endDate}': 'Registration deadline: {endDate}',
-  'Ảnh thẻ BHYT': 'Health insurance card photo',
-  'Tải lên ảnh thẻ BHYT': 'Upload a photo of your health insurance card',
-  'Thẻ BHYT cũ': 'Old health insurance card',
 };
 
 export default dictionary;

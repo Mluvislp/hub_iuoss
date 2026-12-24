@@ -209,6 +209,8 @@ export function RegisterForm({ member, banks, onRegistered }: {
   const reg = member.registration;
   const code = member.student.student_code;
   const proxy = member.bank?.proxy ? member.bank : null;
+  // Mở lại đăng ký riêng sau hạn ảnh ⇒ đăng ký không kèm ảnh.
+  const photoOpen = reg.photo_open !== false;
 
   async function submit() {
     if (!receipt) {
@@ -236,23 +238,27 @@ export function RegisterForm({ member, banks, onRegistered }: {
         <h3 className="mt-1 font-display text-[1.9rem] font-semibold leading-tight text-[#0f2a5c]">{t('Đăng ký tham dự')}</h3>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className={cn('grid grid-cols-1', photoOpen && 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]')}>
         <div className="space-y-5 px-6 py-6 sm:px-8">
           {reg.status === 'cancelled' && (
             <Callout tone="slate">
               {t('Đăng ký trước đó đã được hủy{x}. Có thể đăng ký lại.', { x: reg.cancel_reviewed_at ? t(' lúc {cancelReviewedAt}', { cancelReviewedAt: dt(reg.cancel_reviewed_at) }) : '' })}
             </Callout>
           )}
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <h4 className="font-semibold text-ink">{t('Ảnh trình chiếu trên màn hình LED')}</h4>
-              <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-muted whitespace-nowrap">{t('Không bắt buộc')}</span>
-            </div>
-            <div className="mt-3"><Callout><SchoolPhotoNote /></Callout></div>
-          </div>
-          <PhotoPicker code={code} file={file} onFile={setFile} disabled={busy} />
+          {photoOpen && (
+            <>
+              <div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h4 className="font-semibold text-ink">{t('Ảnh trình chiếu trên màn hình LED')}</h4>
+                  <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-muted whitespace-nowrap">{t('Không bắt buộc')}</span>
+                </div>
+                <div className="mt-3"><Callout><SchoolPhotoNote /></Callout></div>
+              </div>
+              <PhotoPicker code={code} file={file} onFile={setFile} disabled={busy} />
+            </>
+          )}
 
-          <div id="the-chan" className="scroll-mt-24 border-t border-line pt-5 space-y-4">
+          <div id="the-chan" className={cn('scroll-mt-24 space-y-4', photoOpen && 'border-t border-line pt-5')}>
             <div className="flex items-baseline justify-between gap-3">
               <h4 className="font-semibold text-ink">{t('Tiền thế chân lễ phục')}</h4>
               <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 whitespace-nowrap">{t('Bắt buộc')}</span>
@@ -312,10 +318,12 @@ export function RegisterForm({ member, banks, onRegistered }: {
           </div>
         </div>
 
-        <aside className="border-t lg:border-t-0 lg:border-l border-line bg-[#fbfcfe] px-6 py-6 sm:px-8">
-          <p className={g.eyebrow}>{t('Yêu cầu về ảnh')}</p>
-          <div className="mt-4"><PhotoGuidelines /></div>
-        </aside>
+        {photoOpen && (
+          <aside className="border-t lg:border-t-0 lg:border-l border-line bg-[#fbfcfe] px-6 py-6 sm:px-8">
+            <p className={g.eyebrow}>{t('Yêu cầu về ảnh')}</p>
+            <div className="mt-4"><PhotoGuidelines /></div>
+          </aside>
+        )}
       </div>
     </div>
   );

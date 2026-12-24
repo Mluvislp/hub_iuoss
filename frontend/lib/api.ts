@@ -140,6 +140,10 @@ async function requestMultipart<T>(
     });
   }
 
+  if (res.status === 413) {
+    throw new ApiError(413, { detail: 'Tổng dung lượng ảnh tải lên quá lớn. Vui lòng chọn ảnh nhẹ hơn rồi gửi lại.' });
+  }
+
   const data = res.headers.get('Content-Type')?.includes('application/json')
     ? await res.json()
     : {};
@@ -148,10 +152,6 @@ async function requestMultipart<T>(
     clearAuth();
     toLogin();
     throw new ApiError(401, { detail: 'Phiên đăng nhập hết hạn' });
-  }
-
-  if (res.status === 413) {
-    throw new ApiError(413, { detail: 'Tổng dung lượng ảnh tải lên quá lớn. Vui lòng chọn ảnh nhẹ hơn rồi gửi lại.' });
   }
 
   if (!res.ok) throw new ApiError(res.status, data as Record<string, unknown>);

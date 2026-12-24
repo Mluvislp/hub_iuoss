@@ -813,10 +813,10 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
       : t('Khai thông tin - Mua BHYT năm {year}{x}', { year: year ?? "", x: config?.name ? ` - ${config.name}` : "" });
   const windowInfo = submitted?.window ?? (config ? { start_date: config.start_date, end_date: config.end_date, can_edit: config.status === 'open' } : null);
   const imageSlots = ([
-    { name: "cccd_image", label: "Ảnh VNeID/CCCD mặt trước", emptyText: "Tải lên mặt trước", Icon: Plus, tone: "bg-slate-100 text-slate-500" },
-    { name: "cccd_image_back", label: "Ảnh VNeID/CCCD mặt sau", emptyText: "Tải lên mặt sau", Icon: Plus, tone: "bg-slate-100 text-slate-500" },
-    { name: "payment_receipt_image", label: "Bill chuyển khoản", emptyText: "Tải lên biên lai", Icon: CreditCard, tone: "bg-slate-100 text-slate-500" },
-    { name: "bhyt_image", label: "Ảnh thẻ BHYT", hint: "(VssID/VNeID)", emptyText: "Tải lên ảnh thẻ BHYT", Icon: FileText, tone: "bg-slate-100 text-slate-500" },
+    { name: "cccd_image", label: t('Ảnh VNeID/CCCD mặt trước'), emptyText: t('Tải lên mặt trước'), Icon: Plus, tone: "bg-slate-100 text-slate-500" },
+    { name: "cccd_image_back", label: t('Ảnh VNeID/CCCD mặt sau'), emptyText: t('Tải lên mặt sau'), Icon: Plus, tone: "bg-slate-100 text-slate-500" },
+    { name: "payment_receipt_image", label: t('Bill chuyển khoản'), emptyText: t('Tải lên biên lai'), Icon: CreditCard, tone: "bg-slate-100 text-slate-500" },
+    { name: "bhyt_image", label: t('Ảnh BHYT tại VssID/VNeID'), emptyText: t('Tải lên ảnh BHYT'), Icon: FileText, tone: "bg-slate-100 text-slate-500" },
   ] as const).filter((slot) => hospitalChange
     // Ảnh chép từ đơn tại trường: chỉ hiện ảnh đơn đó thực sự có.
     ? !!submittedImages[slot.name]
@@ -1463,9 +1463,8 @@ function InsuranceRegistrationForm({ mode }: { mode: InsuranceFormMode }) {
                   return (
                     <ImageField
                       key={slot.name}
-                      label={slot.label}
-                      hint={"hint" in slot ? slot.hint : undefined}
-                      emptyText={slot.emptyText}
+                      label={t(slot.label)}
+                      emptyText={t(slot.emptyText)}
                       Icon={slot.Icon}
                       tone={slot.tone}
                       existingUrl={submittedImages[slot.name]}

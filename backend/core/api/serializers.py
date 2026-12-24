@@ -158,7 +158,7 @@ class InsuranceRegistrationSerializer(serializers.Serializer):
       ethnicity, phone_number, social_insurance_number, citizen_id,
       permanent_*, temporary_*
     - Bệnh viện KCB: hospital_code
-    - Bốn ảnh bắt buộc: hai mặt CCCD, thẻ BHYT cũ và biên lai thanh toán.
+    - Bốn ảnh bắt buộc: hai mặt CCCD, ảnh BHYT tại VssID/VNeID và biên lai thanh toán.
     """
 
     registration_year = serializers.IntegerField(
@@ -214,9 +214,9 @@ class InsuranceRegistrationSerializer(serializers.Serializer):
         "invalid": "Vui lòng đính kèm ảnh CCCD mặt sau.",
     })
     bhyt_image = serializers.FileField(required=True, error_messages={
-        "required": "Vui lòng đính kèm ảnh thẻ BHYT.",
-        "null": "Vui lòng đính kèm ảnh thẻ BHYT.",
-        "invalid": "Vui lòng đính kèm ảnh thẻ BHYT.",
+        "required": "Vui lòng đính kèm ảnh BHYT tại VssID/VNeID.",
+        "null": "Vui lòng đính kèm ảnh BHYT tại VssID/VNeID.",
+        "invalid": "Vui lòng đính kèm ảnh BHYT tại VssID/VNeID.",
     })
     # Chuỗi thô đọc từ mã QR trên ảnh CCCD, do trình duyệt giải mã. Trình duyệt
     # thử cả hai mặt (CCCD gắn chip in ở mặt trước, thẻ Căn cước mẫu mới in ở
@@ -288,7 +288,7 @@ class InsuranceRegistrationSerializer(serializers.Serializer):
         return self._validate_file(value, "Ảnh CCCD mặt sau")
 
     def validate_bhyt_image(self, value):
-        return self._validate_file(value, "Ảnh thẻ BHYT")
+        return self._validate_file(value, "Ảnh BHYT tại VssID/VNeID")
 
     def validate_payment_receipt_image(self, value):
         return self._validate_file(value, "Ảnh biên lai thanh toán")
@@ -308,30 +308,14 @@ class TuitionExemptionSubmitSerializer(serializers.Serializer):
     """
 
     request_key = serializers.CharField(max_length=80)
-    # Thông tin cá nhân (ảnh chụp lúc nộp)
-    full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    student_code = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    date_of_birth = serializers.DateField(required=False, allow_null=True)
+    # Ô hồ sơ SV sửa được — khác hồ sơ thì thành yêu cầu chờ duyệt, không lưu vào đơn
     citizen_id = serializers.CharField(max_length=20, required=False, allow_blank=True)
     citizen_id_issued_on = serializers.DateField(required=False, allow_null=True)
-    class_code = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    department_code = serializers.CharField(max_length=32, required=False, allow_blank=True)
     phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
-    # Tài khoản nhận hoàn tiền
     bank_account_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    bank_account_holder = serializers.CharField(max_length=255, required=False, allow_blank=True)
     bank_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    # Cha mẹ / người giám hộ
-    father_full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    father_phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
-    mother_full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    mother_phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
-    guardian_full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    guardian_phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    # Lưu trong đơn (hồ sơ không có)
     guardian_relationship = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    # Thường trú
-    permanent_address = serializers.CharField(max_length=500, required=False, allow_blank=True)
-    permanent_ward_code = serializers.CharField(max_length=5, required=False, allow_blank=True)
     # Ghi chú + đối tượng
     previous_review_note = serializers.CharField(max_length=500, required=False, allow_blank=True)
     category_codes = serializers.ListField(child=serializers.CharField(max_length=32), required=False)

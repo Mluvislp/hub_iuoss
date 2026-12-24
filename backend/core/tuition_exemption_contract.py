@@ -13,6 +13,7 @@ bảng application_categories vẫn N–N để không đổi schema). Cán bộ
 import hashlib
 import json
 import re
+from datetime import date, datetime
 
 # ── Trạng thái đơn — cùng khuôn BHYT (ĐHQT xử lý → Chờ BHXH → Phát hành / Từ chối) ──
 STATUS_LABELS = {
@@ -65,7 +66,6 @@ EVENT_LABELS = {
     'COMPLETED': 'Hoàn thành',
     'REJECTED': 'Từ chối',
     'REOPENED': 'Mở lại đơn',
-    'BANK_SYNCED': 'Cập nhật tài khoản vào hồ sơ',
     # Event của bộ trạng thái cũ (trước 06/10/2026) — giữ nhãn để timeline đơn cũ đọc được.
     'REVIEW_STARTED': 'Bắt đầu xét',
     'CATEGORY_REVIEWED': 'Xét đối tượng',
@@ -145,80 +145,33 @@ def validate_reason(code, text):
 # ── Kiểm dữ liệu form nộp đơn ────────────────────────────────────────────────
 PHONE_RE = re.compile(r'0\d{9}')
 CITIZEN_ID_RE = re.compile(r'\d{12}')
-BANK_ACCOUNT_RE = re.compile(r'[0-9A-Za-z]{4,30}')
 
-TEXT_FIELDS = (
-    'full_name', 'student_code', 'citizen_id', 'class_code', 'department_code',
-    'phone_number', 'bank_account_number', 'bank_account_holder', 'bank_name',
-    'father_full_name', 'father_phone', 'mother_full_name', 'mother_phone',
-    'guardian_full_name', 'guardian_phone', 'guardian_relationship',
-    'permanent_address', 'permanent_ward_code', 'previous_review_note',
-)
-REQUIRED_FIELDS = {   # tên ô viết như trong câu "Nhập …"
-    'full_name': 'họ và tên',
-    'student_code': 'MSSV',
+# Ô hồ sơ bắt buộc phải có khi nộp đơn (tên ô viết như trong câu "Nhập …"). Đơn KHÔNG lưu lại các ô
+# này: đọc từ hồ sơ SV; SV sửa trên form thì Hub gửi vào hàng chờ duyệt "Thông tin cá nhân".
+REQUIRED_PROFILE_FIELDS = {
     'citizen_id': 'số CCCD',
+    'citizen_id_issued_on': 'ngày cấp CCCD',
     'phone_number': 'số điện thoại',
     'bank_account_number': 'số tài khoản',
-    'bank_account_holder': 'tên chủ tài khoản',
     'bank_name': 'tên ngân hàng',
-    'permanent_address': 'địa chỉ thường trú',
 }
+# Ô lưu trong đơn (hồ sơ SV không có) → độ dài tối đa.
+APPLICATION_TEXT_FIELDS = {'guardian_relationship': 64, 'previous_review_note': 500}
 
 
 def _digits(value):
     return re.sub(r'[\s.\-]', '', value or '')
 
 
-def validate_application(data, today):
-    """Kiểm + chuẩn hóa dữ liệu form nộp đơn. `today` (date, giờ VN) do app truyền vì
-    file này không phụ thuộc Django.
+def clean_application(data):
+    """Chuẩn hóa các ô lưu trong đơn: {tên: chữ hoặc ''}."""
+    return {field: ' '.join(str(data.get(field) or '').split())[:limit]
+            for field, limit in APPLICATION_TEXT_FIELDS.items()}
 
-    Trả dict đã chuẩn hóa. Lỗi → WorkflowError có thuộc tính `errors` =
-    {field: [thông báo]} để form tô đỏ đúng ô.
-    """
-    out, errors = {}, {}
-    for field in TEXT_FIELDS:
-        value = data.get(field)
-        out[field] = ' '.join(str(value).split()) if value not in (None, '') else ''
-    for field, label in REQUIRED_FIELDS.items():
-        if not out[field]:
-            errors[field] = [f'Nhập {label}.']
 
-    out['citizen_id'] = _digits(out['citizen_id'])
-    if out['citizen_id'] and not CITIZEN_ID_RE.fullmatch(out['citizen_id']):
-        errors['citizen_id'] = ['Số CCCD gồm đúng 12 chữ số.']
-    for field in ('phone_number', 'father_phone', 'mother_phone', 'guardian_phone'):
-        out[field] = _digits(out[field])
-        if out[field] and not PHONE_RE.fullmatch(out[field]):
-            errors[field] = ['Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.']
-    out['bank_account_number'] = _digits(out['bank_account_number'])
-    if out['bank_account_number'] and not BANK_ACCOUNT_RE.fullmatch(out['bank_account_number']):
-        errors['bank_account_number'] = ['Số tài khoản chỉ gồm chữ và số (4–30 ký tự).']
-    out['bank_account_holder'] = out['bank_account_holder'].upper()
-
-    issued = data.get('citizen_id_issued_on')
-    if not issued:
-        errors['citizen_id_issued_on'] = ['Nhập ngày cấp CCCD.']
-    elif issued > today:
-        errors['citizen_id_issued_on'] = ['Ngày cấp CCCD không được sau hôm nay.']
-    out['citizen_id_issued_on'] = issued
-    out['date_of_birth'] = data.get('date_of_birth')
-
-    if not any(out[f] for f in ('father_full_name', 'mother_full_name', 'guardian_full_name')):
-        errors['father_full_name'] = ['Nhập họ tên cha, mẹ hoặc người giám hộ.']
-    for name, phone in (('father_full_name', 'father_phone'), ('mother_full_name', 'mother_phone'),
-                        ('guardian_full_name', 'guardian_phone')):
-        if out[name] and not out[phone] and phone not in errors:
-            errors[phone] = ['Nhập số điện thoại đi kèm họ tên.']
-    if out['guardian_full_name'] and not out['guardian_relationship']:
-        errors['guardian_relationship'] = ['Ghi quan hệ của người giám hộ với sinh viên.']
-
-    if errors:
-        exc = WorkflowError('Thông tin chưa hợp lệ, kiểm tra các ô được đánh dấu.')
-        exc.errors = errors
-        raise exc
-    return out
+def missing_profile_fields(fields):
+    """{ô: ['Nhập …']} cho các ô hồ sơ bắt buộc còn trống."""
+    return {f: [f'Nhập {label}.'] for f, label in REQUIRED_PROFILE_FIELDS.items() if not fields.get(f)}
 
 
 MAX_CATEGORIES_PER_APPLICATION = 1
@@ -242,10 +195,82 @@ def validate_categories(selected_codes, active_codes):
 # ── Thông tin riêng theo đối tượng (cột category_details) ────────────────────
 # Frontend Hub dựng ô nhập từ đây; Dashboard hiển thị nhãn từ đây. Thêm trường cho một
 # đối tượng = thêm vào dict này (không phải ALTER — cột là JSON).
-#   type: text | textarea | checkbox ; required: bắt buộc nhập ; max: độ dài tối đa
+#   type: text | textarea | checkbox | select | date | percent
+#   required: bắt buộc nhập ; max: độ dài tối đa ; help: dòng hướng dẫn dưới nhãn
+#   options: [{value, label}] cho select (giá trị gửi lên PHẢI nằm trong danh sách)
+#   format: 'phone' | 'citizen_id' — kiểm định dạng như form chính
 #   system: True — HỆ THỐNG điền (không hiện ô cho SV, bỏ qua giá trị SV gửi lên), chỉ để
 #           lưu lại căn cứ và hiển thị cho cán bộ.
+PARENT_OPTIONS = [{'value': 'father', 'label': 'Cha'}, {'value': 'mother', 'label': 'Mẹ'}]
+
+# Nhóm người có công theo Pháp lệnh Ưu đãi người có công với cách mạng (đối chiếu giấy tờ khi xét).
+NCC_TYPE_OPTIONS = [{'value': v, 'label': v} for v in (
+    'Người hoạt động cách mạng trước ngày 01/01/1945',
+    'Người hoạt động cách mạng từ ngày 01/01/1945 đến Tổng khởi nghĩa tháng Tám 1945',
+    'Liệt sĩ',
+    'Bà mẹ Việt Nam anh hùng',
+    'Anh hùng lực lượng vũ trang nhân dân, Anh hùng lao động trong thời kỳ kháng chiến',
+    'Thương binh, người hưởng chính sách như thương binh',
+    'Bệnh binh',
+    'Người hoạt động kháng chiến bị nhiễm chất độc hóa học',
+    'Người hoạt động cách mạng, kháng chiến bị địch bắt tù, đày',
+    'Người hoạt động kháng chiến giải phóng dân tộc, bảo vệ Tổ quốc, làm nghĩa vụ quốc tế',
+    'Người có công giúp đỡ cách mạng',
+    'Khác (ghi rõ ở phần giấy tờ)',
+)]
+
+# Dạng khuyết tật theo Luật Người khuyết tật 2010 (Điều 3).
+DISABILITY_OPTIONS = [{'value': v, 'label': v} for v in (
+    'Khuyết tật vận động', 'Khuyết tật nghe, nói', 'Khuyết tật nhìn',
+    'Khuyết tật thần kinh, tâm thần', 'Khuyết tật trí tuệ', 'Khuyết tật khác',
+)]
+
+POVERTY_OPTIONS = [{'value': 'poor', 'label': 'Hộ nghèo'}, {'value': 'near_poor', 'label': 'Hộ cận nghèo'}]
+
 CATEGORY_FIELDS = {
+    'NCC': [
+        {'name': 'ncc_relative', 'type': 'select', 'required': True, 'options': PARENT_OPTIONS,
+         'label': 'Người có công là'},
+        {'name': 'ncc_type', 'type': 'select', 'required': True, 'options': NCC_TYPE_OPTIONS,
+         'label': 'Thuộc loại người có công'},
+    ],
+    'SVKT': [
+        {'name': 'disability_type', 'type': 'select', 'required': True, 'options': DISABILITY_OPTIONS,
+         'label': 'Dạng khuyết tật'},
+    ],
+    'TSHN': [
+        {'name': 'poverty_status', 'type': 'select', 'required': True, 'options': POVERTY_OPTIONS,
+         'label': 'Diện hộ nghèo / cận nghèo'},
+    ],
+    'MC1': [
+        {'name': 'mc1_deceased_parent', 'type': 'select', 'required': True, 'options': PARENT_OPTIONS,
+         'label': 'Cha hoặc mẹ đã mất'},
+    ],
+    'ACE': [
+        {'name': 'ace_full_name', 'type': 'text', 'required': True, 'max': 255,
+         'label': 'Họ và tên anh, chị, em ruột đang học tại trường'},
+        {'name': 'ace_student_code', 'type': 'text', 'required': True, 'max': 20,
+         'label': 'MSSV của anh, chị, em'},
+        {'name': 'ace_phone', 'type': 'text', 'required': True, 'format': 'phone',
+         'label': 'Số điện thoại của anh, chị, em'},
+        {'name': 'ace_citizen_id', 'type': 'text', 'required': True, 'format': 'citizen_id',
+         'label': 'Số CCCD của anh, chị, em'},
+        {'name': 'ace_birth_date', 'type': 'date', 'required': True,
+         'label': 'Ngày tháng năm sinh của anh, chị, em'},
+    ],
+    'CVC': [
+        {'name': 'cvc_parent_name', 'type': 'text', 'required': True, 'max': 255,
+         'label': 'Họ và tên cha hoặc mẹ là cán bộ viên chức của trường'},
+        {'name': 'cvc_staff_code', 'type': 'text', 'required': True, 'max': 30,
+         'label': 'Mã số cán bộ'},
+        {'name': 'cvc_start_date', 'type': 'date', 'required': True,
+         'label': 'Thời gian bắt đầu công tác tại trường (dd/mm/yyyy)',
+         'help': 'Dưới 1 năm: chưa đủ điều kiện · từ 1 đến dưới 3 năm: hỗ trợ 20% · từ 3 năm trở lên: hỗ trợ 30%.'},
+        # Hệ thống tính từ ngày bắt đầu công tác lúc nộp đơn (cvc_percent) — Dashboard dùng làm
+        # mức % của đơn vì đối tượng CVC không có mức cố định.
+        {'name': 'cvc_tenure', 'type': 'text', 'system': True, 'label': 'Thời gian công tác tính đến lúc nộp đơn'},
+        {'name': 'cvc_percent', 'type': 'percent', 'system': True, 'label': 'Mức hỗ trợ theo thời gian công tác'},
+    ],
     'TSKK': [
         # Từ 05/11/2026: tra xã thường trú trong hồ sơ SV với danh sách xã ĐBKK
         # (tuition_special_area_wards) — SV không tự khai nữa.
@@ -264,15 +289,65 @@ CATEGORY_FIELDS = {
     ],
     'KHAC': [
         {'name': 'circumstance', 'type': 'textarea', 'required': True, 'max': 2000,
-         'label': 'Hoàn cảnh, căn cứ đề nghị miễn giảm học phí'},
+         'label': 'Mô tả chi tiết hoàn cảnh gia đình',
+         'help': 'Chép lại nội dung phần mô tả hoàn cảnh gia đình trong đơn giấy bạn nộp '
+                 '(hồ sơ giấy cũng yêu cầu khai phần này) — chỉ cần copy lại vào ô này.'},
     ],
 }
 # Đối tượng bắt buộc là người dân tộc thiểu số (theo hồ sơ SV — students.ethnicity).
-ETHNIC_MINORITY_CATEGORIES = {'TSKK'}
+ETHNIC_MINORITY_CATEGORIES = {'TSKK', 'TSHN'}
 # Đối tượng vùng đặc biệt khó khăn: hệ thống loại SV có xã thường trú (hồ sơ) không thuộc
 # danh sách xã ĐBKK / biên giới (tuition_special_area_wards).
 SPECIAL_AREA_CATEGORIES = {'TSKK'}
+# Đối tượng dân tộc thiểu số RẤT ÍT NGƯỜI: dân tộc trong hồ sơ SV phải nằm trong danh sách do
+# cán bộ nhập (tuition_rare_ethnicities, khóa là mã dân tộc 2 ký tự).
+RARE_ETHNIC_CATEGORIES = {'TSIN'}
 KINH_CODE = '01'
+
+# Con CBVC: mức hỗ trợ theo thời gian công tác của cha/mẹ tại trường.
+CVC_MIN_YEARS = 1
+CVC_TIERS = ((3, 30), (1, 20))   # (số năm tối thiểu, %) — xét từ cao xuống thấp
+
+
+def parse_date(value):
+    """'2024-09-01' hoặc '01/09/2024' (hoặc date/datetime) → date; không hiểu được → None."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value or '').strip()
+    if len(text) > 10 and text[10] in ' T':   # '2024-09-01 00:00:00' (ô ngày của Excel)
+        text = text[:10]
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y'):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def full_years_between(start, today):
+    """Số năm TRÒN từ `start` đến `today` theo ngày kỷ niệm (không chia ngày cho 365)."""
+    years = today.year - start.year
+    if (today.month, today.day) < (start.month, start.day):
+        years -= 1
+    return years
+
+
+def cvc_percent(start, today):
+    """% hỗ trợ của con CBVC theo thời gian công tác: dưới 1 năm → None (chưa đủ điều kiện),
+    1 đến dưới 3 năm → 20, từ 3 năm → 30."""
+    years = full_years_between(start, today)
+    for min_years, percent in CVC_TIERS:
+        if years >= min_years:
+            return percent
+    return None
+
+
+def cvc_tenure_label(start, today):
+    months = (today.year - start.year) * 12 + today.month - start.month - (1 if today.day < start.day else 0)
+    years, months = divmod(max(months, 0), 12)
+    return f'{years} năm {months} tháng'
 
 
 def ethnicity_code(ethnicity):
@@ -317,12 +392,14 @@ def special_area_reason(in_list, ward_label):
     return None
 
 
-def clean_category_details(code, raw, ethnicity, special_area=None, ward_label=''):
+def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='', rare_ethnic=None, today=None):
     """Kiểm thông tin riêng của đối tượng `code`.
 
     `special_area` / `ward_label`: xã thường trú của SV (bảng student_addresses) có trong
     danh sách xã ĐBKK không, và tên xã đó — app tra rồi truyền vào (file này không đụng DB).
     Chỉ dùng cho đối tượng thuộc SPECIAL_AREA_CATEGORIES.
+    `rare_ethnic`: dân tộc trong hồ sơ có nằm trong danh sách dân tộc rất ít người không
+    (chỉ dùng cho RARE_ETHNIC_CATEGORIES). `today`: ngày tính thời gian công tác của CVC.
 
     Trả (details, errors, ineligible):
       details    — dict đã chuẩn hóa để lưu (rỗng nếu đối tượng không có trường riêng)
@@ -341,10 +418,30 @@ def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='
         value = str(raw.get(name) or '').strip()
         if f['type'] == 'text':
             value = ' '.join(value.split())
+        if f['type'] == 'select':
+            # Nhận cả nhãn (file Excel nạp danh sách đang hưởng ghi chữ, không ghi mã).
+            by_label = {o['label'].casefold(): o['value'] for o in f['options']}
+            value = by_label.get(value.casefold(), value)
+        if f.get('format') in ('phone', 'citizen_id'):
+            value = _digits(value)
         if f.get('max') and len(value) > f['max']:
             errors[name] = [f'Tối đa {f["max"]} ký tự.']
         elif f.get('required') and not value:
-            errors[name] = ['Vui lòng nhập thông tin này.']
+            errors[name] = ['Vui lòng nhập thông tin này.' if f['type'] != 'select' else 'Vui lòng chọn một mục.']
+        elif value and f['type'] == 'select' and value not in {o['value'] for o in f['options']}:
+            errors[name] = ['Lựa chọn không hợp lệ.']
+        elif value and f.get('format') == 'phone' and not PHONE_RE.fullmatch(value):
+            errors[name] = ['Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.']
+        elif value and f.get('format') == 'citizen_id' and not CITIZEN_ID_RE.fullmatch(value):
+            errors[name] = ['Số CCCD gồm đúng 12 chữ số.']
+        elif value and f['type'] == 'date':
+            parsed = parse_date(value)
+            if parsed is None:
+                errors[name] = ['Nhập ngày theo định dạng dd/mm/yyyy.']
+            elif parsed > (today or date.today()):
+                errors[name] = ['Ngày không được sau hôm nay.']
+            else:
+                value = parsed.isoformat()
         details[name] = value
 
     if code in ETHNIC_MINORITY_CATEGORIES:
@@ -353,6 +450,24 @@ def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='
             ineligible.append('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)')
         elif not minority:
             ineligible.append(f'không thuộc dân tộc thiểu số (hồ sơ ghi: {ethnicity_name(ethnicity) or "Kinh"})')
+
+    if code in RARE_ETHNIC_CATEGORIES:
+        if not ethnicity_code(ethnicity):
+            ineligible.append('hồ sơ chưa có thông tin dân tộc (liên hệ Phòng CTSV để cập nhật)')
+        elif not rare_ethnic:
+            ineligible.append(f'dân tộc {ethnicity_name(ethnicity)} không nằm trong danh sách dân tộc '
+                              'thiểu số rất ít người của Nhà trường')
+
+    if code == 'CVC':
+        start = parse_date(details.get('cvc_start_date'))
+        if start is not None and 'cvc_start_date' not in errors:
+            now = today or date.today()
+            percent = cvc_percent(start, now)
+            details['cvc_tenure'] = cvc_tenure_label(start, now)
+            details['cvc_percent'] = percent
+            if percent is None:
+                ineligible.append(f'thời gian công tác của cha/mẹ tại trường chưa đủ {CVC_MIN_YEARS} năm '
+                                  f'(tính đến {now.strftime("%d/%m/%Y")}: {details["cvc_tenure"]})')
 
     if code in SPECIAL_AREA_CATEGORIES:
         details['self_special_area'] = bool(special_area)
@@ -376,6 +491,18 @@ def ineligible_message(code, reasons):
     return f'Sinh viên không đủ điều kiện hưởng đối tượng {code} do ' + '; '.join(reasons) + '.'
 
 
+def inactive_category_message(names):
+    """Diện SV từng hưởng nhưng cán bộ đã tắt — không gia hạn được (Hub chặn, báo SV)."""
+    return (f'Diện {", ".join(f"“{n}”" for n in names)} không còn được hưởng, vui lòng liên hệ '
+            f'Phòng Công tác Sinh viên.')
+
+
+def submission_kind_for(mode):
+    """Loại đơn theo chế độ của diện SV chọn: diện chưa từng hưởng ('new') là nộp lần đầu,
+    kể cả khi SV đang hưởng diện khác; 'confirm' / 'supplement' là gia hạn."""
+    return 'first_time' if mode in (None, 'new') else 'previously_reviewed'
+
+
 def details_display(code, details):
     """[(nhãn, giá trị chữ)] để hiển thị thông tin riêng (Dashboard, Hub, Excel)."""
     rows = []
@@ -383,6 +510,13 @@ def details_display(code, details):
         value = (details or {}).get(f['name'])
         if f['type'] == 'checkbox':
             value = 'Có' if value else 'Không'
+        elif f['type'] == 'select':
+            value = {o['value']: o['label'] for o in f['options']}.get(value, value)
+        elif f['type'] == 'date' and value:
+            parsed = parse_date(value)
+            value = parsed.strftime('%d/%m/%Y') if parsed else value
+        elif f['type'] == 'percent' and value not in (None, ''):
+            value = f'{value}%'
         if value not in (None, ''):
             rows.append((f['label'], value))
     return rows

@@ -14,10 +14,10 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 |---|---|---|
 | `FEATURE_DOCUMENT_REQUESTS` | `not IS_PRODUCTION` | `/dashboard/requests/*`, `/api/requests/*`, khối yêu cầu gần đây ở trang chủ |
 | `FEATURE_HEALTH_CHECK` | **bật** mọi môi trường | `/dashboard/kham-suc-khoe`, `/api/health-check/*` |
+| `FEATURE_TUITION_WAIVER` | `not IS_PRODUCTION` | `/dashboard/mien-giam-hoc-phi/*`, `/api/tuition-exemption/*` (Dashboard `/tuition/` không bị cờ chặn) |
 | `FEATURE_SUPPORT_TICKETS` | `not IS_PRODUCTION` (Dashboard có cờ cùng tên) | `/dashboard/hoi-dap/*`, `/api/tickets/*` |
 | `FEATURE_PERSONAL_INFO` | `not IS_PRODUCTION` | `/dashboard/thong-tin-ca-nhan`, `/api/personal-info/` |
 | `FEATURE_DIPLOMA` | `not IS_PRODUCTION` | `/dashboard/bang-tot-nghiep`, `/api/diploma/*` |
-| `FEATURE_TUITION_WAIVER` (nhánh sandbox) | `not IS_PRODUCTION` | `/dashboard/mien-giam-hoc-phi/*`, `/api/tuition-exemption/*` |
 | `FEATURE_DIRECT_SUBMISSIONS` | `not IS_PRODUCTION` | `/dashboard/nap-giay-to/*`, `/api/submissions/*` |
 | `FEATURE_VOLUNTEER_EVENTS` | `not IS_PRODUCTION` | `/dashboard/su-kien/*`, `/api/volunteer-events/*` |
 | `FEATURE_CIVIC_ACTIVITIES` | `not IS_PRODUCTION` | `/dashboard/sinh-hoat-cong-dan/*`, `/api/civic/*`, khối SHCD trang chủ |

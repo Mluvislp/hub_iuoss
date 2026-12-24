@@ -10,7 +10,7 @@ mature, institutional. Có điểm nhấn thương hiệu (xanh) và thân thi�
 - **Radius 8px** (`rounded-lg`) cho card/input/button. Không bo 16–20px đại trà.
 - **Một màu hành động** = primary blue. Không dùng 2 màu CTA khác nhau.
 - **Hierarchy bằng typography/spacing + accent nhỏ**, không bằng nhiều màu/shadow.
-- **1 icon nhỏ (16px) tối đa cho mỗi title section, màu trung tính `text-slate-500`** (`accentIcon.*` giờ đều trỏ về màu này). Không icon nền pastel nhiều màu, không mỗi section một màu.
+- **1 icon nhỏ (16px) tối đa cho mỗi title section, màu trung tính `text-muted`** (#64748b; `accentIcon.*` giờ đều trỏ về màu này). Không icon nền pastel nhiều màu, không mỗi section một màu.
 - **Không tô nền màu cho khối nội dung** (16/10/2026). Hộp thông báo/ghi chú = nền trắng + viền xám + vạch trái 3px theo ngữ nghĩa (`notice.*` + `noticeIcon.*`). Ô số liệu/khối phụ = `subtle` (xám rất nhạt). Nền đỏ nhạt chỉ còn cho lỗi chặn thao tác (`notice.error`) và khối "bị từ chối".
 
 ## Design tokens (nguồn: code, KHÔNG hardcode màu rời rạc)
@@ -50,7 +50,9 @@ mature, institutional. Có điểm nhấn thương hiệu (xanh) và thân thi�
 ## Mobile (rà 16/10/2026 ở 320 / 375 / 768px)
 - `tailwind.config.ts` PHẢI quét `lib/**` — token className nằm ở `lib/ui.ts`; thiếu là class không được sinh CSS.
 - Ô lưới chứa chữ dài: thêm `min-w-0` cho item (nếu không chữ kéo giãn cột → tràn ngang).
-- Badge `whitespace-nowrap` (đã có trong `badge.base`). Bảng nhiều cột → trên điện thoại đổi sang danh sách dòng (`sm:hidden` / `hidden sm:block`) hoặc ẩn cột phụ.
+- Badge `whitespace-nowrap` (đã có trong `badge.base`). Bảng nhiều cột → trên điện thoại đổi sang danh sách dòng (`sm:hidden` / `hidden sm:block`) hoặc ẩn cột phụ. Bảng ≥6 cột trong trang có sidebar: chỉ hiện bảng từ `xl` (md/lg còn ~720px nội dung, cột bị ép) — mẫu: lịch sử đơn MGHP.
+- `lib/ui.ts` không viết mã màu rời: vạch/icon hộp thông báo dùng `success-accent` / `warning-accent` trong `tailwind.config.ts`.
+- Mở file tải qua API ở tab mới: dùng `lib/open-blob.ts` (mở tab trước khi `await`, nếu không Safari di động chặn popup).
 - Vùng chạm tối thiểu ~32px: nút icon nhỏ dùng padding + margin âm (`-m-2.5 p-2.5`) để không làm to bố cục.
 - Nút hỗ trợ nổi chiếm góc dưới phải: `main` có `pb-24` trên điện thoại; thanh dính đáy chừa `pr-16`.
 

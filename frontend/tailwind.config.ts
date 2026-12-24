@@ -28,8 +28,9 @@ const config: Config = {
           line: '#bfdbfe',
         },
         // ── Semantic (tint nhẹ theo trạng thái/section) ──
-        success: { text: '#047857', soft: '#ecfdf5', line: '#a7f3d0' },
-        warning: { text: '#b45309', soft: '#fffbeb', line: '#fde68a' },
+        // accent = vạch trái 3px + icon của hộp thông báo (notice.*, noticeIcon.*).
+        success: { text: '#047857', soft: '#ecfdf5', line: '#a7f3d0', accent: '#059669' },
+        warning: { text: '#b45309', soft: '#fffbeb', line: '#fde68a', accent: '#d97706' },
         danger: {
           DEFAULT: '#ef4444', // viền / ring của ô đang lỗi
           text: '#b91c1c',

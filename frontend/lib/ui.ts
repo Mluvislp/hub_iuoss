@@ -73,11 +73,11 @@ export const badge = {
  * Giữ các khoá cũ để không phải sửa chỗ gọi.
  */
 export const accentIcon = {
-  primary: 'text-slate-500',
-  success: 'text-slate-500',
-  warning: 'text-slate-500',
-  danger: 'text-slate-500',
-  neutral: 'text-slate-500',
+  primary: 'text-muted',
+  success: 'text-muted',
+  warning: 'text-muted',
+  danger: 'text-muted',
+  neutral: 'text-muted',
 };
 
 /**
@@ -88,21 +88,21 @@ export const accentIcon = {
 export const notice = {
   base: 'flex items-start gap-2.5 rounded-lg border border-line bg-white px-4 py-3 text-sm text-ink border-l-[3px]',
   info: 'border-l-primary',
-  warning: 'border-l-[#d97706]',
-  success: 'border-l-[#059669]',
-  neutral: 'border-l-slate-300',
+  warning: 'border-l-warning-accent',
+  success: 'border-l-success-accent',
+  neutral: 'border-l-line-strong',
   error: 'border-danger-line border-l-danger-text bg-danger-soft text-danger-text',
 };
 export const noticeIcon = {
   info: 'mt-0.5 h-4 w-4 shrink-0 text-primary',
-  warning: 'mt-0.5 h-4 w-4 shrink-0 text-[#d97706]',
-  success: 'mt-0.5 h-4 w-4 shrink-0 text-[#059669]',
-  neutral: 'mt-0.5 h-4 w-4 shrink-0 text-slate-400',
+  warning: 'mt-0.5 h-4 w-4 shrink-0 text-warning-accent',
+  success: 'mt-0.5 h-4 w-4 shrink-0 text-success-accent',
+  neutral: 'mt-0.5 h-4 w-4 shrink-0 text-faint',
   error: 'mt-0.5 h-4 w-4 shrink-0 text-danger-text',
 };
 
 /** Ô số liệu / khối phụ trong card: nền xám rất nhạt, không tô màu ngữ nghĩa. */
-export const subtle = 'rounded-lg border border-line2 bg-[#f8fafc]';
+export const subtle = 'rounded-lg border border-line2 bg-surface-subtle';
 
 // Backward-compat alias
 export const statusChip = badge.base;

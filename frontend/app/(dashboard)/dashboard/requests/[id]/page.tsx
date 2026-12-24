@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
+import { openBlobInNewTab } from '@/lib/open-blob';
 import { ui, badge, accentIcon, notice, noticeIcon } from '@/lib/ui';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 import { editHref } from '@/components/request-edit';
@@ -437,17 +438,17 @@ function SoftCopyCard({ id, code, file }: { id: number; code: string; file: { fi
     setBusy(true);
     setError('');
     try {
-      const blob = await api.requests.softCopy(id);
-      const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
       if (download) {
+        const blob = await api.requests.softCopy(id);
+        const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
         const a = document.createElement('a');
         a.href = url;
         a.download = file.filename || `${code}.pdf`;
         a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
       } else {
-        window.open(url, '_blank', 'noopener');
+        await openBlobInNewTab(() => api.requests.softCopy(id), 'application/pdf');
       }
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
       setError(t('Không tải được file. Vui lòng thử lại.'));
     } finally {

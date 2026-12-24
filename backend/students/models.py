@@ -399,6 +399,7 @@ class StudentFamilyMember(models.Model):
 
     REL_FATHER = "FATHER"
     REL_MOTHER = "MOTHER"
+    REL_GUARDIAN = "GUARDIAN"
 
     student = models.ForeignKey(
         Student, on_delete=models.DO_NOTHING,
@@ -555,8 +556,6 @@ class TuitionExemptionRound(models.Model):
 
     id = models.BigAutoField(primary_key=True)
     academic_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
-    round_no = models.PositiveSmallIntegerField(default=1)
-    title = models.CharField(max_length=255)
     description = models.TextField(null=True, blank=True)
     opens_at = models.DateTimeField()
     closes_at = models.DateTimeField()
@@ -566,6 +565,12 @@ class TuitionExemptionRound(models.Model):
         managed = False
         db_table = "tuition_exemption_rounds"
         ordering = ["-opens_at"]
+
+    @property
+    def title(self):
+        """Tên đợt suy từ học kỳ — bản đối ứng: `dashboard_iuoss/tuition/models.round_title`."""
+        t = self.academic_term
+        return f"Miễn giảm học phí Học kỳ {t.semester} - năm học {t.academic_year} - {t.academic_year + 1}"
 
 
 class TuitionExemptionBeneficiary(models.Model):
@@ -581,8 +586,8 @@ class TuitionExemptionBeneficiary(models.Model):
     status = models.CharField(max_length=16)
     source = models.CharField(max_length=16)
     last_verified_term = models.ForeignKey(AcademicTerm, on_delete=models.DO_NOTHING, related_name="+")
-    # Nạp Excel: {fields, category_code, category_details} — điền sẵn form khi SV chưa có đơn.
-    application_data = models.JSONField(null=True)
+    # Nạp Excel: thông tin riêng của diện — điền sẵn form khi SV chưa có đơn.
+    category_details = models.JSONField(null=True)
     updated_at = models.DateTimeField()
 
     class Meta:
@@ -605,7 +610,7 @@ class StudentTuitionFee(models.Model):
 
 class TuitionExemptionAward(models.Model):
     """Kết quả MGHP một SV một kỳ — Dashboard nạp từ Excel danh sách kèm quyết định
-    (`award_import_service.py`) hoặc tự tính từ đợt (`round_calc.py`, có `payable_vnd`).
+    (`award_import_service.py`) hoặc tự tính từ đợt (`round_calc.py`) — cột `source`: import | calc.
     Hub CHỈ đọc dòng của chính SV đăng nhập. Cố ý không khai cột nội bộ (lô import,
     người sửa)."""
 
@@ -615,7 +620,7 @@ class TuitionExemptionAward(models.Model):
     section_title = models.CharField(max_length=500, null=True)
     category = models.ForeignKey(TuitionExemptionCategory, on_delete=models.DO_NOTHING, null=True,
                                  related_name="+")
-    category_code = models.CharField(max_length=32, null=True)
+    # Chữ trong file Excel, chỉ có khi không khớp danh mục (category NULL).
     category_label = models.CharField(max_length=255, null=True)
     percent = models.DecimalField(max_digits=5, decimal_places=2, null=True)
     first_fee_vnd = models.BigIntegerField(null=True)
@@ -625,12 +630,13 @@ class TuitionExemptionAward(models.Model):
     decree_amount_vnd = models.BigIntegerField(null=True)
     school_support_vnd = models.BigIntegerField(null=True)
     received_vnd = models.BigIntegerField()
-    payable_vnd = models.BigIntegerField(null=True)
     payment_status = models.CharField(max_length=16, null=True)
     note = models.CharField(max_length=500, null=True)
+    # Tài khoản trong file quyết định (dòng import); dòng calc để trống → đọc từ hồ sơ SV.
     bank_account_number = models.CharField(max_length=64, null=True)
     bank_account_holder = models.CharField(max_length=255, null=True)
     bank_name = models.CharField(max_length=255, null=True)
+    source = models.CharField(max_length=16, default="import")
     updated_at = models.DateTimeField()
 
     class Meta:
@@ -649,3 +655,15 @@ class TuitionSpecialAreaWard(models.Model):
     class Meta:
         managed = False
         db_table = "tuition_special_area_wards"
+
+
+class TuitionRareEthnicity(models.Model):
+    """Dân tộc thiểu số RẤT ÍT NGƯỜI do cán bộ nhập (mã dân tộc 2 ký tự = phần NN của
+    students.ethnicity "NN_tên") — Dashboard ghi, Hub đọc để kiểm đối tượng TSIN."""
+
+    ethnicity_code = models.CharField(max_length=2, primary_key=True)
+    note = models.CharField(max_length=255, null=True)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_rare_ethnicities"

@@ -1,16 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BadgeCheck, FileText, FileUp, History, ListChecks, Loader2, Send, UserRound, X } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, FileText, FileUp, History, Info, ListChecks, Loader2, Send, UserRound } from 'lucide-react';
 import { InsuranceModal } from '@/components/insurance-modal';
 import { RejectionNotice } from '@/components/rejection-notice';
 import { useT } from '@/lib/i18n';
 import { api, ApiError, newRequestKey } from '@/lib/api';
-import { accentIcon, badge, ui } from '@/lib/ui';
+import { openBlobInNewTab } from '@/lib/open-blob';
+import { accentIcon, badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import type { TuitionExemptionApplication, TuitionExemptionAward } from '@/lib/types';
 import { AwardDetails } from './award';
-import { ErrorBox, fmtDate, fmtDateTime, MODE_BADGE, REVIEW_BADGE, REVIEW_LABEL, StatusBadge } from './shared';
+import {
+  DocumentSlot, ErrorBox, fileProblem, fmtDate, fmtDateTime, MODE_BADGE, REVIEW_BADGE, REVIEW_LABEL, StatusBadge,
+  type FileLimits,
+} from './shared';
 
 /**
  * Pop-up chi tiết một đơn Miễn giảm học phí — cùng khuôn "Chi tiết" đơn BHYT
@@ -18,19 +22,22 @@ import { ErrorBox, fmtDate, fmtDateTime, MODE_BADGE, REVIEW_BADGE, REVIEW_LABEL,
  * sai / hết hạn giấy mà đợt còn mở → bổ sung ngay trong pop-up, đơn về "Đang xử lý".
  */
 
-const SNAPSHOT_ROWS: [string, string][] = [
+const PROFILE_ROWS: [string, string][] = [
   ['citizen_id', 'Số CCCD'], ['citizen_id_issued_on', 'Ngày cấp CCCD'], ['phone_number', 'Số điện thoại'],
   ['permanent_address', 'Địa chỉ thường trú'], ['bank_account_number', 'Số tài khoản'],
-  ['bank_account_holder', 'Chủ tài khoản'], ['bank_name', 'Ngân hàng'],
+  ['bank_name', 'Ngân hàng'],
   ['father_full_name', 'Họ tên cha'], ['father_phone', 'SĐT cha'], ['mother_full_name', 'Họ tên mẹ'],
   ['mother_phone', 'SĐT mẹ'], ['guardian_full_name', 'Người giám hộ'], ['guardian_phone', 'SĐT người giám hộ'],
   ['guardian_relationship', 'Quan hệ'],
 ];
 
-const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
-
-function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
+/**
+ * Bổ sung giấy tờ — cùng ô tải giấy `DocumentSlot` với form nộp (chụp ảnh, chọn thêm, ảnh thu nhỏ, kiểm tra
+ * loại/dung lượng), để lúc bị trả về SV không phải dùng một bộ tải file kém hơn lúc nộp.
+ */
+function SupplementForm({ app, limits, saving, setSaving, onDone, onCancel }: {
   app: TuitionExemptionApplication;
+  limits?: FileLimits;
   saving: boolean;
   setSaving: (v: boolean) => void;
   onDone: (a: TuitionExemptionApplication) => void;
@@ -42,20 +49,41 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [requestKey] = useState(newRequestKey);
 
+  function focusField(name: string) {
+    // Đợi lần render có viền lỗi rồi mới focus ô chọn file của giấy đó.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[name="${CSS.escape(name)}"]`)?.focus());
+  }
+
   async function send() {
     setError('');
     setErrors({});
+    const picked = Object.entries(files).filter(([, fs]) => fs.length);
+    if (!picked.length) { setError(t('Chọn ít nhất một file để bổ sung.')); return; }
+    const broken = picked.filter(([, fs]) => fs.some((f) => fileProblem(f, limits, t)));
+    if (broken.length) {
+      setErrors(Object.fromEntries(broken.map(([k]) => [k, [t('Bỏ file bị đánh dấu đỏ rồi chọn lại.')]])));
+      setError(t('Có {count} giấy kèm file không hợp lệ.', { count: broken.length }));
+      focusField(broken[0][0]);
+      return;
+    }
+    const count = picked.reduce((n, [, fs]) => n + fs.length, 0);
+    if (limits && count > limits.max_files) { setError(t('Tối đa {maxFiles} file mỗi lần gửi. Bạn đang chọn {count} file.', { maxFiles: limits.max_files, count })); return; }
+
     const body = new FormData();
     body.set('request_key', requestKey);
     body.set('row_version', String(app.row_version));
-    Object.entries(files).forEach(([key, fs]) => fs.forEach((f) => body.append(key, f)));
-    if (![...body.keys()].some((k) => k.startsWith('doc_'))) { setError(t('Chọn ít nhất một file để bổ sung.')); return; }
+    picked.forEach(([key, fs]) => fs.forEach((f) => body.append(key, f)));
     setSaving(true);
     try {
       onDone(await api.tuitionExemption.supplement(app.id, body));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('Không gửi được hồ sơ bổ sung.'));
-      if (e instanceof ApiError && e.data.errors) setErrors(e.data.errors as Record<string, string[]>);
+      setError(e instanceof ApiError ? e.message : t('Không gửi được hồ sơ bổ sung. Kiểm tra kết nối rồi gửi lại.'));
+      if (e instanceof ApiError && e.data.errors) {
+        const errs = e.data.errors as Record<string, string[]>;
+        setErrors(errs);
+        const first = Object.keys(errs).find((k) => k.startsWith('doc_'));
+        if (first) focusField(first);
+      }
     } finally {
       setSaving(false);
     }
@@ -63,41 +91,25 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
 
   return (
     <div className="space-y-4 rounded-lg border border-line bg-white p-4">
+      <p className="text-meta text-muted">
+        {t('Chụp thẳng, rõ cả 4 góc, không lóa.')}
+        {limits && t(' PDF tối đa {maxPdfMb} MB, ảnh JPG/PNG/HEIC tối đa {maxImageMb} MB mỗi ảnh.', { maxPdfMb: limits.max_pdf_mb, maxImageMb: limits.max_image_mb })}
+      </p>
       {(app.supplement_targets ?? []).map((c) => (
         <div key={c.code} className="space-y-2">
           <div className="text-sm font-semibold text-ink">{t(c.name)}</div>
           {c.review_note && <p className="text-meta text-warning-text">{c.review_note}</p>}
           {c.documents.map((d) => {
             const key = `doc_${c.code}__${d.doc_type}`;
-            const list = files[key] ?? [];
             return (
-              <div key={key} className="rounded-lg border border-line2 bg-surface-subtle px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-[160px] flex-1 text-meta text-ink">
-                    {t(d.label)}
-                    {d.invalid_note && <span className="block text-xs text-warning-text">{t('Lý do không hợp lệ: {invalidNote}', { invalidNote: d.invalid_note })}</span>}
-                  </span>
-                  <label className={cn(ui.btnOutline, 'h-9 cursor-pointer coarse:h-11')}>
-                    <FileUp size={15} /> {list.length ? t('{count} file', { count: list.length }) : t('Chọn file')}
-                    <input type="file" multiple accept={ACCEPT} className="hidden"
-                           onChange={(e) => { const fs = Array.from(e.target.files ?? []); setFiles((cur) => ({ ...cur, [key]: fs })); e.target.value = ''; }} />
-                  </label>
-                </div>
-                {list.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5">
-                    {list.map((f, i) => (
-                      <li key={`${f.name}-${i}`} className="flex items-center gap-1.5 text-xs text-muted">
-                        <span className="truncate">{f.name}</span>
-                        <button type="button" aria-label={t('Bỏ file')} className="touch-target text-muted hover:text-danger-text"
-                                onClick={() => setFiles((cur) => ({ ...cur, [key]: list.filter((_, j) => j !== i) }))}>
-                          <X size={13} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {errors[key] && <p className="mt-1 text-xs text-danger-text">{t(errors[key][0])}</p>}
-              </div>
+              <DocumentSlot key={key} name={key} label={t(d.label)} emptyLabel={t('Chưa chọn')}
+                            required={app.status === 'awaiting_supplement' && !!d.invalid_note}
+                            note={d.invalid_note ? t('Lý do không hợp lệ: {invalidNote}', { invalidNote: d.invalid_note }) : undefined}
+                            list={files[key] ?? []} limits={limits} error={errors[key]?.[0]}
+                            onFiles={(l) => {
+                              setFiles((cur) => ({ ...cur, [key]: l }));
+                              setErrors((cur) => { const { [key]: _drop, ...rest } = cur; return rest; });
+                            }} />
             );
           })}
         </div>
@@ -117,26 +129,35 @@ function SupplementForm({ app, saving, setSaving, onDone, onCancel }: {
   );
 }
 
-function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: {
+function ApplicationBody({ app, award, limits, startSupplement, saving, setSaving, onUpdated, onError }: {
   app: TuitionExemptionApplication;
   award?: TuitionExemptionAward;
+  limits?: FileLimits;
+  /** Mở từ nút "Bổ sung / Nộp lại giấy tờ" ở trang tổng quan: hiện sẵn form, khỏi bấm lại cùng một nhãn. */
+  startSupplement?: boolean;
   saving: boolean;
   setSaving: (v: boolean) => void;
   onUpdated: (a: TuitionExemptionApplication) => void;
   onError: (msg: string) => void;
 }) {
   const t = useT();
-  const [editing, setEditing] = useState(false);
   const rejected = app.status === 'rejected';
   const awaiting = app.status === 'awaiting_supplement';
-  const snapshotRows = app.snapshot ? SNAPSHOT_ROWS.filter(([k]) => app.snapshot![k]) : [];
+  const [editing, setEditing] = useState(
+    !!startSupplement && (awaiting || (rejected && app.can_supplement && !app.supplement_overdue)));
+  const profileRows = app.profile ? PROFILE_ROWS.filter(([k]) => app.profile![k]) : [];
+
+  const [opening, setOpening] = useState<number | null>(null);
 
   async function openDocument(documentId: number) {
+    if (opening) return;
+    setOpening(documentId);
     try {
-      const blob = await api.tuitionExemption.document(app.id, documentId);
-      window.open(URL.createObjectURL(blob), '_blank');
+      await openBlobInNewTab(() => api.tuitionExemption.document(app.id, documentId));
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Không tải được giấy tờ.');
+      onError(e instanceof Error ? e.message : t('Không tải được giấy tờ.'));
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -148,7 +169,8 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
       </div>
 
       {app.supplement_pending && (
-        <p className="rounded-lg border border-primary-line bg-primary-soft px-4 py-3 text-sm text-primary-text">
+        <p className={cn(notice.base, notice.info)}>
+          <Info className={noticeIcon.info} aria-hidden="true" />
           {t('Đã gửi bổ sung — Phòng Công tác Sinh viên đang kiểm tra.')}
         </p>
       )}
@@ -165,11 +187,11 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
             ))}
           </ul>
           {editing ? (
-            <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
+            <SupplementForm key={app.row_version} app={app} limits={limits} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
-            <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-primary-text">{t('Nộp lại các giấy trên để Phòng Công tác Sinh viên xử lý tiếp đơn.')}</p>
+            <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
+              <p className="text-sm text-ink">{t('Nộp lại các giấy trên để Phòng Công tác Sinh viên xử lý tiếp đơn.')}</p>
               <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => setEditing(true)}>
                 <FileUp size={16} /> {t('Nộp lại giấy tờ')}
               </button>
@@ -183,11 +205,11 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
               {t('Đợt đã đóng nên không bổ sung được nữa. Vui lòng liên hệ Phòng Công tác Sinh viên.')}
             </p>
           ) : app.can_supplement && (editing ? (
-            <SupplementForm key={app.row_version} app={app} saving={saving} setSaving={setSaving}
+            <SupplementForm key={app.row_version} app={app} limits={limits} saving={saving} setSaving={setSaving}
                             onDone={(a) => { setEditing(false); onUpdated(a); }} onCancel={() => setEditing(false)} />
           ) : (
-            <div className="flex flex-col gap-2 rounded-lg bg-primary-soft p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-primary-text">
+            <div className={cn(subtle, 'flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between')}>
+              <p className="text-sm text-ink">
                 {t('Bổ sung giấy tờ trước {supplementClosesAt} (giờ đóng đợt) để đơn được xử lý lại.', { supplementClosesAt: fmtDateTime(app.supplement_closes_at) })}
               </p>
               <button type="button" className={cn(ui.btnPrimary, 'w-full shrink-0 sm:w-auto')} onClick={() => setEditing(true)}>
@@ -237,17 +259,26 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
         </div>
       </section>
 
-      {(snapshotRows.length > 0 || (app.category_details ?? []).length > 0) && (
+      {(profileRows.length > 0 || app.major_name || (app.category_details ?? []).length > 0) && (
         <section className={cn(ui.card, 'overflow-hidden')}>
           <div className={ui.cardHeader}>
-            <h3 className={ui.sectionTitle}><UserRound size={16} className={accentIcon.primary} />{t('Thông tin đã khai')}</h3>
+            <h3 className={ui.sectionTitle}><UserRound size={16} className={accentIcon.primary} />{t('Thông tin của bạn')}</h3>
           </div>
+          {(app.profile_pending ?? []).length > 0 && (
+            <p className="px-5 pt-3 text-meta text-muted">{t('Có thông tin bạn sửa đang chờ Phòng CTSV duyệt.')}</p>
+          )}
           <dl className="grid gap-x-8 px-5 py-2 sm:grid-cols-2">
-            {snapshotRows.map(([k, label]) => (
+            {app.major_name && (
+              <div className={ui.dtRow}>
+                <dt className={ui.dtLabel}>{t('Ngành học')}</dt>
+                <dd className={cn(ui.dtValue, 'break-words')}>{app.major_name}</dd>
+              </div>
+            )}
+            {profileRows.map(([k, label]) => (
               <div key={k} className={ui.dtRow}>
                 <dt className={ui.dtLabel}>{t(label)}</dt>
                 <dd className={cn(ui.dtValue, 'break-words')}>
-                  {k === 'citizen_id_issued_on' ? fmtDate(app.snapshot![k]) : app.snapshot![k]}
+                  {k === 'citizen_id_issued_on' ? fmtDate(app.profile![k]) : app.profile![k]}
                 </dd>
               </div>
             ))}
@@ -272,9 +303,11 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
           <ul className="divide-y divide-line2">
             {app.documents!.map((d) => (
               <li key={d.id}>
-                <button type="button" onClick={() => openDocument(d.id)}
+                <button type="button" onClick={() => openDocument(d.id)} aria-busy={opening === d.id}
                         className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-subtle">
-                  <FileText size={16} className="shrink-0 text-muted" />
+                  {opening === d.id
+                    ? <Loader2 size={16} className="shrink-0 animate-spin text-muted" aria-hidden="true" />
+                    : <FileText size={16} className="shrink-0 text-muted" aria-hidden="true" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-primary-text">{d.original_filename}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted">{d.category_code} · {t(d.doc_label)}</span>
@@ -312,10 +345,14 @@ function ApplicationBody({ app, award, saving, setSaving, onUpdated, onError }: 
   );
 }
 
-export function TuitionApplicationModal({ id, award, onClose, onUpdated }: {
+export function TuitionApplicationModal({ id, award, limits, startSupplement, onClose, onUpdated }: {
   id: number;
   /** Kết quả miễn giảm của kỳ chứa đơn (nếu Phòng CTSV đã nạp danh sách). */
   award?: TuitionExemptionAward;
+  /** Giới hạn file (từ state trang tổng quan) — có thì form bổ sung kiểm tra dung lượng ngay khi chọn. */
+  limits?: FileLimits;
+  /** Mở sẵn form bổ sung (đến từ nút "Bổ sung / Nộp lại giấy tờ"). */
+  startSupplement?: boolean;
   onClose: () => void;
   /** Gọi sau khi bổ sung thành công — trang tổng quan tải lại danh sách. */
   onUpdated?: () => void;
@@ -341,11 +378,12 @@ export function TuitionApplicationModal({ id, award, onClose, onUpdated }: {
         </div>
       )}
       {app ? (
-        <ApplicationBody app={app} award={award} saving={saving} setSaving={setSaving} onError={setError}
+        <ApplicationBody app={app} award={award} limits={limits} startSupplement={startSupplement}
+                         saving={saving} setSaving={setSaving} onError={setError}
                          onUpdated={(a) => { setApp(a); setError(''); onUpdated?.(); }} />
       ) : !error && (
-        <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
-          <Loader2 size={16} className="animate-spin" />{t('Đang tải…')}
+        <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
+          <Loader2 size={16} className="animate-spin" aria-hidden />{t('Đang tải…')}
         </p>
       )}
     </InsuranceModal>
