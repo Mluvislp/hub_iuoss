@@ -66,7 +66,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `nap-giay-to` · `/new` · `/[id]` | nạp giấy tờ trực tiếp (`FEATURE_DIRECT_SUBMISSIONS`) |
 | `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí — đợt, nộp đơn, bổ sung, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`, nhánh sandbox) |
 | `su-kien` · `/[id]` | sự kiện phòng CTSV — xem, đăng ký, sửa, hủy (`FEATURE_VOLUNTEER_EVENTS`) |
-| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm bài kiểm tra, nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
+| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz/[zid]` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm bài kiểm tra (câu chữ có thể tự chấm theo quy tắc ngay lúc nộp), nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
 
 ## Tra tài liệu
 

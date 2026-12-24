@@ -32,7 +32,7 @@ trên chính dữ liệu phòng đang giữ. Sinh viên có thể:
 - khai báo địa chỉ ngoại trú;
 - khám sức khỏe định kỳ (nộp minh chứng hoặc đăng ký khám tại trường);
 - nộp và theo dõi hồ sơ miễn giảm học phí;
-- tra kết quả sinh hoạt công dân;
+- đăng ký đợt sinh hoạt công dân, làm bài kiểm tra / nộp minh chứng của đợt và tra kết quả;
 - gửi yêu cầu giấy tờ (5 loại) và trao đổi hai chiều với chuyên viên ngay trên yêu cầu.
 
 Thành công nghĩa là: sinh viên làm xong thủ tục trên điện thoại mà không phải đến phòng,

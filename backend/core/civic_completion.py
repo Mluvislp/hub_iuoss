@@ -33,7 +33,7 @@ Câu hỏi bài kiểm tra — 6 loại của form Sự kiện CTSV (`volunteers
 `correct` theo loại: single = [id lựa chọn đúng] · multi = [mọi id đúng] ·
 short_text = [các đáp án chấp nhận, không phân biệt hoa thường] · date = ["YYYY-MM-DD"] · number = ["12.5"].
 Có `correct` ⇒ TỰ CHẤM (đúng hoàn toàn = đủ điểm câu, sai / bỏ trống = 0). short_text / date / number để trống
-`correct` và long_text ⇒ NGƯỜI CHẤM cho 0..điểm câu.
+`correct` và long_text không có quy tắc ⇒ NGƯỜI CHẤM cho 0..điểm câu.
 
 Quy tắc tự chấm (người dùng chốt 24/12/2026) — short_text (thay cho `correct`) / long_text:
     "rules": {"min_words": 30,                                     # ít nhất N tiếng (`words`)
