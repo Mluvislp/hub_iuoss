@@ -4,7 +4,7 @@
  * Trang CÔNG KHAI của một đợt sinh hoạt công dân — đích của link / QR staff chia sẻ (Dashboard → Chia sẻ).
  *
  * - Không cần đăng nhập (middleware cho qua `/sinh-hoat-cong-dan/*`). Chỉ hiện thông tin chung: loại SHCD, thời
- *   gian, buổi / ca, địa điểm, mô tả, đối tượng + thời gian đăng ký (từng nhóm). KHÔNG có kết quả, bài quiz,
+ *   gian, buổi / ca, địa điểm, mô tả, đối tượng + thời gian đăng ký (từng nhóm). KHÔNG có kết quả, bài kiểm tra,
  *   minh chứng, số chỗ đã đăng ký (API công khai không trả).
  * - Bấm Đăng ký: chưa đăng nhập ⇒ /login?next=/dashboard/sinh-hoat-cong-dan/<id>; đã đăng nhập ⇒ vào thẳng trang
  *   đợt trong Hub. Ai được đăng ký (đúng nhóm, đang thiếu loại SHCD này) do trang trong Hub xét.

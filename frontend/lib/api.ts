@@ -635,7 +635,7 @@ export const api = {
     evidence(id: number, body: FormData): Promise<import('./types').CivicSessionDetail> {
       return requestMultipart(`/civic/sessions/${id}/evidence/`, body);
     },
-    /** Ảnh minh hoạ ghi chú câu quiz — cần token nên tải qua fetch rồi dựng blob URL. */
+    /** Ảnh minh hoạ ghi chú câu hỏi kiểm tra — cần token nên tải qua fetch rồi dựng blob URL. */
     async media(path: string): Promise<Blob> {
       if (!/^\/api\/civic\/sessions\/\d+\/media\/\?key=civic\/[\w./-]+$/.test(path)) throw new Error('Đường dẫn file không hợp lệ.');
       const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });

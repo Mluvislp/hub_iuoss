@@ -292,7 +292,7 @@ class CivicCompletionHubTests(CivicHubBase):
                                                 'published': True, **win}}
         self.session.save()
         self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json')
-        # Điểm danh bắt buộc: có mặt rồi mới làm quiz / nộp minh chứng
+        # Điểm danh bắt buộc: có mặt rồi mới làm bài kiểm tra / nộp minh chứng
         P.objects.filter(session=self.session, student=self.iu).update(progress={'attendance': {'state': 'present'}})
 
     def quiz_url(self, zid='z_00000001'):
@@ -348,7 +348,7 @@ class CivicCompletionHubTests(CivicHubBase):
         self.assertEqual((r.status_code, 'Đăng ký' in r.data['detail']), (409, True))
 
     def test_quiz_and_evidence_need_attendance(self):
-        """Điểm danh bắt buộc: chưa có mặt ⇒ không có đề, không nộp quiz / minh chứng; có mặt rồi mới làm."""
+        """Điểm danh bắt buộc: chưa có mặt ⇒ không có đề, không nộp bài kiểm tra / minh chứng; có mặt rồi mới làm."""
         part = P.objects.get(session=self.session, student=self.iu)
         part.progress = {}
         part.save()

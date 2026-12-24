@@ -1,4 +1,4 @@
-"""Cách ghi nhận hoàn thành một đợt SHCD: điểm danh · bài quiz · minh chứng — luật chung hai app.
+"""Cách ghi nhận hoàn thành một đợt SHCD: điểm danh · bài kiểm tra · minh chứng — luật chung hai app.
 
 BẢN SONG SINH — giống hệt `hub_iuoss/backend/core/civic_completion.py` (Hub có test so nội dung). Không import Django.
 Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
@@ -10,10 +10,10 @@ Cấu hình đợt (`civic_sessions.completion`):
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso,
                   "published": true}}
 
-`published`: staff bấm công khai ⇒ Hub mới hiện bài quiz / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
+`published`: staff bấm công khai ⇒ Hub mới hiện bài kiểm tra / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
 cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub (Hub không lộ gì: tên, số bài).
 
-Điểm danh bắt buộc (người dùng chốt 09/12/2026): SV chỉ làm quiz / nộp minh chứng SAU KHI được điểm danh Có mặt
+Điểm danh bắt buộc (người dùng chốt 09/12/2026): SV chỉ làm bài kiểm tra / nộp minh chứng SAU KHI được điểm danh Có mặt
 (`needs_attendance`). Cấu hình cũ chưa có "attendance" vẫn được xét như có (`methods_of` luôn thêm khi có cách khác).
 
 `time_limit` (phút, trống = không giới hạn): SV bấm "Bắt đầu" thì Hub mới trả đề và ghi giờ bắt đầu vào
@@ -21,7 +21,7 @@ cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thà
 số phút nhưng không quá giờ đóng bài; Hub nhận bài tới hạn + `SUBMIT_GRACE` giây (trễ mạng), quá nữa thì từ chối. Hết
 giờ trình duyệt tự nộp phần đã làm (`partial` — bỏ qua câu bắt buộc chưa trả lời). Đổi số phút chỉ áp lượt bắt đầu sau.
 
-Câu hỏi quiz — 6 loại của form Sự kiện CTSV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
+Câu hỏi bài kiểm tra — 6 loại của form Sự kiện CTSV (`volunteers/form_schema.py`), BỎ "Tải file lên", "Có / Không",
 "Danh sách thả xuống":
     {"id": "q_…", "type": "short_text|long_text|single|multi|date|number", "title": "…",
      "required": true, "note": "…", "note_image": "civic/<đợt>/note-<uuid>.jpg", "points": 2,
@@ -44,13 +44,13 @@ Tiến độ một SV (`civic_participants.progress`):
      "manual": true,                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
      "slot_log": [{"from", "to", "by", "by_name", "at", "reason"}]}   # staff đổi buổi (tối đa 20 lần gần nhất)
 
-Bài làm quiz (câu trả lời + điểm từng câu + người chấm) nằm ở bảng riêng `civic_quiz_submissions` (một dòng mỗi SV ×
+Bài làm của bài kiểm tra (câu trả lời + điểm từng câu + người chấm) nằm ở bảng riêng `civic_quiz_submissions` (một dòng mỗi SV ×
 bài) vì sẽ rất nhiều; `progress.quizzes` chỉ giữ tóm tắt `quiz_summary()` để trang danh sách + kết luận không phải đọc bài
 làm. Mỗi lần nộp / chấm / sửa đề, app ghi bài làm xong PHẢI ghi lại tóm tắt (cùng giao dịch).
 
-SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài quiz đủ điểm đạt (câu người chấm đã chấm xong) · minh
-chứng được duyệt. Vắng ⇒ "Vắng"; một bài quiz chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
-Bài quiz chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt cách Bài quiz.
+SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài kiểm tra đủ điểm đạt (câu người chấm đã chấm xong) · minh
+chứng được duyệt. Vắng ⇒ "Vắng"; một bài kiểm tra chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
+Bài kiểm tra chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt cách Bài kiểm tra.
 """
 import re
 import secrets
@@ -58,7 +58,7 @@ from datetime import date, datetime, timedelta
 
 ATTENDANCE, QUIZ, EVIDENCE = "attendance", "quiz", "evidence"
 METHODS = (ATTENDANCE, QUIZ, EVIDENCE)
-METHOD_LABELS = {ATTENDANCE: "Điểm danh", QUIZ: "Bài quiz", EVIDENCE: "Minh chứng"}
+METHOD_LABELS = {ATTENDANCE: "Điểm danh", QUIZ: "Bài kiểm tra", EVIDENCE: "Minh chứng"}
 
 SHORT, LONG, SINGLE, MULTI, DATE, NUMBER = "short_text", "long_text", "single", "multi", "date", "number"
 QUESTION_TYPES = {
@@ -134,7 +134,7 @@ def _date(value):
 
 
 def methods_of(config):
-    """Các cách ghi nhận, theo thứ tự chuẩn. Có quiz / minh chứng mà cấu hình cũ thiếu điểm danh ⇒ vẫn có điểm danh
+    """Các cách ghi nhận, theo thứ tự chuẩn. Có bài kiểm tra / minh chứng mà cấu hình cũ thiếu điểm danh ⇒ vẫn có điểm danh
     (bắt buộc). Không cách nào (đợt chỉ ghi nhận) ⇒ []."""
     chosen = set((config or {}).get("methods") or [])
     if chosen & {QUIZ, EVIDENCE}:
@@ -147,7 +147,7 @@ def attended(progress):
 
 
 def needs_attendance(config, progress):
-    """SV chưa được điểm danh Có mặt ⇒ chưa được làm quiz / nộp minh chứng."""
+    """SV chưa được điểm danh Có mặt ⇒ chưa được làm bài kiểm tra / nộp minh chứng."""
     return ATTENDANCE in methods_of(config) and not attended(progress)
 
 
@@ -174,11 +174,11 @@ def quiz_of(config, zid):
 
 
 def quiz_progress(progress, zid):
-    """Tóm tắt một bài quiz của SV (`quiz_summary`) — {} nếu chưa nộp."""
+    """Tóm tắt một bài kiểm tra của SV (`quiz_summary`) — {} nếu chưa nộp."""
     return ((progress or {}).get("quizzes") or {}).get(zid) or {}
 
 
-# ── Soạn quiz ────────────────────────────────────────────────────────────────
+# ── Soạn bài kiểm tra ───────────────────────────────────────────────────────────
 
 def _clean_question(raw, i, used, old_q):
     """Một câu từ trình soạn → bản sạch. Lỗi ⇒ ValueError (câu hiện thẳng cho staff)."""
@@ -273,7 +273,7 @@ def _shape(q):
 
 
 def clean_quiz(raw, old=None, locked=False):
-    """Một bài quiz từ trình soạn → {title, max_score, pass_score, questions}. Lỗi ⇒ ValueError (kèm tên bài).
+    """Một bài kiểm tra từ trình soạn → {title, max_score, pass_score, questions}. Lỗi ⇒ ValueError (kèm tên bài).
 
     Chưa có câu nào ⇒ bản nháp (lưu được, chưa mở cho SV). Tổng điểm các câu phải bằng thang điểm. `locked` (đã có bài
     nộp): chỉ sửa chữ, ghi chú, đáp án, điểm, bắt buộc — không thêm / xoá / đổi thứ tự câu, đổi loại, thêm / xoá lựa
@@ -281,7 +281,7 @@ def clean_quiz(raw, old=None, locked=False):
     raw = raw or {}
     title = _text(raw.get("title"), 200)
     if not title:
-        raise ValueError("Đặt tên cho bài quiz.")
+        raise ValueError("Đặt tên cho bài kiểm tra.")
     try:
         return _clean_quiz_body(raw, old, locked, title)
     except ValueError as exc:
@@ -506,7 +506,7 @@ def _summary_result(quiz, summary):
 
 
 def quizzes_result(config, progress):
-    """Gộp mọi bài quiz: {state, passed, total, items: [(bài, kết quả)]}.
+    """Gộp mọi bài kiểm tra: {state, passed, total, items: [(bài, kết quả)]}.
 
     Một bài Không đạt ⇒ failed; tất cả Đạt ⇒ passed; còn bài Chờ chấm (các bài khác đạt / chờ chấm) ⇒ grading; còn lại todo."""
     items = [(z, _summary_result(z, quiz_progress(progress, z["id"]))) for z in quizzes_of(config)]

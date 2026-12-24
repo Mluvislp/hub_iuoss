@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Bài quiz của một đợt SHCD — 6 loại câu của form Sự kiện CTSV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
+ * Bài kiểm tra của một đợt SHCD — 6 loại câu của form Sự kiện CTSV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
  * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ xem lại bài (chỉ đọc) + điểm khi chấm xong.
  * Câu trả lời đang làm được giữ tạm trong trình duyệt (localStorage) để lỡ tải lại trang không mất.
  *
@@ -69,8 +69,8 @@ export default function CivicQuizPage() {
         if (q.submitted_at) { setAnswers(q.answers); return; }
         try { setAnswers(JSON.parse(localStorage.getItem(draftKey) || '{}')); } catch { /* bỏ qua bản nháp hỏng */ }
       })
-      .catch((err) => setLoadError(err instanceof ApiError && err.status === 404 ? 'Không tìm thấy bài quiz.'
-        : err instanceof ApiError ? err.message : 'Không tải được bài quiz.'));
+      .catch((err) => setLoadError(err instanceof ApiError && err.status === 404 ? 'Không tìm thấy bài kiểm tra.'
+        : err instanceof ApiError ? err.message : 'Không tải được bài kiểm tra.'));
   }, [sessionId, zid, draftKey]);
 
   const running = !!quiz && !!quiz.time_limit && quiz.started && !quiz.expired && !quiz.submitted_at;
@@ -267,7 +267,7 @@ export default function CivicQuizPage() {
             : quiz.state === 'passed' ? `Đạt ${quiz.score}/${quiz.max_score} điểm.` : `Chưa đạt: ${quiz.score}/${quiz.max_score} điểm (cần ${quiz.pass_score}).`}</p>
         </div>
       )}
-      {!done && !quiz.ready && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Phòng CTSV đang soạn bài quiz.</p></div>}
+      {!done && !quiz.ready && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Phòng CTSV đang soạn bài kiểm tra.</p></div>}
       {!done && quiz.ready && !quiz.registered && <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>Đăng ký đợt trước khi làm bài.</p></div>}
       {!done && quiz.registered && quiz.need_attendance && (
         <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} />
