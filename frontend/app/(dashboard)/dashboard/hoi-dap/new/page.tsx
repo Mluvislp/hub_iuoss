@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Check, Loader2, Send } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -19,6 +20,7 @@ const MAX_SUBJECT = 200;
 const MAX_BODY = 5000;
 
 export default function NewTicketPage() {
+  const t = useT();
   const router = useRouter();
   const [topics, setTopics] = useState<TicketTopic[] | null>(null);
   const [topicId, setTopicId] = useState<number | null>(null);
@@ -34,17 +36,17 @@ export default function NewTicketPage() {
     api.tickets
       .topics()
       .then(setTopics)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Không tải được danh sách mảng.'));
+      .catch((err) => setError(err instanceof ApiError ? err.message : t('Không tải được danh sách mảng.')));
   }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    const topic = (topics ?? []).find((t) => t.id === topicId);
-    if (!topic) errs.topic_id = 'Chọn mảng cần trao đổi.';
-    else if (topic.children.length && !subtopicId) errs.topic_id = 'Chọn nội dung cụ thể trong mảng đã chọn.';
-    if (subject.trim().length < 5) errs.subject = 'Tiêu đề tối thiểu 5 ký tự.';
-    if (!body.trim()) errs.body = 'Nhập nội dung.';
+    const topic = (topics ?? []).find((topic) => topic.id === topicId);
+    if (!topic) errs.topic_id = t('Chọn mảng cần trao đổi.');
+    else if (topic.children.length && !subtopicId) errs.topic_id = t('Chọn nội dung cụ thể trong mảng đã chọn.');
+    if (subject.trim().length < 5) errs.subject = t('Tiêu đề tối thiểu 5 ký tự.');
+    if (!body.trim()) errs.body = t('Nhập nội dung.');
     setFieldErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -66,7 +68,7 @@ export default function NewTicketPage() {
         const fe = (err.data?.errors ?? {}) as Record<string, string>;
         setFieldErrors(fe);
       } else {
-        setError('Không gửi được. Vui lòng thử lại.');
+        setError(t('Không gửi được. Vui lòng thử lại.'));
       }
       setSending(false);
     }
@@ -76,38 +78,38 @@ export default function NewTicketPage() {
     <div className="space-y-5">
       <Link href="/dashboard/hoi-dap" className={ui.btnSecondary}>
         <ArrowLeft size={15} />
-        Danh sách câu hỏi
+        {t('Danh sách câu hỏi')}
       </Link>
 
       <div>
-        <h1 className="text-xl font-semibold text-ink">Đặt câu hỏi</h1>
+        <h1 className="text-xl font-semibold text-ink">{t('Đặt câu hỏi')}</h1>
       </div>
 
       <form onSubmit={submit} className="space-y-5">
         <section className={ui.card}>
           <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>1. Mảng cần trao đổi</h2>
+            <h2 className={ui.sectionTitle}>{t('1. Mảng cần trao đổi')}</h2>
           </div>
           <div className="px-5 py-4">
             {topics === null && !error ? (
               <div className="flex items-center gap-2 py-4 text-sm text-muted">
                 <Loader2 size={15} className="animate-spin" />
-                Đang tải…
+                {t('Đang tải…')}
               </div>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Mảng cần trao đổi">
-                {(topics ?? []).map((t) => {
-                  const active = topicId === t.id;
+              <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label={t('Mảng cần trao đổi')}>
+                {(topics ?? []).map((topic) => {
+                  const active = topicId === topic.id;
                   return (
                     <button
-                      key={t.id}
+                      key={topic.id}
                       type="button"
                       role="radio"
                       aria-checked={active}
                       disabled={sending}
                       onClick={() => {
-                        if (topicId !== t.id) setSubtopicId(null);
-                        setTopicId(t.id);
+                        if (topicId !== topic.id) setSubtopicId(null);
+                        setTopicId(topic.id);
                         setFieldErrors((p) => ({ ...p, topic_id: '' }));
                       }}
                       className={cn(
@@ -127,13 +129,13 @@ export default function NewTicketPage() {
                       </span>
                       <span className="min-w-0">
                         <span className={cn('block text-sm font-medium', active ? 'text-primary-text' : 'text-ink')}>
-                          {t.name}
+                          {t(topic.name)}
                         </span>
-                        {t.description && (
-                          <span className="mt-0.5 block text-[0.78rem] leading-snug text-muted">{t.description}</span>
+                        {topic.description && (
+                          <span className="mt-0.5 block text-[0.78rem] leading-snug text-muted">{topic.description}</span>
                         )}
-                        {t.children.length > 0 && (
-                          <span className="mt-1 block text-[0.72rem] text-muted">{t.children.length} nội dung cụ thể</span>
+                        {topic.children.length > 0 && (
+                          <span className="mt-1 block text-[0.72rem] text-muted">{t('{count} nội dung cụ thể', { count: topic.children.length })}</span>
                         )}
                       </span>
                     </button>
@@ -143,14 +145,14 @@ export default function NewTicketPage() {
             )}
 
             {(() => {
-              const picked = (topics ?? []).find((t) => t.id === topicId);
+              const picked = (topics ?? []).find((topic) => topic.id === topicId);
               if (!picked || picked.children.length === 0) return null;
               return (
                 <div className="mt-4 rounded-lg border border-line2 bg-[#f8fafc] px-4 py-3">
                   <p className="mb-2 text-[0.82rem] font-medium text-ink">
-                    Nội dung cụ thể — {picked.name}
+                    {t('Nội dung cụ thể — {name}', { name: t(picked.name) })}
                   </p>
-                  <div className="space-y-1.5" role="radiogroup" aria-label={`Nội dung cụ thể — ${picked.name}`}>
+                  <div className="space-y-1.5" role="radiogroup" aria-label={t('Nội dung cụ thể — {name}', { name: t(picked.name) })}>
                     {picked.children.map((c) => {
                       const on = subtopicId === c.id;
                       return (
@@ -174,7 +176,7 @@ export default function NewTicketPage() {
                           />
                           <span className="min-w-0">
                             <span className={cn('block text-sm', on ? 'font-medium text-primary-text' : 'text-ink')}>
-                              {c.name}
+                              {t(c.name)}
                             </span>
                             {c.description && (
                               <span className="block text-[0.76rem] text-muted">{c.description}</span>
@@ -187,26 +189,21 @@ export default function NewTicketPage() {
                 </div>
               );
             })()}
-            {fieldErrors.topic_id && <p className="mt-2 text-[0.82rem] text-danger-text">{fieldErrors.topic_id}</p>}
+            {fieldErrors.topic_id && <p className="mt-2 text-[0.82rem] text-danger-text">{t(fieldErrors.topic_id)}</p>}
 
             <p className="mt-4 border-t border-line pt-3 text-[0.8rem] leading-relaxed text-muted">
-              Các trường hợp cần giải đáp thông tin khác ngoài các mục ở trên, sinh viên liên hệ Phòng
-              Công tác Sinh viên (phòng O1.105, số điện thoại (+84) 028 3724 4270, số máy lẻ 3334, email{' '}
-              <a href="mailto:oss@hcmiu.edu.vn" className="underline underline-offset-2 hover:text-ink">
-                oss@hcmiu.edu.vn
-              </a>
-              ).
+              {t.rich('Các trường hợp cần giải đáp thông tin khác ngoài các mục ở trên, sinh viên liên hệ Phòng Công tác Sinh viên (phòng O1.105, số điện thoại (+84) 028 3724 4270, số máy lẻ 3334, email <link>oss@hcmiu.edu.vn</link>).', { link: (c) => <a href="mailto:oss@hcmiu.edu.vn" className="underline underline-offset-2 hover:text-ink">{c}</a> })}
             </p>
           </div>
         </section>
 
         <section className={ui.card}>
           <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>2. Nội dung</h2>
+            <h2 className={ui.sectionTitle}>{t('2. Nội dung')}</h2>
           </div>
           <div className="space-y-4 px-5 py-4">
             <div>
-              <label htmlFor="tk-subject" className={ui.fieldLabel}>Tiêu đề</label>
+              <label htmlFor="tk-subject" className={ui.fieldLabel}>{t('Tiêu đề')}</label>
               <input
                 id="tk-subject"
                 value={subject}
@@ -214,12 +211,12 @@ export default function NewTicketPage() {
                 disabled={sending}
                 onChange={(e) => setSubject(e.target.value)}
                 className={cn(ui.input, fieldErrors.subject && 'border-danger-line')}
-                placeholder="Tóm tắt vấn đề trong một câu"
+                placeholder={t('Tóm tắt vấn đề trong một câu')}
               />
-              {fieldErrors.subject && <p className="mt-1 text-[0.82rem] text-danger-text">{fieldErrors.subject}</p>}
+              {fieldErrors.subject && <p className="mt-1 text-[0.82rem] text-danger-text">{t(fieldErrors.subject)}</p>}
             </div>
             <div>
-              <label htmlFor="tk-body" className={ui.fieldLabel}>Nội dung chi tiết</label>
+              <label htmlFor="tk-body" className={ui.fieldLabel}>{t('Nội dung chi tiết')}</label>
               <textarea
                 id="tk-body"
                 rows={7}
@@ -228,17 +225,17 @@ export default function NewTicketPage() {
                 disabled={sending}
                 onChange={(e) => setBody(e.target.value)}
                 className={cn(ui.textarea, 'resize-y', fieldErrors.body && 'border-danger-line')}
-                placeholder="Mô tả vấn đề, thời điểm phát sinh và thông tin liên quan"
+                placeholder={t('Mô tả vấn đề, thời điểm phát sinh và thông tin liên quan')}
               />
               <div className="mt-1 flex justify-between text-[0.75rem] text-muted">
-                <span className="text-danger-text">{fieldErrors.body}</span>
+                <span className="text-danger-text">{t(fieldErrors.body)}</span>
                 <span>{body.length}/{MAX_BODY}</span>
               </div>
             </div>
             <div>
-              <span className={ui.fieldLabel}>File đính kèm (không bắt buộc)</span>
+              <span className={ui.fieldLabel}>{t('File đính kèm (không bắt buộc)')}</span>
               <FilePicker files={files} onChange={setFiles} disabled={sending} />
-              {fieldErrors.files && <p className="mt-1 text-[0.82rem] text-danger-text">{fieldErrors.files}</p>}
+              {fieldErrors.files && <p className="mt-1 text-[0.82rem] text-danger-text">{t(fieldErrors.files)}</p>}
             </div>
           </div>
         </section>
@@ -246,14 +243,14 @@ export default function NewTicketPage() {
         {error && (
           <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3">
             <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger-text" />
-            <p className="text-sm text-danger-text">{error}</p>
+            <p className="text-sm text-danger-text">{t(error)}</p>
           </div>
         )}
 
         <div className="flex justify-end">
           <button type="submit" disabled={sending || topics === null} className={ui.btnPrimary}>
             {sending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-            Gửi câu hỏi
+            {t('Gửi câu hỏi')}
           </button>
         </div>
       </form>

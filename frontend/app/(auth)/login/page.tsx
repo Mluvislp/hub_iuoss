@@ -3,6 +3,8 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, GraduationCap, Loader2, ArrowRight } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/language-switcher';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { setToken, getToken, safeNext } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -20,6 +22,7 @@ function MicrosoftLogo() {
 }
 
 function LoginForm() {
+  const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get('next'));
@@ -61,7 +64,7 @@ function LoginForm() {
       sessionStorage.setItem('hub_ms_next', next);
       window.location.href = authorize_url;
     } catch {
-      setError('Chưa mở được trang đăng nhập Microsoft. Vui lòng thử lại.');
+      setError(t('Chưa mở được trang đăng nhập Microsoft. Vui lòng thử lại.'));
       setMsLoading(false);
     }
   }
@@ -71,7 +74,7 @@ function LoginForm() {
     setError('');
 
     if (!uid.trim() || !password) {
-      setError('Vui lòng nhập đầy đủ tài khoản và mật khẩu.');
+      setError(t('Vui lòng nhập đầy đủ tài khoản và mật khẩu.'));
       return;
     }
 
@@ -82,9 +85,9 @@ function LoginForm() {
       router.replace(next);
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.message || 'Tài khoản hoặc mật khẩu không đúng.');
+        setError(err.message || t('Tài khoản hoặc mật khẩu không đúng.'));
       } else {
-        setError('Không thể kết nối máy chủ. Vui lòng thử lại.');
+        setError(t('Không thể kết nối máy chủ. Vui lòng thử lại.'));
       }
     } finally {
       setLoading(false);
@@ -132,12 +135,11 @@ function LoginForm() {
         <div className="relative z-10 mt-auto mb-8 space-y-6">
           <div>
             <h1 className="text-white text-3xl font-bold leading-tight tracking-tight">
-              Cổng thông tin Sinh viên<br />
+              {t('Cổng thông tin Sinh viên')}<br />
               <span className="text-blue-300">IUOSS HUB</span>
             </h1>
             <p className="mt-3 text-blue-100/80 text-sm leading-relaxed">
-              Tra cứu hồ sơ, theo dõi yêu cầu và quản lý thông tin học vụ của Sinh viên
-              Trường Đại học Quốc tế, ĐHQG-HCM.
+              {t('Tra cứu hồ sơ, theo dõi yêu cầu và quản lý thông tin học vụ của Sinh viên Trường Đại học Quốc tế, ĐHQG-HCM.')}
             </p>
           </div>
 
@@ -165,13 +167,15 @@ function LoginForm() {
         {/* Footer */}
         <div className="relative z-10">
           <p className="text-blue-200/60 text-xs">
-            © {new Date().getFullYear()} Phòng Công tác Sinh viên — HCMIU
+            {t('© {year} Phòng Công tác Sinh viên — HCMIU', { year: new Date().getFullYear() })}
           </p>
         </div>
       </div>
 
       {/* ── Right panel: Login form ── */}
-      <div className="flex-1 flex items-center justify-center bg-surface-subtle p-6 sm:p-12">
+      <div className="relative flex-1 flex items-center justify-center bg-surface-subtle p-6 pt-16 sm:p-12">
+        {/* Bọc div: .touch-target của nút đặt position: relative, đè mất absolute. */}
+        <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
         <div className="w-full max-w-[400px]">
 
           {/* Mobile: dải ảnh bìa thay cho logo trần */}
@@ -199,10 +203,10 @@ function LoginForm() {
 
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-ink tracking-tight">
-              Đăng nhập
+              {t('Đăng nhập')}
             </h2>
             <p className="mt-1.5 text-sm text-muted">
-              Dùng tài khoản mạng nội bộ trường (MSSV + mật khẩu IU)
+              {t('Dùng tài khoản mạng nội bộ trường (MSSV + mật khẩu IU)')}
             </p>
           </div>
 
@@ -216,14 +220,14 @@ function LoginForm() {
                 <svg className="w-4 h-4 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                 </svg>
-                {error}
+                {t(error)}
               </div>
             )}
 
             {/* MSSV */}
             <div className="space-y-1.5">
               <label htmlFor="login-uid" className="block text-sm font-medium text-ink-2">
-                Tài khoản (MSSV)
+                {t('Tài khoản (MSSV)')}
               </label>
               <input
                 id="login-uid"
@@ -234,7 +238,7 @@ function LoginForm() {
                 autoFocus
                 value={uid}
                 onChange={(e) => setUid(e.target.value)}
-                placeholder="vd: BABAWE21603"
+                placeholder={t('vd: BABAWE21603')}
                 className={cn(
                   'w-full px-3.5 py-2.5 rounded-lg border text-sm bg-white',
                   'text-ink placeholder:text-muted',
@@ -248,7 +252,7 @@ function LoginForm() {
             {/* Password */}
             <div className="space-y-1.5">
               <label htmlFor="login-password" className="block text-sm font-medium text-ink-2">
-                Mật khẩu
+                {t('Mật khẩu')}
               </label>
               <div className="relative">
                 <input
@@ -259,7 +263,7 @@ function LoginForm() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mật khẩu LDAP"
+                  placeholder={t('Mật khẩu LDAP')}
                   className={cn(
                     'w-full px-3.5 py-2.5 pr-11 rounded-lg border text-sm bg-white',
                     'text-ink placeholder:text-muted',
@@ -298,7 +302,7 @@ function LoginForm() {
                 <Loader2 size={16} className="animate-spin" />
               ) : (
                 <>
-                  Đăng nhập
+                  {t('Đăng nhập')}
                   <ArrowRight size={15} />
                 </>
               )}
@@ -310,7 +314,7 @@ function LoginForm() {
             <>
               <div className="flex items-center gap-3 my-5">
                 <span className="h-px flex-1 bg-line" />
-                <span className="text-xs text-muted">hoặc</span>
+                <span className="text-xs text-muted">{t('hoặc')}</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
 
@@ -333,27 +337,24 @@ function LoginForm() {
                 ) : (
                   <>
                     <MicrosoftLogo />
-                    Đăng nhập bằng tài khoản Microsoft
+                    {t('Đăng nhập bằng tài khoản Microsoft')}
                   </>
                 )}
               </button>
               <p className="mt-2 text-center text-xs text-faint">
-                Sinh viên dùng email @student.hcmiu.edu.vn · Học viên cao học dùng email @mp.hcmiu.edu.vn
+                {t('Sinh viên dùng email @student.hcmiu.edu.vn · Học viên cao học dùng email @mp.hcmiu.edu.vn')}
               </p>
             </>
           )}
 
           {/* Forgot password */}
           <p className="mt-5 text-center text-sm text-muted">
-            Quên mật khẩu LDAP?{' '}
-            <a
+            {t.rich('Quên mật khẩu LDAP? <link>Đặt lại tại đây</link>', { link: (c) => <a
               href="https://ldap.hcmiu.edu.vn/iupwd/?action=sendtoken"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary hover:text-primary-text font-medium hover:underline"
-            >
-              Đặt lại tại đây
-            </a>
+            >{c}</a> })}
           </p>
         </div>
       </div>

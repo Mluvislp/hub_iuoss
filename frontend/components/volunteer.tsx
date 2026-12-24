@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { CalendarHeart } from 'lucide-react';
+import { useT, type TFunction } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { badge } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -102,13 +103,14 @@ export const MY_STATUS_BADGE: Record<VolunteerStatus, string> = {
 
 /** Một badge cho mỗi sự kiện: kết quả của SV nếu đã đăng ký, không thì trạng thái nhận đăng ký. */
 export function EventBadge({ e }: { e: VolunteerEventSummary }) {
+  const t = useT();
   if (e.my_status && e.my_status !== 'cancelled') {
-    return <span className={cn(badge.base, MY_STATUS_BADGE[e.my_status])}>{e.my_status_label}</span>;
+    return <span className={cn(badge.base, MY_STATUS_BADGE[e.my_status])}>{t(e.my_status_label)}</span>;
   }
-  if (e.ended) return <span className={cn(badge.base, badge.neutral)}>Đã kết thúc</span>;
-  if (e.registration_state === 'open') return <span className={cn(badge.base, badge.success)}>Đang nhận đăng ký</span>;
-  if (e.registration_state === 'upcoming') return <span className={cn(badge.base, badge.info)}>Sắp mở đăng ký</span>;
-  return <span className={cn(badge.base, badge.neutral)}>Đã đóng đăng ký</span>;
+  if (e.ended) return <span className={cn(badge.base, badge.neutral)}>{t('Đã kết thúc')}</span>;
+  if (e.registration_state === 'open') return <span className={cn(badge.base, badge.success)}>{t('Đang nhận đăng ký')}</span>;
+  if (e.registration_state === 'upcoming') return <span className={cn(badge.base, badge.info)}>{t('Sắp mở đăng ký')}</span>;
+  return <span className={cn(badge.base, badge.neutral)}>{t('Đã đóng đăng ký')}</span>;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -124,12 +126,12 @@ export function eventRange(e: Pick<VolunteerEventSummary, 'starts_at' | 'ends_at
 }
 
 /** "còn 2 ngày" / "còn 5 giờ" tới mốc. */
-export function timeLeft(iso: string | null) {
+export function timeLeft(iso: string | null, t: TFunction) {
   if (!iso) return '';
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return '';
   const h = Math.floor(ms / 3_600_000);
-  if (h >= 48) return `còn ${Math.floor(h / 24)} ngày`;
-  if (h >= 1) return `còn ${h} giờ`;
-  return `còn ${Math.max(1, Math.floor(ms / 60_000))} phút`;
+  if (h >= 48) return t('còn {n} ngày', { n: Math.floor(h / 24) });
+  if (h >= 1) return t('còn {n} giờ', { n: h });
+  return t('còn {n} phút', { n: Math.max(1, Math.floor(ms / 60_000)) });
 }

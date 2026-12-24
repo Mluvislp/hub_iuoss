@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { GradRound } from '@/lib/graduation';
 
@@ -29,6 +30,7 @@ export default function Countdown({ round, onElapsed, variant = 'dark' }: {
   onElapsed?: () => void;
   variant?: 'dark' | 'light';
 }) {
+  const t = useT();
   const [now, setNow] = useState<number | null>(null);   // null tới khi mount — tránh lệch SSR/hydration
   const fired = useRef<number | null>(null);
 
@@ -54,17 +56,17 @@ export default function Countdown({ round, onElapsed, variant = 'dark' }: {
   if (state.phase === 'closed') {
     return (
       <p className={cn('text-sm text-center', dark ? 'text-white/75' : 'text-muted')}>
-        Đã hết thời gian đăng ký tham dự (hạn chót {fmt(state.target)}).
+        {t('Đã hết thời gian đăng ký tham dự (hạn chót {target}).', { target: fmt(state.target) })}
       </p>
     );
   }
 
   const left = Math.max(0, state.target - now);
   const parts = [
-    { v: Math.floor(left / 86_400_000), l: 'Ngày' },
-    { v: Math.floor(left / 3_600_000) % 24, l: 'Giờ' },
-    { v: Math.floor(left / 60_000) % 60, l: 'Phút' },
-    { v: Math.floor(left / 1000) % 60, l: 'Giây' },
+    { v: Math.floor(left / 86_400_000), l: t('Ngày') },
+    { v: Math.floor(left / 3_600_000) % 24, l: t('Giờ') },
+    { v: Math.floor(left / 60_000) % 60, l: t('Phút') },
+    { v: Math.floor(left / 1000) % 60, l: t('Giây') },
   ];
   const urgent = state.phase === 'open' && left < 86_400_000;
 
@@ -72,7 +74,7 @@ export default function Countdown({ round, onElapsed, variant = 'dark' }: {
     <div className="flex flex-col items-center" role="timer" aria-live="off">
       <p className={cn('text-[0.72rem] font-semibold uppercase tracking-[0.24em]',
                        dark ? 'text-[#f5d27a]' : 'text-[#a07d1c]')}>
-        {state.phase === 'before' ? 'Mở đăng ký sau' : 'Hạn đăng ký tham dự còn'}
+        {state.phase === 'before' ? t('Mở đăng ký sau') : t('Hạn đăng ký tham dự còn')}
       </p>
       <div className="mt-3 flex items-stretch gap-2 sm:gap-3">
         {parts.map((p, i) => (
@@ -87,7 +89,7 @@ export default function Countdown({ round, onElapsed, variant = 'dark' }: {
                 {i === 0 ? p.v : pad(p.v)}
               </div>
               <div className={cn('mt-1.5 text-[0.68rem] font-medium uppercase tracking-wider',
-                                 dark ? 'text-white/60' : 'text-muted')}>{p.l}</div>
+                                 dark ? 'text-white/60' : 'text-muted')}>{t(p.l)}</div>
             </div>
             {i < parts.length - 1 && (
               <span className={cn('hidden sm:block self-center font-display text-2xl -mt-4', dark ? 'text-white/35' : 'text-slate-300')}>:</span>
@@ -96,7 +98,7 @@ export default function Countdown({ round, onElapsed, variant = 'dark' }: {
         ))}
       </div>
       <p className={cn('mt-3 text-xs', dark ? 'text-white/60' : 'text-muted')}>
-        {state.phase === 'before' ? `Mở đăng ký lúc ${fmt(state.target)}` : `Hạn chót ${fmt(state.target)}`}
+        {state.phase === 'before' ? t('Mở đăng ký lúc {target}', { target: fmt(state.target) }) : t('Hạn chót {target}', { target: fmt(state.target) })}
       </p>
     </div>
   );

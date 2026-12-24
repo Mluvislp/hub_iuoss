@@ -13,6 +13,7 @@ import Link from 'next/link';
 import {
   AlertCircle, ChevronRight, FileText, Loader2, MessageSquare, Plus, Ticket,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge, accentIcon, notice, noticeIcon } from '@/lib/ui';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -36,6 +37,7 @@ const FILTERS: { key: 'all' | RequestStatus; label: string }[] = [
 ];
 
 export default function RequestHistoryPage() {
+  const t = useT();
   const [rows, setRows] = useState<ConfirmationRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | RequestStatus>('all');
@@ -45,7 +47,7 @@ export default function RequestHistoryPage() {
       .list()
       .then(setRows)
       .catch((err) =>
-        setError(err instanceof ApiError ? err.message : 'Không tải được danh sách yêu cầu.'),
+        setError(err instanceof ApiError ? err.message : t('Không tải được danh sách yêu cầu.')),
       );
   }, []);
 
@@ -60,14 +62,14 @@ export default function RequestHistoryPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold text-ink">Yêu cầu giấy tờ</h1>
+          <h1 className="text-title font-semibold text-ink">{t('Yêu cầu giấy tờ')}</h1>
           <p className="mt-1 text-sm text-muted">
-            Danh sách yêu cầu đã gửi, trạng thái xử lý và trao đổi với Phòng Công tác Sinh viên.
+            {t('Danh sách yêu cầu đã gửi, trạng thái xử lý và trao đổi với Phòng Công tác Sinh viên.')}
           </p>
         </div>
         <Link href="/dashboard/requests/new" className={ui.btnPrimary}>
           <Plus size={15} />
-          Tạo yêu cầu
+          {t('Tạo yêu cầu')}
         </Link>
       </div>
 
@@ -75,8 +77,7 @@ export default function RequestHistoryPage() {
         <div className={cn(notice.base, notice.warning)}>
           <AlertCircle className={noticeIcon.warning} />
           <p>
-            <strong>{needsAction}</strong> yêu cầu cần bổ sung thông tin. Phản hồi trong phần
-            trao đổi của yêu cầu để được xử lý tiếp.
+            {t.rich('<b>{n}</b> yêu cầu cần bổ sung thông tin. Phản hồi trong phần trao đổi của yêu cầu để được xử lý tiếp.', { n: needsAction, b: (c) => <strong>{c}</strong> })}
           </p>
         </div>
       )}
@@ -84,14 +85,14 @@ export default function RequestHistoryPage() {
       {error && (
         <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3">
           <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger-text" />
-          <p className="text-sm text-danger-text">{error}</p>
+          <p className="text-sm text-danger-text">{t(error)}</p>
         </div>
       )}
 
       {rows === null && !error && (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
           <Loader2 size={16} className="animate-spin" />
-          Đang tải…
+          {t('Đang tải…')}
         </div>
       )}
 
@@ -99,13 +100,13 @@ export default function RequestHistoryPage() {
         <section className={ui.card}>
           <div className="px-5 py-12 text-center">
             <FileText size={22} className="mx-auto mb-2 text-line-strong" aria-hidden="true" />
-            <p className="text-sm text-muted">Chưa có yêu cầu giấy tờ nào.</p>
+            <p className="text-sm text-muted">{t('Chưa có yêu cầu giấy tờ nào.')}</p>
             <Link
               href="/dashboard/requests/new"
               className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary-text hover:underline"
             >
               <Plus size={15} />
-              Tạo yêu cầu
+              {t('Tạo yêu cầu')}
             </Link>
           </div>
         </section>
@@ -129,7 +130,7 @@ export default function RequestHistoryPage() {
                       : 'border-line bg-white text-slate-600 hover:bg-slate-50',
                   )}
                 >
-                  {label}
+                  {t(label)}
                   <span
                     className={cn(
                       'rounded-full px-1.5 text-[0.7rem]',
@@ -155,10 +156,10 @@ export default function RequestHistoryPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ink">
-                        {REQUEST_TYPE_LABELS[req.request_type]}
+                        {t(REQUEST_TYPE_LABELS[req.request_type])}
                       </span>
                       <span className={cn(badge.base, REQUEST_STATUS_STYLES[req.status])}>
-                        {REQUEST_STATUS_LABELS[req.status]}
+                        {t(REQUEST_STATUS_LABELS[req.status])}
                       </span>
                       {req.comment_count > 0 && (
                         <span className={cn(badge.base, badge.neutral)}>
@@ -167,16 +168,16 @@ export default function RequestHistoryPage() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 line-clamp-1 text-sm text-ink-3" title={req.purpose}>
-                      {req.purpose}
+                    <p className="mt-1 line-clamp-1 text-sm text-ink-3" title={t(req.purpose)}>
+                      {t(req.purpose)}
                     </p>
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.78rem] text-muted">
                       <RequestCode code={req.code} />
-                      <span>Gửi {formatDateTime(req.created_at)}</span>
+                      <span>{t('Gửi {createdAt}', { createdAt: formatDateTime(req.created_at) })}</span>
                       {req.portal_code && (
                         <span className="inline-flex items-center gap-1">
                           <Ticket size={13} className="text-slate-400" />
-                          Portal <span className="font-mono font-semibold text-ink">{req.portal_code}</span>
+                          {t('Portal')} <span className="font-mono font-semibold text-ink">{req.portal_code}</span>
                         </span>
                       )}
                     </p>

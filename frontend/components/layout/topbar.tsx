@@ -1,6 +1,8 @@
 'use client';
 
 import { Menu } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/language-switcher';
+import { useT } from '@/lib/i18n';
 import type { StudentSession } from '@/lib/types';
 
 interface TopbarProps {
@@ -10,30 +12,33 @@ interface TopbarProps {
 }
 
 export default function Topbar({ title, session, onMenuClick }: TopbarProps) {
+  const t = useT();
   return (
     <header className="sticky top-0 z-30 h-[56px] flex items-center gap-3 px-5
                        bg-white border-b border-line">
       <button
         onClick={onMenuClick}
         className="touch-target lg:hidden -ml-1 p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-muted"
-        aria-label="Mở menu"
+        aria-label={t('Mở menu')}
       >
         <Menu size={20} />
       </button>
 
-      <h1 className="text-section font-semibold text-ink">{title}</h1>
+      <h1 className="min-w-0 line-clamp-2 text-section font-semibold leading-tight text-ink">{t(title)}</h1>
 
-      {session && (
-        <div className="ml-auto flex items-center gap-2 text-sm">
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">
+        {session && (<>
           <span className="text-muted hidden sm:inline">
-            {session.bhyt_only ? 'Mã số học viên' : 'Mã số sinh viên'}
+            {session.bhyt_only ? t('Mã số học viên') : t('Mã số sinh viên')}
           </span>
-          <span className="font-medium text-ink bg-surface-muted border border-line-strong rounded-md
+          {/* Dưới 360px nhường chỗ cho tiêu đề — MSSV vẫn có ở chân sidebar. */}
+          <span className="hidden min-[360px]:inline font-medium text-ink bg-surface-muted border border-line-strong rounded-md
                            px-2.5 py-1 font-mono text-meta">
             {session.student_code}
           </span>
-        </div>
-      )}
+        </>)}
+        <LanguageSwitcher className="[&>svg]:hidden min-[400px]:[&>svg]:block" />
+      </div>
     </header>
   );
 }

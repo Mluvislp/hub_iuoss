@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarHeart, ChevronDown, Loader2, LogOut, MapPin, Sparkles } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/language-switcher';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { notice, noticeIcon, ui } from '@/lib/ui';
 import Fireworks, { type FireworksHandle } from '@/components/graduation/fireworks';
@@ -37,6 +39,7 @@ const fmt = (iso: string | null) =>
 function Hero({ fireworks, round, onElapsed }: {
   fireworks: React.RefObject<FireworksHandle>; round: GradRound | null; onElapsed: () => void;
 }) {
+  const t = useT();
   return (
     <header className="relative isolate min-h-[88vh] flex flex-col overflow-hidden text-white">
       <picture>
@@ -52,49 +55,49 @@ function Hero({ fireworks, round, onElapsed }: {
         <picture>
           <source srcSet="/img/graduation/iu-logo.webp" type="image/webp" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/graduation/iu-logo.png" alt="Logo Trường Đại học Quốc tế" width={44} height={44}
+          <img src="/img/graduation/iu-logo.png" alt={t('Logo Trường Đại học Quốc tế')} width={44} height={44}
                className="h-11 w-11 rounded-full shadow-[0_0_0_2px_rgba(255,255,255,0.35)]" />
         </picture>
         <div className="leading-tight">
-          <div className="font-semibold">Trường Đại học Quốc tế</div>
-          <div className="text-white/70 text-xs">Đại học Quốc gia TP. Hồ Chí Minh</div>
+          <div className="font-semibold">{t('Trường Đại học Quốc tế')}</div>
+          <div className="text-white/70 text-xs">{t('Đại học Quốc gia TP. Hồ Chí Minh')}</div>
         </div>
+        <LanguageSwitcher className="ml-auto border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" />
       </div>
 
       <div className="flex-1 flex items-center">
         <div className="mx-auto w-full max-w-content px-5 py-16 text-center">
           <p className="inline-flex items-center gap-2 text-[0.72rem] sm:text-xs font-semibold tracking-[0.3em] uppercase text-[#f5d27a]">
-            <Sparkles size={14} /> Lễ Tốt nghiệp 2026 <Sparkles size={14} />
+            <Sparkles size={14} /> {t('Lễ Tốt nghiệp 2026')} <Sparkles size={14} />
           </p>
-          <h1 className="mt-5 font-display font-semibold text-[3.1rem] leading-[1.02] sm:text-7xl md:text-[5.75rem] tracking-[-0.01em]">
-            Chúc mừng
-            <span className="block italic font-medium text-[#f5d27a]">Tân khoa 2026</span>
+          {/* "Congratulations," dài hơn "Chúc mừng": màn hình dưới 360px phải nhỏ chữ, không thì bị cắt mép. */}
+          <h1 className={cn('mt-5 font-display font-semibold leading-[1.02] sm:text-7xl md:text-[5.75rem] tracking-[-0.01em]',
+                            t.locale === 'en' ? 'text-[2.6rem] min-[360px]:text-[3.1rem]' : 'text-[3.1rem]')}>
+            {t.rich('Chúc mừng<span>Tân khoa 2026</span>', { span: (c) => <span className="block italic font-medium text-[#f5d27a]">{c}</span> })}
           </h1>
           <div className="mx-auto mt-6 h-px w-24 bg-gradient-to-r from-transparent via-[#f5d27a] to-transparent" />
           <p className="mx-auto mt-6 max-w-2xl text-[0.98rem] sm:text-lg text-white/85 leading-[1.75] font-light">
-            Trường Đại học Quốc tế trân trọng chúc mừng các tân cử nhân, kỹ sư, thạc sĩ và tiến sĩ đã hoàn thành
-            chương trình đào tạo. Mỗi tấm bằng là thành quả của những năm tháng bền bỉ — và là khởi đầu cho
-            những hành trình mới phía trước.
+            {t('Trường Đại học Quốc tế trân trọng chúc mừng các tân cử nhân, kỹ sư, thạc sĩ và tiến sĩ đã hoàn thành chương trình đào tạo. Mỗi tấm bằng là thành quả của những năm tháng bền bỉ — và là khởi đầu cho những hành trình mới phía trước.')}
           </p>
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <a {...anchor('dang-ky')}
                className="inline-flex items-center justify-center gap-2 h-12 px-7 rounded-lg bg-[#f5d27a] hover:bg-[#f0c75c] text-[#0f2a5c] font-semibold transition-colors
                           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f2a5c]">
-              Đăng ký tham dự lễ
+              {t('Đăng ký tham dự lễ')}
             </a>
             <a {...anchor('lich')}
                className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg border border-white/40 hover:bg-white/10 font-medium transition-colors">
-              Xem lịch tổ chức
+              {t('Xem lịch tổ chức')}
             </a>
           </div>
           <div className="mt-10"><Countdown round={round} onElapsed={onElapsed} /></div>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-white/80">
-            <span className="inline-flex items-center gap-1.5"><CalendarHeart size={15} className="text-[#f5d27a]" /> Tổng dợt chiều 27/11/2026</span>
-            <span className="inline-flex items-center gap-1.5"><CalendarHeart size={15} className="text-[#f5d27a]" /> Lễ Tốt nghiệp 28 &amp; 29/11/2026</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarHeart size={15} className="text-[#f5d27a]" /> {t('Tổng dợt chiều 27/11/2026')}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarHeart size={15} className="text-[#f5d27a]" /> {t('Lễ Tốt nghiệp 28 & 29/11/2026')}</span>
           </div>
         </div>
       </div>
-      <a {...anchor('lich')} aria-label="Cuộn xuống" className="mx-auto mb-6 text-white/60 hover:text-white motion-safe:animate-bounce">
+      <a {...anchor('lich')} aria-label={t('Cuộn xuống')} className="mx-auto mb-6 text-white/60 hover:text-white motion-safe:animate-bounce">
         <ChevronDown size={26} />
       </a>
     </header>
@@ -102,10 +105,11 @@ function Hero({ fireworks, round, onElapsed }: {
 }
 
 function MemberSummary({ m, onLogout }: { m: GradMember; onLogout: () => void }) {
+  const t = useT();
   const s = m.student;
   const facts = [
-    ['Ngành', s.major], ['Khoa/Bộ môn', s.department], ['Tên bằng', s.award_title], ['Xếp loại', s.degree_class],
-    ['Ngày sinh', s.date_of_birth],
+    [t('Ngành'), s.major], [t('Khoa/Bộ môn'), t(s.department)], [t('Tên bằng'), s.award_title], [t('Xếp loại'), t(s.degree_class)],
+    [t('Ngày sinh'), s.date_of_birth],
   ].filter(([, v]) => v);
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_10px_40px_-22px_rgba(15,42,92,0.35)]
@@ -113,7 +117,7 @@ function MemberSummary({ m, onLogout }: { m: GradMember; onLogout: () => void })
       <div className="relative overflow-hidden bg-[#0f2a5c] px-6 py-6 sm:px-8 text-white">
         <div aria-hidden className="absolute -right-14 -bottom-14 h-44 w-44 rounded-full border border-white/10" />
         <div aria-hidden className="absolute -right-4 -bottom-4 h-24 w-24 rounded-full border border-[#f5d27a]/25" />
-        <p className="text-[0.7rem] font-semibold tracking-[0.22em] uppercase text-[#f5d27a]">{s.group_label}</p>
+        <p className="text-[0.7rem] font-semibold tracking-[0.22em] uppercase text-[#f5d27a]">{t(s.group_label)}</p>
         <h3 className="mt-2 font-display text-[2rem] sm:text-[2.3rem] font-semibold leading-[1.1]">{s.full_name}</h3>
         <div className="mt-3">
           <span className="inline-flex items-center rounded-md border border-white/20 bg-white/[0.07] px-2.5 py-1 font-mono text-sm tracking-wide">
@@ -122,7 +126,7 @@ function MemberSummary({ m, onLogout }: { m: GradMember; onLogout: () => void })
         </div>
         <button type="button" onClick={onLogout}
                 className="relative mt-6 flex items-center gap-1.5 text-sm text-white/70 hover:text-white">
-          <LogOut size={15} /> Thoát, xác minh người khác
+          <LogOut size={15} /> {t('Thoát, xác minh người khác')}
         </button>
       </div>
       <div className="px-6 py-6 sm:px-8">
@@ -140,8 +144,8 @@ function MemberSummary({ m, onLogout }: { m: GradMember; onLogout: () => void })
               <MapPin size={18} />
             </span>
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#a07d1c]">Buổi lễ tham dự</div>
-              <div className="font-display text-xl font-semibold text-[#0f2a5c]">{s.session_label}</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#a07d1c]">{t('Buổi lễ tham dự')}</div>
+              <div className="font-display text-xl font-semibold text-[#0f2a5c]">{t(s.session_label)}</div>
             </div>
           </div>
         )}
@@ -151,6 +155,7 @@ function MemberSummary({ m, onLogout }: { m: GradMember; onLogout: () => void })
 }
 
 export default function GraduationPage() {
+  const t = useT();
   const fireworks = useRef<FireworksHandle>(null);
   const [info, setInfo] = useState<GradInfo | null>(null);
   const [member, setMember] = useState<GradMember | null>(null);
@@ -168,7 +173,7 @@ export default function GraduationPage() {
           try { const m = await gradApi.me(); if (alive) setMember(m); } catch { /* phiên hết hạn → xác minh lại */ }
         }
       } catch (err) {
-        if (alive) setLoadError(err instanceof GradError ? err.message : 'Không tải được thông tin.');
+        if (alive) setLoadError(err instanceof GradError ? err.message : t('Không tải được thông tin.'));
       } finally {
         if (alive) setLoading(false);
       }
@@ -222,40 +227,39 @@ export default function GraduationPage() {
 
         <section id="dang-ky" className="scroll-mt-6">
           <div className="text-center mb-8">
-            <p className="text-[0.72rem] font-semibold tracking-[0.22em] uppercase text-[#a07d1c]">Đăng ký tham dự</p>
-            <h2 className="mt-2 font-display font-semibold text-4xl sm:text-5xl text-[#0f2a5c]">Xác nhận tham dự Lễ Tốt nghiệp</h2>
+            <p className="text-[0.72rem] font-semibold tracking-[0.22em] uppercase text-[#a07d1c]">{t('Đăng ký tham dự')}</p>
+            <h2 className="mt-2 font-display font-semibold text-4xl sm:text-5xl text-[#0f2a5c]">{t('Xác nhận tham dự Lễ Tốt nghiệp')}</h2>
             {round && (round.registration_opens_at && round.registration_closes_at ? (
               <div className="mt-6"><Countdown round={round} onElapsed={refresh} variant="light" /></div>
             ) : (
-              <p className="mt-3 text-sm text-muted">Thời gian đăng ký sẽ được thông báo sau.</p>
+              <p className="mt-3 text-sm text-muted">{t('Thời gian đăng ký sẽ được thông báo sau.')}</p>
             ))}
           </div>
 
           <div className="mx-auto max-w-5xl">
             {loading ? (
               <div className={cn(ui.card, 'p-10 flex items-center justify-center gap-2 text-sm text-muted')}>
-                <Loader2 size={16} className="animate-spin" /> Đang tải…
+                <Loader2 size={16} className="animate-spin" /> {t('Đang tải…')}
               </div>
             ) : loadError ? (
-              <div className={cn(notice.base, notice.error)}><span>{loadError}</span></div>
+              <div className={cn(notice.base, notice.error)}><span>{t(loadError)}</span></div>
             ) : !round ? (
-              <div className={cn(ui.card, 'p-8 text-center text-sm text-muted')}>Chưa có đợt Lễ tốt nghiệp nào.</div>
+              <div className={cn(ui.card, 'p-8 text-center text-sm text-muted')}>{t('Chưa có đợt Lễ tốt nghiệp nào.')}</div>
             ) : !member ? (
               <Verify
                 msEnabled={info?.microsoft_login ?? false}
                 onVerified={onVerified}
                 lockedMessage={notOpenYet
                   ? (round.registration_opens_at
-                    ? `Chưa mở đợt đăng ký tham dự — mở lúc ${fmt(round.registration_opens_at)}.`
-                    : 'Chưa mở đợt đăng ký tham dự.')
+                    ? t('Chưa mở đợt đăng ký tham dự — mở lúc {registrationOpensAt}.', { registrationOpensAt: fmt(round.registration_opens_at) })
+                    : t('Chưa mở đợt đăng ký tham dự.'))
                   : undefined}
                 notice={closedAlready && (
                   <div className={cn(notice.base, notice.neutral, 'mb-6')}>
                     <CalendarHeart size={16} className={noticeIcon.neutral} />
                     <p className="text-sm">
-                      Đã hết thời gian đăng ký tham dự. Sinh viên, học viên đã đăng ký vẫn xác minh được để xem lại mã QR
-                      {round.photo_closes_at && new Date(round.photo_closes_at) > new Date()
-                        ? ` và bổ sung ảnh trình chiếu (đến ${deadlineText(round.photo_closes_at)})` : ''}.
+                      {t('Đã hết thời gian đăng ký tham dự. Sinh viên, học viên đã đăng ký vẫn xác minh được để xem lại mã QR{x}.', { x: round.photo_closes_at && new Date(round.photo_closes_at) > new Date()
+                        ? t(' và bổ sung ảnh trình chiếu (đến {photoClosesAt})', { photoClosesAt: deadlineText(round.photo_closes_at, t) }) : '' })}
                     </p>
                   </div>
                 )}
@@ -264,7 +268,7 @@ export default function GraduationPage() {
               <div className="space-y-5">
                 <MemberSummary m={member} onLogout={logout} />
                 {registered ? (
-                  <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
                     <Registered member={member} banks={info?.banks ?? []} onChange={setMember} />
                     <QrCard member={member} />
                   </div>
@@ -273,7 +277,7 @@ export default function GraduationPage() {
                 ) : (
                   <div className={cn(notice.base, notice.neutral)}>
                     <CalendarHeart size={16} className={noticeIcon.neutral} />
-                    <p className="text-sm">Ngoài thời gian đăng ký — chưa đăng ký tham dự được.</p>
+                    <p className="text-sm">{t('Ngoài thời gian đăng ký — chưa đăng ký tham dự được.')}</p>
                   </div>
                 )}
               </div>
@@ -285,21 +289,21 @@ export default function GraduationPage() {
           <picture>
             <source srcSet="/img/graduation/lights.webp" type="image/webp" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/img/graduation/lights.jpg" alt="Tân khoa IU trong Lễ Tốt nghiệp" loading="lazy"
+            <img src="/img/graduation/lights.jpg" alt={t('Tân khoa IU trong Lễ Tốt nghiệp')} loading="lazy"
                  className="h-72 sm:h-96 w-full object-cover" />
           </picture>
           <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(9,24,56,0.88)_0%,rgba(9,24,56,0.2)_60%)]" />
           <div className="absolute inset-x-0 bottom-0 p-6 sm:p-10 text-white">
             <p className="font-display text-2xl sm:text-3xl leading-snug max-w-2xl">
-              “Hành trình tại IU khép lại một chương — những chương tiếp theo do chính các tân khoa viết nên.”
+              {t('“Hành trình tại IU khép lại một chương — những chương tiếp theo do chính các tân khoa viết nên.”')}
             </p>
-            <p className="mt-2 text-sm text-white/75">Phòng Công tác Sinh viên — Trường Đại học Quốc tế</p>
+            <p className="mt-2 text-sm text-white/75">{t('Phòng Công tác Sinh viên — Trường Đại học Quốc tế')}</p>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-line bg-white py-6 text-center text-xs text-muted">
-        Phòng Công tác Sinh viên · Trường Đại học Quốc tế — ĐHQG-HCM
+        {t('Phòng Công tác Sinh viên · Trường Đại học Quốc tế — ĐHQG-HCM')}
       </footer>
     </div>
   );

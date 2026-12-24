@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ArrowLeft, Check, AlertCircle, Loader2, Info, FileText } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
@@ -22,6 +23,7 @@ const FIELD_KEYS: FieldKey[] = ['dob'];
 type FErr = Partial<Record<FieldKey | 'purpose_code' | 'program_name', string>>;
 
 export default function EnglishRequestPage() {
+  const t = useT();
   const [form, setForm] = useState<EnglishFormData | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -69,7 +71,7 @@ export default function EnglishRequestPage() {
         // Trống hoặc không hợp lệ ⇒ mở sẵn cho SV nhập lại.
         setOpenFields({ dob: !isValidDob(pf.dob) });
       })
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được thông tin sinh viên.'));
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : t('Không tải được thông tin sinh viên.')));
   }, []);
 
   const isProgram = !!form && purposeCode === form.program_purpose_code;
@@ -97,10 +99,10 @@ export default function EnglishRequestPage() {
     const pf = form.prefill;
     const errs: FErr = {};
     const de = validateDob(values.dob); if (de) errs.dob = de;
-    if (!purposeCode) errs.purpose_code = 'Vui lòng chọn mục đích.';
-    if (isProgram && !programName.trim()) errs.program_name = 'Vui lòng nhập tên chương trình.';
+    if (!purposeCode) errs.purpose_code = t('Vui lòng chọn mục đích.');
+    if (isProgram && !programName.trim()) errs.program_name = t('Vui lòng nhập tên chương trình.');
     setFieldErrors(errs);
-    if (Object.keys(errs).length) { setError('Vui lòng kiểm tra lại các trường được đánh dấu.'); return; }
+    if (Object.keys(errs).length) { setError(t('Vui lòng kiểm tra lại các trường được đánh dấu.')); return; }
     setError('');
     const data = {
       dob: values.dob.trim(),
@@ -114,7 +116,7 @@ export default function EnglishRequestPage() {
       await submitOrUpdate(edit, 'english_form', api.requests.createEnglish, data);
       setSuccess(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gửi yêu cầu thất bại. Vui lòng thử lại.');
+      setError(err instanceof ApiError ? err.message : t('Gửi yêu cầu thất bại. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -124,13 +126,13 @@ export default function EnglishRequestPage() {
     return (
       <div className="max-w-[760px]">
         <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{loadError}
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(loadError)}
         </div>
       </div>
     );
   }
   if (!form) {
-    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> Đang tải…</div>;
+    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> {t('Đang tải…')}</div>;
   }
 
   if (success) {
@@ -140,9 +142,9 @@ export default function EnglishRequestPage() {
           <div className="w-11 h-11 rounded-full bg-success-soft border border-success-line flex items-center justify-center mx-auto mb-4">
             <Check size={22} className="text-success-text" />
           </div>
-          <h2 className="text-title font-semibold text-ink">{isEdit ? 'Đã cập nhật yêu cầu' : 'Đã gửi yêu cầu'}</h2>
-          <p className="text-sm text-muted mt-2">Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.</p>
-          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? 'Xem yêu cầu' : 'Về Bảng thông tin'}</Link></div>
+          <h2 className="text-title font-semibold text-ink">{isEdit ? t('Đã cập nhật yêu cầu') : t('Đã gửi yêu cầu')}</h2>
+          <p className="text-sm text-muted mt-2">{t('Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.')}</p>
+          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? t('Xem yêu cầu') : t('Về Bảng thông tin')}</Link></div>
         </div>
       </div>
     );
@@ -156,11 +158,11 @@ export default function EnglishRequestPage() {
   return (
     <div className="max-w-[760px] space-y-4">
       <nav className="flex items-center gap-1.5 text-meta text-muted">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <Link href="/dashboard/requests/new" className="hover:text-ink">Yêu cầu giấy tờ</Link>
+        <Link href="/dashboard/requests/new" className="hover:text-ink">{t('Yêu cầu giấy tờ')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <span className="text-ink font-medium">Xác nhận (mẫu tiếng Anh)</span>
+        <span className="text-ink font-medium">{t('Xác nhận (mẫu tiếng Anh)')}</span>
       </nav>
 
       <EditRequestBanner edit={edit} />
@@ -169,10 +171,10 @@ export default function EnglishRequestPage() {
         <div className="px-6 py-5 border-b border-line">
           <h1 className="flex items-center gap-2 text-[1.05rem] font-semibold text-ink">
             <FileText size={17} className="text-slate-500" />
-            Giấy xác nhận sinh viên — Mẫu tiếng Anh
+            {t('Giấy xác nhận sinh viên — Mẫu tiếng Anh')}
           </h1>
           <p className="text-sm text-muted mt-1">
-            Giấy được lập bằng tiếng Anh. Thông tin lấy từ hồ sơ; chọn mục đích và kiểm tra ngày sinh rồi gửi.
+            {t('Giấy được lập bằng tiếng Anh. Thông tin lấy từ hồ sơ; chọn mục đích và kiểm tra ngày sinh rồi gửi.')}
           </p>
         </div>
 
@@ -180,26 +182,26 @@ export default function EnglishRequestPage() {
           <QuotaGuard type="english_form" bypass={isEdit}>
           {error && (
             <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(error)}
             </div>
           )}
 
           {/* Thông tin chỉ xem */}
           <div>
-            <h2 className="text-meta font-semibold text-muted mb-2.5">Thông tin sinh viên</h2>
+            <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Thông tin sinh viên')}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <ReadonlyField label="Họ và tên (không dấu)" value={p.student_name} />
-              <ReadonlyField label="Mã số sinh viên" value={p.student_id} />
-              <ReadonlyField label="Trạng thái (Status)" value={p.cur_status_en} />
-              <ReadonlyField label="Đơn vị (School / Department)" value={p.academic_unit_label} />
-              <ReadonlyField label="Thời gian nhập học" value={p.start_label} />
-              <ReadonlyField label="Ra trường đúng tiến độ" value={p.graduation_label} />
+              <ReadonlyField label={t('Họ và tên (không dấu)')} value={p.student_name} />
+              <ReadonlyField label={t('Mã số sinh viên')} value={p.student_id} />
+              <ReadonlyField label={t('Trạng thái (Status)')} value={p.cur_status_en} />
+              <ReadonlyField label={t('Đơn vị (School / Department)')} value={t(p.academic_unit_label)} />
+              <ReadonlyField label={t('Thời gian nhập học')} value={t(p.start_label)} />
+              <ReadonlyField label={t('Ra trường đúng tiến độ')} value={t(p.graduation_label)} />
             </div>
           </div>
 
           {/* Mục đích — chọn từ danh sách tiếng Anh */}
           <div>
-            <label htmlFor="eng-purpose" className={ui.fieldLabel}>Mục đích (Purpose) <span className="text-danger-text">*</span></label>
+            <label htmlFor="eng-purpose" className={ui.fieldLabel}>{t('Mục đích (Purpose)')} <span className="text-danger-text">*</span></label>
             <select
               id="eng-purpose"
               aria-invalid={!!fieldErrors.purpose_code}
@@ -208,39 +210,39 @@ export default function EnglishRequestPage() {
               onChange={(e) => { setPurposeCode(e.target.value); setFieldErrors((f) => ({ ...f, purpose_code: undefined, program_name: undefined })); }}
               className={cn(ui.input, fieldErrors.purpose_code && ui.inputError)}
             >
-              <option value="">— Chọn mục đích —</option>
+              <option value="">{t('— Chọn mục đích —')}</option>
               {form.purpose_choices.map((c) => (
                 <option key={c.code} value={c.code} disabled={!!purposeLocks[c.code]}>
-                  {c.label}{purposeLocks[c.code] ? ' (đã xin trong học kỳ này)' : ''}
+                  {t(c.label)}{purposeLocks[c.code] ? t(' (đã xin trong học kỳ này)') : ''}
                 </option>
               ))}
             </select>
-            {purposeLock && <QuotaNotice reason={purposeLock.reason} className="mt-2.5" />}
-            {fieldErrors.purpose_code && <p className="mt-1 text-[0.75rem] text-danger-text">{fieldErrors.purpose_code}</p>}
+            {purposeLock && <QuotaNotice reason={t(purposeLock.reason)} className="mt-2.5" />}
+            {fieldErrors.purpose_code && <p className="mt-1 text-[0.75rem] text-danger-text">{t(fieldErrors.purpose_code)}</p>}
 
             {isProgram && (
               <div className="mt-3">
-                <label htmlFor="eng-program" className={ui.fieldLabel}>Tên chương trình (Program name) <span className="text-danger-text">*</span></label>
+                <label htmlFor="eng-program" className={ui.fieldLabel}>{t('Tên chương trình (Program name)')} <span className="text-danger-text">*</span></label>
                 <input
                   id="eng-program"
                   aria-invalid={!!fieldErrors.program_name}
                   aria-describedby={fieldErrors.program_name ? 'eng-program-error' : undefined}
                   type="text" value={programName} maxLength={255}
                   onChange={(e) => { setProgramName(e.target.value); setFieldErrors((f) => ({ ...f, program_name: undefined })); }}
-                  placeholder="Ví dụ: Master of Computer Science"
+                  placeholder={t('Ví dụ: Master of Computer Science')}
                   className={cn(ui.input, fieldErrors.program_name && ui.inputError)}
                 />
-                {fieldErrors.program_name && <p id="eng-program-error" className="mt-1 text-xs text-danger-text">{fieldErrors.program_name}</p>}
+                {fieldErrors.program_name && <p id="eng-program-error" className="mt-1 text-xs text-danger-text">{t(fieldErrors.program_name)}</p>}
               </div>
             )}
           </div>
 
           {/* Thông tin có thể cập nhật */}
           <div>
-            <h2 className="text-meta font-semibold text-muted mb-2.5">Thông tin có thể cập nhật</h2>
+            <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Thông tin có thể cập nhật')}</h2>
             <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
               <EditableField
-                label="Ngày sinh" kind="date"
+                label={t('Ngày sinh')} kind="date"
                 value={values.dob} original={originals.dob}
                 open={openFields.dob} lockable={lockable.dob}
                 error={fieldErrors.dob} maxLength={10}
@@ -250,8 +252,7 @@ export default function EnglishRequestPage() {
               />
             </div>
             <p className="mt-3 text-xs text-muted leading-relaxed">
-              Thông tin đã có trong hồ sơ được khóa sẵn — bấm <strong className="font-medium text-ink">Yêu cầu chỉnh sửa</strong> nếu cần sửa.
-              Nội dung sửa sẽ được Phòng CTSV duyệt trước khi in lên giấy.
+              {t.rich('Thông tin đã có trong hồ sơ được khóa sẵn — bấm <b>Yêu cầu chỉnh sửa</b> nếu cần sửa. Nội dung sửa sẽ được Phòng CTSV duyệt trước khi in lên giấy.', { b: (c) => <strong className="font-medium text-ink">{c}</strong> })}
             </p>
           </div>
 
@@ -270,14 +271,14 @@ export default function EnglishRequestPage() {
 
           <div className={ui.formFooter}>
             <Link href="/dashboard/requests/new" className={cn(ui.btnGhost, ui.formFooterBtn)}>
-              <ArrowLeft size={15} /> Quay lại
+              <ArrowLeft size={15} /> {t('Quay lại')}
             </Link>
             {preview.button}
             {preview.modal}
             <ConsentGate checked={confirmed} className={ui.formFooterBtn}>
               <button type="submit" disabled={loading || (isEdit && !edit.request) || !!purposeLock} className={cn(ui.btnPrimary, ui.formFooterBtn)}>
                 {loading && <Loader2 size={15} className="animate-spin" />}
-                {loading ? 'Đang gửi…' : isEdit ? 'Cập nhật yêu cầu' : 'Gửi yêu cầu'}
+                {loading ? t('Đang gửi…') : isEdit ? t('Cập nhật yêu cầu') : t('Gửi yêu cầu')}
               </button>
             </ConsentGate>
           </div>
@@ -288,7 +289,7 @@ export default function EnglishRequestPage() {
       <div className="flex items-start gap-3 px-4 py-3 rounded-lg border border-line bg-surface-subtle">
         <Info size={16} className="text-primary flex-shrink-0 mt-0.5" />
         <p className="text-sm text-ink-3 leading-relaxed">
-          Thời gian xử lý: <strong className="text-ink font-medium">2–3 ngày làm việc</strong>.
+          {t.rich('Thời gian xử lý: <b>2–3 ngày làm việc</b>.', { b: (c) => <strong className="text-ink font-medium">{c}</strong> })}
         </p>
       </div>
     </div>

@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, MessageSquareWarning } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { cn, formatDateTime } from '@/lib/utils';
 import { notice, noticeIcon } from '@/lib/ui';
@@ -41,6 +42,7 @@ export interface EditState {
 
 /** Đọc `?edit=<id>` (window.location — tránh useSearchParams buộc bọc Suspense). */
 export function useEditRequest(type: RequestType): EditState {
+  const t = useT();
   const [state, setState] = useState<EditState>({ id: null, request: null, error: '' });
 
   useEffect(() => {
@@ -51,15 +53,15 @@ export function useEditRequest(type: RequestType): EditState {
     api.requests.detail(id)
       .then((req) => {
         if (req.request_type !== type) {
-          setState({ id, request: null, error: 'Yêu cầu này không thuộc loại giấy của trang.' });
+          setState({ id, request: null, error: t('Yêu cầu này không thuộc loại giấy của trang.') });
         } else if (!req.student_can_edit) {
-          setState({ id, request: null, error: 'Yêu cầu này không còn ở trạng thái “Chờ bổ sung thông tin” nên không sửa được.' });
+          setState({ id, request: null, error: t('Yêu cầu này không còn ở trạng thái “Chờ bổ sung thông tin” nên không sửa được.') });
         } else {
           setState({ id, request: req, error: '' });
         }
       })
       .catch((err) => setState({
-        id, request: null, error: err instanceof ApiError ? err.message : 'Không tải được yêu cầu cần sửa.',
+        id, request: null, error: err instanceof ApiError ? err.message : t('Không tải được yêu cầu cần sửa.'),
       }));
   }, [type]);
 
@@ -97,14 +99,15 @@ export function purposeOf(req: ConfirmationRequestDetail): { code: string; progr
 
 /** Đầu form: nội dung Phòng CTSV yêu cầu bổ sung (lượt gần nhất của chuyên viên). */
 export function EditRequestBanner({ edit }: { edit: EditState }) {
+  const t = useT();
   if (edit.id === null) return null;
   if (edit.error) {
     return (
       <div className={cn(notice.base, notice.error)}>
         <AlertCircle className={noticeIcon.error} />
         <span>
-          {edit.error}{' '}
-          <Link href={`/dashboard/requests/${edit.id}`} className="font-medium underline">Xem yêu cầu</Link>
+          {t(edit.error)}{' '}
+          <Link href={`/dashboard/requests/${edit.id}`} className="font-medium underline">{t('Xem yêu cầu')}</Link>
         </span>
       </div>
     );
@@ -115,17 +118,16 @@ export function EditRequestBanner({ edit }: { edit: EditState }) {
     <div className="rounded-lg border border-line border-l-[3px] border-l-[#d97706] bg-white px-4 py-3">
       <div className="flex items-center gap-2 text-[0.84rem] font-semibold text-ink">
         <MessageSquareWarning size={15} className="shrink-0 text-[#d97706]" />
-        Bổ sung thông tin theo yêu cầu của Phòng CTSV
+        {t('Bổ sung thông tin theo yêu cầu của Phòng CTSV')}
       </div>
       {ask && (
         <div className="mt-1.5 text-[0.84rem] text-ink leading-relaxed">
-          <span className="text-muted">Phòng CTSV ({formatDateTime(ask.created_at)}): </span>
+          <span className="text-muted">{t('Phòng CTSV ({createdAt}):', { createdAt: formatDateTime(ask.created_at) })} </span>
           <span className="whitespace-pre-line">{ask.body}</span>
         </div>
       )}
       <p className="mt-1.5 text-[0.78rem] text-muted">
-        Sửa các ô cần thiết rồi bấm <strong className="font-medium text-ink">Cập nhật yêu cầu</strong>.
-        Thông tin đã được duyệt giữ nguyên.
+        {t.rich('Sửa các ô cần thiết rồi bấm <b>Cập nhật yêu cầu</b>. Thông tin đã được duyệt giữ nguyên.', { b: (c) => <strong className="font-medium text-ink">{c}</strong> })}
       </p>
     </div>
   );

@@ -6,12 +6,14 @@
 
 import { useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui } from '@/lib/ui';
 import { cn, fromDateInput, todayInput } from '@/lib/utils';
 import type { HealthCheckState } from '@/lib/types';
 
 export default function CccdForm({ onSaved }: { onSaved: (next: HealthCheckState) => void }) {
+  const t = useT();
   const [number, setNumber] = useState('');
   const [issuePlace, setIssuePlace] = useState('');
   const [issueDate, setIssueDate] = useState('');
@@ -19,7 +21,7 @@ export default function CccdForm({ onSaved }: { onSaved: (next: HealthCheckState
   const [saving, setSaving] = useState(false);
 
   async function save() {
-    if (!/^\d{12}$/.test(number.trim())) { setError('Số CCCD gồm đúng 12 chữ số.'); return; }
+    if (!/^\d{12}$/.test(number.trim())) { setError(t('Số CCCD gồm đúng 12 chữ số.')); return; }
     setSaving(true); setError('');
     try {
       onSaved(await api.healthCheck.addCitizenId({
@@ -27,7 +29,7 @@ export default function CccdForm({ onSaved }: { onSaved: (next: HealthCheckState
       }));
     } catch (e) {
       const errs = e instanceof ApiError ? (e.data?.errors as Record<string, string> | undefined) : undefined;
-      setError(errs?.citizen_id || (e instanceof ApiError ? e.message : 'Không lưu được số CCCD.'));
+      setError(errs?.citizen_id || (e instanceof ApiError ? e.message : t('Không lưu được số CCCD.')));
     } finally { setSaving(false); }
   }
 
@@ -36,35 +38,35 @@ export default function CccdForm({ onSaved }: { onSaved: (next: HealthCheckState
       <div className="flex items-start gap-2.5 text-sm text-ink">
         <AlertTriangle size={18} className="flex-shrink-0 mt-0.5 text-[#d97706]" />
         <div>
-          <div className="font-semibold">Hồ sơ chưa có số CCCD</div>
-          <p className="mt-0.5">Khai báo khám sức khỏe bắt buộc có số CCCD. Bổ sung để tiếp tục.</p>
+          <div className="font-semibold">{t('Hồ sơ chưa có số CCCD')}</div>
+          <p className="mt-0.5">{t('Khai báo khám sức khỏe bắt buộc có số CCCD. Bổ sung để tiếp tục.')}</p>
         </div>
       </div>
       <div className="grid sm:grid-cols-3 gap-2">
         <div>
-          <label htmlFor="hc-cccd-number" className="block text-xs text-ink mb-1">Số CCCD<span className="text-danger-text"> *</span></label>
+          <label htmlFor="hc-cccd-number" className="block text-xs text-ink mb-1">{t('Số CCCD')}<span className="text-danger-text"> *</span></label>
           <input id="hc-cccd-number" aria-invalid={!!error} aria-describedby={error ? 'hc-cccd-error' : undefined}
-                 type="text" inputMode="numeric" maxLength={12} value={number} placeholder="12 chữ số"
+                 type="text" inputMode="numeric" maxLength={12} value={number} placeholder={t('12 chữ số')}
                  onChange={(e) => { setNumber(e.target.value.replace(/\D/g, '')); setError(''); }}
                  className={cn(ui.input, 'h-9 text-sm bg-white', error && 'border-danger-line')} />
         </div>
         <div>
-          <label htmlFor="hc-cccd-place" className="block text-xs text-ink mb-1">Nơi cấp</label>
-          <input id="hc-cccd-place" type="text" value={issuePlace} maxLength={255} placeholder="Cục Cảnh sát QLHC về TTXH"
+          <label htmlFor="hc-cccd-place" className="block text-xs text-ink mb-1">{t('Nơi cấp')}</label>
+          <input id="hc-cccd-place" type="text" value={issuePlace} maxLength={255} placeholder="Cục Cảnh sát QLHC về TTXH" /* i18n-ignore */
                  onChange={(e) => setIssuePlace(e.target.value)}
                  className={cn(ui.input, 'h-9 text-sm bg-white')} />
         </div>
         <div>
-          <label htmlFor="hc-cccd-date" className="block text-xs text-ink mb-1">Ngày cấp</label>
+          <label htmlFor="hc-cccd-date" className="block text-xs text-ink mb-1">{t('Ngày cấp')}</label>
           <input id="hc-cccd-date" type="date" value={issueDate} max={todayInput()}
                  onChange={(e) => setIssueDate(e.target.value)}
                  className={cn(ui.input, 'h-9 text-sm bg-white')} />
         </div>
       </div>
-      {error && <p id="hc-cccd-error" className="text-xs text-danger-text">{error}</p>}
+      {error && <p id="hc-cccd-error" className="text-xs text-danger-text">{t(error)}</p>}
       <div className="flex justify-end">
         <button type="button" onClick={save} disabled={saving} className={cn(ui.btnPrimary, 'h-9')}>
-          {saving ? <><Loader2 size={15} className="animate-spin" /> Đang lưu…</> : 'Lưu số CCCD'}
+          {saving ? <><Loader2 size={15} className="animate-spin" /> {t('Đang lưu…')}</> : t('Lưu số CCCD')}
         </button>
       </div>
     </div>
