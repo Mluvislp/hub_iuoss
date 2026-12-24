@@ -142,7 +142,7 @@ class ConductPayloadTests(TestCase):
         with self.assertRaises(ValueError):
             build_bankloan_payload(self.student, dob="01/05/2002", citizen_id="079202000001",
                                    citizen_id_issue_date="01/01/2099", class_code="ITIT20A1",
-                                   fee_exemption="none", orphan="no")
+                                   phone_number="0912345678")
 
     def test_bankloan_issue_place(self):
         # Hồ sơ không ghi nơi cấp ⇒ chụp cơ quan mặc định; SV chọn khác ⇒ chờ duyệt (04/11/2026).
@@ -151,7 +151,7 @@ class ConductPayloadTests(TestCase):
         self.assertEqual(build_bankloan_prefill(self.student)["citizen_id_issue_place"],
                          cccd_rules.ISSUE_PLACE_DEFAULT)
         base = dict(dob="01/05/2002", citizen_id="079202000001", citizen_id_issue_date="10/04/2021",
-                    class_code="ITIT20A1", fee_exemption="none", orphan="no")
+                    class_code="ITIT20A1", phone_number="0912345678")
         payload, _ = build_bankloan_payload(self.student, **base)
         self.assertFalse(payload["editable"]["citizen_id_issue_place"]["changed"])
         payload, _ = build_bankloan_payload(self.student, citizen_id_issue_place="Bộ Công an", **base)

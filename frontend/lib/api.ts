@@ -313,8 +313,7 @@ export const api = {
       citizen_id_issue_date: string;
       citizen_id_issue_place: string;
       class_code: string;
-      fee_exemption: string;
-      orphan: string;
+      phone_number: string;
       note?: string;
     }): Promise<ConfirmationRequest> {
       return request('/requests/', {

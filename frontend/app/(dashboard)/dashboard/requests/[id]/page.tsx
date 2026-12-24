@@ -35,9 +35,10 @@ const FIELD_LABELS: Record<string, string> = {
   citizen_id_issue_place: 'Nơi cấp CCCD',
   permanent_address: 'Địa chỉ thường trú',
   class_code: 'Mã lớp',
+  phone_number: 'Số điện thoại',
 };
 
-/** Vay vốn — lựa chọn của SV (`payload.student_choices`); mã khớp backend BANKLOAN_*_CHOICES. */
+/** Vay vốn gửi theo mẫu cũ (trước 24/12/2026) — lựa chọn của SV (`payload.student_choices`); mẫu mới không còn. */
 const AID_LABELS: Record<string, Record<string, string>> = {
   fee_exemption: { none: 'Không miễn giảm', reduced: 'Giảm học phí', exempt: 'Miễn học phí' },
   orphan: { yes: 'Mồ côi', no: 'Không mồ côi' },

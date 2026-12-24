@@ -29,8 +29,6 @@ from core.models import (
 )
 from core import document_preview, request_quota, request_edit, student_images
 from core.documents import (
-    BANKLOAN_FEE_EXEMPTION_CHOICES,
-    BANKLOAN_ORPHAN_CHOICES,
     OTHER_PURPOSE_CHOICES,
     PROGRAM_PURPOSE_CODE,
     build_other_payload,
@@ -39,6 +37,7 @@ from core.documents import (
     build_deferment_prefill,
     build_thuongbinh_payload,
     build_thuongbinh_prefill,
+    bankloan_block_reason,
     build_bankloan_payload,
     build_bankloan_prefill,
     build_english_payload,
@@ -1021,7 +1020,14 @@ class RequestAvailabilityView(DocumentRequestsRequiredMixin, APIView):
     def get(self, request):
         types = [t for t, _ in ConfirmationRequest.REQUEST_TYPES] + [
             "thuong_binh", "bank_loan", "english_form", request_quota.CONDUCT_TYPE]
-        return Response(request_quota.availability(request.user.student_id, list(dict.fromkeys(types))))
+        data = request_quota.availability(request.user.student_id, list(dict.fromkeys(types)))
+        # Vay vốn: trạng thái học vụ không khớp giấy ⇒ khoá như hết lượt (cùng khuôn dữ liệu).
+        student = (Student.objects.select_related("current_status").filter(pk=request.user.student_id).first()
+                   if request.user.student_id else None)
+        reason = bankloan_block_reason(student)
+        if reason:
+            data["types"]["bank_loan"] = {"blocked": True, "reason": reason, "blocking": None}
+        return Response(data)
 
 
 class RequestsView(DocumentRequestsRequiredMixin, APIView):
@@ -1242,11 +1248,16 @@ class RequestsView(DocumentRequestsRequiredMixin, APIView):
         return Response(ConfirmationRequestSerializer(req).data, status=self._ok_status)
 
     def _create_bankloan(self, request):
-        """GXN vay vốn ngân hàng — snapshot + DOB/CCCD/ngày cấp + mã lớp (SV nhập)."""
+        """GXN vay vốn ngân hàng — snapshot + DOB/CCCD/ngày cấp + mã lớp + số điện thoại (SV nhập)."""
         student = self._resolve_student(request)
         if student is None:
             return Response({"detail": "Không tìm thấy hồ sơ sinh viên."},
                             status=status.HTTP_400_BAD_REQUEST)
+
+        # Đang sửa yêu cầu đã gửi (Chờ bổ sung) ⇒ không chặn: Phòng CTSV quyết trên Dashboard (ô "Khác").
+        reason = bankloan_block_reason(student) if self.editing is None else None
+        if reason:
+            return Response({"detail": reason, "code": "status_not_allowed"}, status=status.HTTP_409_CONFLICT)
 
         note = _get_str(request.data, "note")
         if len(note) > 1000:
@@ -1260,8 +1271,7 @@ class RequestsView(DocumentRequestsRequiredMixin, APIView):
                 citizen_id=_get_str(request.data, "citizen_id"),
                 citizen_id_issue_date=_get_str(request.data, "citizen_id_issue_date"),
                 class_code=_get_str(request.data, "class_code"),
-                fee_exemption=_get_str(request.data, "fee_exemption"),
-                orphan=_get_str(request.data, "orphan"),
+                phone_number=_get_str(request.data, "phone_number"),
                 citizen_id_issue_place=_get_str(request.data, "citizen_id_issue_place"),
             )
         except ValueError as exc:
@@ -1634,8 +1644,6 @@ class BankLoanRequestFormView(DocumentRequestsRequiredMixin, APIView):
         return Response({
             "prefill": build_bankloan_prefill(student),
             "issue_place_choices": list(cccd_rules.ISSUE_PLACES),
-            "fee_exemption_choices": BANKLOAN_FEE_EXEMPTION_CHOICES,
-            "orphan_choices": BANKLOAN_ORPHAN_CHOICES,
         })
 
 

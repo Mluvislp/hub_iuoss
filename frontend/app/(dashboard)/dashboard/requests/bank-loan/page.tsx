@@ -7,8 +7,8 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ReadonlyField, EditableField } from '@/components/editable-field';
 import {
-  validateDob, validateCccd, validateIssueDate, validateClassCode,
-  isValidDob, isValidCccd, isValidIssueDate, isValidClassCode,
+  validateDob, validateCccd, validateIssueDate, validateClassCode, validatePhone,
+  isValidDob, isValidIssueDate, isValidClassCode, isValidPhone,
 } from '@/lib/form-validators';
 import { ui } from '@/lib/ui';
 import type { BankLoanFormData } from '@/lib/types';
@@ -20,13 +20,13 @@ import { useEditRequest, EditRequestBanner, submitOrUpdate, pendingValue } from 
 
 // Ô XIN SỬA (khóa sẵn, "Yêu cầu chỉnh sửa"; trống / không hợp lệ thì mở sẵn) —
 // chuyên viên duyệt ở Dashboard. Các nhãn tiến độ học thuộc NHÓM CỨNG — chỉ xem.
-type FieldKey = 'dob' | 'class_code' | 'citizen_id' | 'citizen_id_issue_date' | 'citizen_id_issue_place';
-const FIELD_KEYS: FieldKey[] = ['dob', 'class_code', 'citizen_id', 'citizen_id_issue_date', 'citizen_id_issue_place'];
+type FieldKey = 'dob' | 'class_code' | 'phone_number' | 'citizen_id' | 'citizen_id_issue_date' | 'citizen_id_issue_place';
+const FIELD_KEYS: FieldKey[] = ['dob', 'class_code', 'phone_number', 'citizen_id', 'citizen_id_issue_date', 'citizen_id_issue_place'];
 const EMPTY: Record<FieldKey, string> = {
-  dob: '', class_code: '', citizen_id: '', citizen_id_issue_date: '', citizen_id_issue_place: '',
+  dob: '', class_code: '', phone_number: '', citizen_id: '', citizen_id_issue_date: '', citizen_id_issue_place: '',
 };
 
-type FErr = Partial<Record<FieldKey | 'fee_exemption' | 'orphan', string>>;
+type FErr = Partial<Record<FieldKey, string>>;
 
 export default function BankLoanRequestPage() {
   const [form, setForm] = useState<BankLoanFormData | null>(null);
@@ -34,12 +34,9 @@ export default function BankLoanRequestPage() {
 
   const [values, setValues] = useState<Record<FieldKey, string>>(EMPTY);
   const [openFields, setOpenFields] = useState<Record<FieldKey, boolean>>(
-    { dob: false, class_code: false, citizen_id: false, citizen_id_issue_date: false, citizen_id_issue_place: false });
+    { dob: false, class_code: false, phone_number: false, citizen_id: false, citizen_id_issue_date: false, citizen_id_issue_place: false });
   const [note, setNote] = useState('');
   const [confirmed, setConfirmed] = useState(false);
-  // Thuộc diện / Thuộc đối tượng — SV chọn, Phòng CTSV duyệt hoặc sửa trước khi in giấy.
-  const [feeExemption, setFeeExemption] = useState('');
-  const [orphan, setOrphan] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -56,10 +53,6 @@ export default function BankLoanRequestPage() {
     if (!form || !r || editApplied.current) return;
     editApplied.current = true;
     setNote(r.note ?? '');
-    const sc = ((r.payload ?? {}) as { student_choices?: { fee_exemption?: string; orphan?: string } })
-      .student_choices ?? {};
-    setFeeExemption(sc.fee_exemption ?? '');
-    setOrphan(sc.orphan ?? '');
     FIELD_KEYS.forEach((k) => {
       const v = pendingValue(r, k);
       if (v !== null) {
@@ -78,6 +71,7 @@ export default function BankLoanRequestPage() {
         setValues({
           dob: pf.dob,
           class_code: pf.class_code ?? '',
+          phone_number: pf.phone_number ?? '',
           citizen_id: pf.citizen_id,
           citizen_id_issue_date: pf.citizen_id_issue_date,
           citizen_id_issue_place: pf.citizen_id_issue_place ?? '',
@@ -86,6 +80,7 @@ export default function BankLoanRequestPage() {
         setOpenFields({
           dob: !isValidDob(pf.dob),
           class_code: !isValidClassCode(pf.class_code ?? ''),
+          phone_number: !isValidPhone(pf.phone_number ?? ''),
           citizen_id: !pf.cccd_valid,
           citizen_id_issue_date: !pf.cccd_valid || !isValidIssueDate(pf.citizen_id_issue_date),
           // Nơi cấp luôn có giá trị (hồ sơ trống ⇒ cơ quan mặc định) ⇒ khóa sẵn.
@@ -116,6 +111,7 @@ export default function BankLoanRequestPage() {
     const errs: FErr = {};
     const de = validateDob(values.dob); if (de) errs.dob = de;
     const le = validateClassCode(values.class_code); if (le) errs.class_code = le;
+    const te = validatePhone(values.phone_number); if (te) errs.phone_number = te;
     const ce = validateCccd(values.citizen_id, pf.citizen_id); if (ce) errs.citizen_id = ce;
     // Ngày cấp soi khi SV đổi số / đổi ngày, hoặc ngày trong hồ sơ không dùng được —
     // cùng điều kiện với build_bankloan_payload bên backend.
@@ -125,8 +121,6 @@ export default function BankLoanRequestPage() {
       const ie = validateIssueDate(values.citizen_id_issue_date); if (ie) errs.citizen_id_issue_date = ie;
     }
     if (!values.citizen_id_issue_place) errs.citizen_id_issue_place = 'Vui lòng chọn nơi cấp CCCD.';
-    if (!feeExemption) errs.fee_exemption = 'Vui lòng chọn Thuộc diện.';
-    if (!orphan) errs.orphan = 'Vui lòng chọn Thuộc đối tượng.';
     setFieldErrors(errs);
     if (Object.keys(errs).length) { setError('Vui lòng kiểm tra lại các trường được đánh dấu.'); return; }
     setError('');
@@ -136,8 +130,7 @@ export default function BankLoanRequestPage() {
       citizen_id_issue_date: values.citizen_id_issue_date.trim(),
       citizen_id_issue_place: values.citizen_id_issue_place,
       class_code: values.class_code.trim(),
-      fee_exemption: feeExemption,
-      orphan,
+      phone_number: values.phone_number.trim(),
       note: note.trim() || undefined,
     };
     if (previewing) { preview.show(data); return; }
@@ -184,6 +177,7 @@ export default function BankLoanRequestPage() {
   const originals: Record<FieldKey, string> = {
     dob: p.dob,
     class_code: p.class_code ?? '',
+    phone_number: p.phone_number ?? '',
     citizen_id: p.citizen_id,
     citizen_id_issue_date: p.citizen_id_issue_date,
     citizen_id_issue_place: p.citizen_id_issue_place ?? '',
@@ -192,6 +186,7 @@ export default function BankLoanRequestPage() {
   const lockable: Record<FieldKey, boolean> = {
     dob: isValidDob(p.dob),
     class_code: isValidClassCode(p.class_code ?? ''),
+    phone_number: isValidPhone(p.phone_number ?? ''),
     citizen_id: p.cccd_valid,
     citizen_id_issue_date: p.cccd_valid && isValidIssueDate(p.citizen_id_issue_date),
     citizen_id_issue_place: !!p.citizen_id_issue_place,
@@ -219,7 +214,7 @@ export default function BankLoanRequestPage() {
             <FileText size={17} className="text-slate-500" />
             Giấy xác nhận sinh viên — Vay vốn ngân hàng
           </h1>
-          <p className="text-sm text-muted mt-1">Thông tin lấy từ hồ sơ. Kiểm tra, yêu cầu chỉnh sửa mã lớp / CCCD nếu sai rồi gửi.</p>
+          <p className="text-sm text-muted mt-1">Thông tin lấy từ hồ sơ. Kiểm tra, yêu cầu chỉnh sửa mã lớp, số điện thoại, CCCD nếu sai rồi gửi.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
@@ -238,19 +233,16 @@ export default function BankLoanRequestPage() {
               <ReadonlyField label="Mã số sinh viên" value={p.student_id} />
               <ReadonlyField label="Giới tính" value={p.sex} />
               <ReadonlyField label="Khoa" value={p.department} />
-              <ReadonlyField label="Mã ngành" value={p.major_code} />
+              <ReadonlyField label="Ngành học" value={p.major_name} />
               <ReadonlyField label="Trạng thái" value={p.cur_status_vi} />
               <ReadonlyField label="Niên khóa" value={p.course_year} />
-              <ReadonlyField label="Học kỳ hiện tại" value={p.current_semester} />
               <ReadonlyField label="Thời gian nhập học" value={p.start_label} />
               <ReadonlyField label="Ra trường đúng tiến độ" value={p.graduation_label} />
-              <ReadonlyField label="Số năm / tháng đào tạo" value={durationText(p.course_month_number, p.course_year_number)} />
-              <ReadonlyField label="Tối đa (năm / tháng)" value={durationText(p.max_month_number, p.max_year_number)} />
             </div>
           </div>
 
-          {/* Mã lớp — ô xin sửa, chuyên viên duyệt */}
-          <div className="sm:max-w-[320px]">
+          {/* Mã lớp, số điện thoại — ô xin sửa, chuyên viên duyệt */}
+          <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
             <EditableField
               label="Mã lớp hiện tại"
               value={values.class_code} original={originals.class_code}
@@ -260,6 +252,16 @@ export default function BankLoanRequestPage() {
               onChange={(v) => setValue('class_code', v)}
               onOpen={() => openField('class_code')}
               onCancel={() => cancelField('class_code', originals)}
+            />
+            <EditableField
+              label="Số điện thoại"
+              value={values.phone_number} original={originals.phone_number}
+              open={openFields.phone_number} lockable={lockable.phone_number}
+              error={fieldErrors.phone_number} maxLength={20} inputMode="numeric"
+              placeholder="10 chữ số"
+              onChange={(v) => setValue('phone_number', v)}
+              onOpen={() => openField('phone_number')}
+              onCancel={() => cancelField('phone_number', originals)}
             />
           </div>
 
@@ -317,32 +319,12 @@ export default function BankLoanRequestPage() {
             </div>
             <p className="mt-2 text-xs text-muted">
               {p.cccd_valid
-                ? 'Mã lớp và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'
+                ? 'Mã lớp, số điện thoại và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'
                 : 'Hồ sơ chưa có CCCD hợp lệ (đang trống hoặc CMND cũ) — vui lòng nhập; thông tin được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'}
             </p>
           </div>
 
           {/* Ghi chú — component dùng chung cho 5 form */}
-          {/* Thuộc diện / Thuộc đối tượng — hai nhóm ô tích trên giấy */}
-          <div>
-            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">Diện ưu đãi</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
-              <ChoiceGroup
-                label="Thuộc diện" name="fee_exemption"
-                choices={form.fee_exemption_choices} value={feeExemption} error={fieldErrors.fee_exemption}
-                onChange={(v) => { setFeeExemption(v); setFieldErrors((f) => ({ ...f, fee_exemption: undefined })); }}
-              />
-              <ChoiceGroup
-                label="Thuộc đối tượng" name="orphan"
-                choices={form.orphan_choices} value={orphan} error={fieldErrors.orphan}
-                onChange={(v) => { setOrphan(v); setFieldErrors((f) => ({ ...f, orphan: undefined })); }}
-              />
-            </div>
-            <p className="mt-3 text-[0.78rem] text-muted leading-relaxed">
-              Phòng CTSV đối chiếu và có thể điều chỉnh lựa chọn trước khi in lên giấy.
-            </p>
-          </div>
-
           <RequestNoteField value={note} onChange={setNote} />
 
           {/* Cam đoan — chưa tích thì chưa hiện nút gửi */}
@@ -380,55 +362,4 @@ export default function BankLoanRequestPage() {
       </div>
     </div>
   );
-}
-
-
-/** Một nhóm lựa chọn bắt buộc (radio) — hiển thị dạng thẻ bấm được. */
-function ChoiceGroup({ label, name, choices, value, error, onChange }: {
-  label: string;
-  name: string;
-  choices: { code: string; label: string }[];
-  value: string;
-  error?: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className={ui.fieldLabel}>{label} <span className="text-red-500">*</span></legend>
-      <div className="space-y-1.5">
-        {choices.map((c) => (
-          <label
-            key={c.code}
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg border px-3 h-10 text-sm cursor-pointer transition-colors',
-              value === c.code ? 'border-primary bg-primary-soft text-ink' : 'border-line bg-white hover:border-slate-400',
-              error && value !== c.code && 'border-danger-line',
-            )}
-          >
-            <input
-              type="radio" name={name} value={c.code} checked={value === c.code}
-              onChange={() => onChange(c.code)}
-              className="accent-primary"
-            />
-            {c.label}
-          </label>
-        ))}
-      </div>
-      {error && <p className="mt-1 text-[0.75rem] text-danger-text">{error}</p>}
-    </fieldset>
-  );
-}
-
-
-/** Số tháng → "4 năm 6 tháng (53 tháng)" — khớp giấy vay vốn (Dashboard registry.duration_label).
- *  Không tròn năm thì cộng bù 1 tháng, cùng luật mốc ra trường: 53 tháng = 4 năm 6 tháng,
- *  80 tháng = 6 năm 9 tháng. */
-function durationText(months: string, years: string): string {
-  const raw = parseInt(months, 10);
-  if (!raw || raw <= 0) return years ? `${years} năm` : '—';
-  const m = raw % 12 ? raw + 1 : raw;
-  const y = Math.floor(m / 12);
-  const rest = m % 12;
-  const label = !y ? `${rest} tháng` : rest ? `${y} năm ${rest} tháng` : `${y} năm`;
-  return `${label} (${raw} tháng)`;
 }

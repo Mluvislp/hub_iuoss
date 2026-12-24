@@ -145,7 +145,7 @@ def _clean_personal_email(value, student):
     return text
 
 
-def _clean_phone(value, student):
+def clean_phone(value, student=None):
     text = re.sub(r"[\s.\-()]", "", (value or "").strip())
     if text.startswith("+84"):
         text = "0" + text[3:]
@@ -157,6 +157,15 @@ def _clean_phone(value, student):
             "03, 05, 07, 08 hoặc 09."
         )
     return text
+
+
+def current_mobile_phone(student):
+    """Số di động đang dùng, đưa về dạng 10 chữ số; giá trị lưu không đúng khuôn ⇒ trả nguyên văn."""
+    raw = _current_contact(student, StudentContactPoint.TYPE_MOBILE_PHONE)
+    try:
+        return clean_phone(raw, student)
+    except ChangeError:
+        return raw
 
 
 # ── Ghi vào hồ sơ gốc (chỉ dùng cho trường hợp ghi thẳng) ─────────────────────
@@ -274,7 +283,7 @@ CHANGE_TARGETS = {
         "label": "Số điện thoại",
         "approval": False,
         "read": lambda s: _current_contact(s, StudentContactPoint.TYPE_MOBILE_PHONE),
-        "clean": _clean_phone,
+        "clean": clean_phone,
         "apply": lambda s, v: _apply_contact(s, StudentContactPoint.TYPE_MOBILE_PHONE, v),
         "is_blank": lambda current: not (current or "").strip(),
     },
@@ -388,7 +397,7 @@ def _clean_parent(value, student, relationship):
     if not full_name:
         raise ChangeError(f"Chưa nhập họ tên {label}.")
     try:
-        phone = _clean_phone(value.get("phone"), student)
+        phone = clean_phone(value.get("phone"), student)
     except ChangeError:
         raise ChangeError(
             f"Số điện thoại của {label} không hợp lệ — cần 10 chữ số, bắt đầu bằng "

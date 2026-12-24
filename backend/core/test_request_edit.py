@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from core.api.authentication import StudentPrincipal
 from core.models import ConfirmationRequest, ConfirmationRequestComment
 from core.request_edit import EDIT_COMMENT
-from students.models import Student, StudentIdentityDocument
+from students.models import Student, StudentContactPoint, StudentIdentityDocument, StudentStatus
 
 
 @override_settings(FEATURE_DOCUMENT_REQUESTS=True)
@@ -146,34 +146,77 @@ class RequestEditTests(_RequestTestBase):
         self.assertEqual(resp.status_code, 201, resp.content)
 
 
-class BankLoanStudentChoiceTests(_RequestTestBase):
-    """Vay vốn: SV chọn Thuộc diện / Thuộc đối tượng ⇒ payload.student_choices."""
+class BankLoanRequestTests(_RequestTestBase):
+    """Vay vốn (mẫu QĐ 50/2026): chặn theo trạng thái học vụ, ô số điện thoại."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.active, cls.suspended, cls.graduated = (
+            StudentStatus.objects.create(code=code, name_vi=name, status_group=code)
+            for code, name in (("ACTIVE", "Đang học"), ("SUSPENDED", "Tạm dừng/tạm nghỉ"),
+                               ("GRADUATED", "Đã tốt nghiệp")))
+        cls._set_status(cls.active)
+
+    @classmethod
+    def _set_status(cls, status):
+        Student.objects.filter(pk=cls.student.pk).update(current_status=status)
+
+    BODY = dict(request_type="bank_loan", dob="01/05/2002", citizen_id="079202000001",
+                citizen_id_issue_date="10/04/2021", class_code="ITIT20A1", phone_number="0912345678")
 
     def _bank(self, **over):
-        body = dict(request_type="bank_loan", dob="01/05/2002", citizen_id="079202000001",
-                    citizen_id_issue_date="10/04/2021", class_code="ITIT20A1",
-                    fee_exemption="reduced", orphan="no")
-        body.update(over)
-        return self.client.post("/api/requests/", body, format="json")
+        return self.client.post("/api/requests/", {**self.BODY, **over}, format="json")
 
-    def test_bat_buoc_chon(self):
-        self.assertEqual(self._bank(fee_exemption="").status_code, 400)
-        self.assertEqual(self._bank(orphan="maybe").status_code, 400)
+    def _availability(self):
+        with mock.patch("core.request_quota._counted", return_value=[]):
+            return self.client.get("/api/requests/availability/").json()["types"]
 
-    def test_luu_lua_chon_sinh_vien(self):
-        resp = self._bank()
-        self.assertEqual(resp.status_code, 201, resp.content)
-        req = ConfirmationRequest.objects.get(pk=resp.json()["id"])
-        self.assertEqual(req.payload["student_choices"], {"fee_exemption": "reduced", "orphan": "no"})
+    def test_trang_thai_khac_bi_chan(self):
+        for status, ok in ((self.active, True), (self.suspended, True), (self.graduated, False), (None, False)):
+            with self.subTest(status=getattr(status, "code", None)):
+                self._set_status(status)
+                before = ConfirmationRequest.objects.count()
+                resp = self._bank()
+                self.assertEqual(resp.status_code, 201 if ok else 409, resp.content)
+                self.assertEqual(ConfirmationRequest.objects.count() - before, int(ok))
+                types = self._availability()
+                self.assertEqual(types["bank_loan"]["blocked"], not ok)
+                self.assertFalse(types["deferment"]["blocked"])
+        self._set_status(self.graduated)
+        self.assertIn("Đã tốt nghiệp", self._bank().json()["detail"])
 
-    def test_sua_lai_giu_gia_tri_chuyen_vien(self):
+    def test_dang_cho_bo_sung_van_sua_duoc_khi_trang_thai_doi(self):
         req = ConfirmationRequest.objects.get(pk=self._bank().json()["id"])
-        self._await(req, staff_fields={"fee_exemption": "exempt", "orphan": "no"})
-        body = dict(request_type="bank_loan", dob="01/05/2002", citizen_id="079202000001",
-                    citizen_id_issue_date="10/04/2021", class_code="ITIT20A1",
-                    fee_exemption="exempt", orphan="yes")
-        resp = self.client.put(f"/api/requests/{req.pk}/", body, format="json")
+        self._await(req, staff_fields={"leave_months": 6})
+        self._set_status(self.graduated)
+        resp = self.client.put(f"/api/requests/{req.pk}/", {**self.BODY, "phone_number": "0987654321"}, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         req.refresh_from_db()
-        self.assertEqual(req.payload["student_choices"], {"fee_exemption": "exempt", "orphan": "yes"})
-        self.assertEqual(req.payload["staff_fields"], {"fee_exemption": "exempt", "orphan": "no"})
+        self.assertEqual(req.payload["staff_fields"], {"leave_months": 6})
+        self.assertEqual(req.payload["editable"]["phone_number"]["proposed"], "0987654321")
+
+    def test_so_dien_thoai(self):
+        self.assertEqual(self._bank(phone_number="").status_code, 400)       # hồ sơ trống ⇒ bắt buộc
+        self.assertEqual(self._bank(phone_number="12345").status_code, 400)
+        phone = lambda resp: ConfirmationRequest.objects.get(pk=resp.json()["id"]).payload["editable"]["phone_number"]
+        self.assertEqual(phone(self._bank(phone_number="+84 912 345 678")),
+                         {"original": "", "proposed": "0912345678", "changed": True, "review": "pending"})
+        StudentContactPoint.objects.create(
+            student=self.student, contact_type=StudentContactPoint.TYPE_MOBILE_PHONE,
+            contact_value="+84912345678", normalized_contact_value="+84912345678", is_current=True)
+        self.assertEqual(phone(self._bank()),
+                         {"original": "0912345678", "proposed": "0912345678", "changed": False, "review": None})
+        self.assertEqual(self.client.get("/api/requests/bank-loan/form/").json()["prefill"]["phone_number"],
+                         "0912345678")
+
+    def test_payload_theo_mau_moi(self):
+        payload = ConfirmationRequest.objects.get(pk=self._bank().json()["id"]).payload
+        self.assertEqual(payload["snapshot"]["cur_status_group"], "ACTIVE")
+        self.assertIn("major_name", payload["snapshot"])
+        self.assertNotIn("student_choices", payload)
+
+    def test_ten_nganh(self):
+        from core.documents import clean_major_name
+        self.assertEqual(clean_major_name("Ngành Kỹ thuật hóa học (cũ)"), "Kỹ thuật hóa học")
+        self.assertEqual(clean_major_name(""), "")

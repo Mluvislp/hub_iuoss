@@ -429,16 +429,12 @@ export interface BankLoanPrefill {
   student_id: string;
   sex: string;
   department: string;
-  major_code: string;
+  /** Tên ngành (đã bỏ chữ "Ngành" đầu) — đúng chuỗi in trên giấy. */
+  major_name: string;
   cur_status_vi: string;
   course_year: string;
-  current_semester: string;
   start_label: string;
   graduation_label: string;
-  course_year_number: string;
-  course_month_number: string;
-  max_year_number: string;
-  max_month_number: string;
   dob: string;
   /** Hồ sơ đã có CCCD 12 số ⇒ ô khóa sẵn, bấm "Yêu cầu chỉnh sửa" mới mở. false ⇒ bắt buộc nhập. */
   cccd_valid: boolean;
@@ -448,16 +444,14 @@ export interface BankLoanPrefill {
   citizen_id_issue_place: string;
   /** Mã lớp hồ sơ; rỗng ⇒ ô mở sẵn, bắt buộc nhập. SV sửa thì chuyên viên duyệt. */
   class_code: string;
+  /** Số di động trong hồ sơ; rỗng / sai khuôn ⇒ ô mở sẵn, bắt buộc nhập. SV sửa thì chuyên viên duyệt. */
+  phone_number: string;
 }
 
 export interface BankLoanFormData {
   prefill: BankLoanPrefill;
   /** 3 cơ quan cấp thẻ căn cước (backend core/cccd_rules.py::ISSUE_PLACES). */
   issue_place_choices: string[];
-  /** "Thuộc diện" (miễn / giảm học phí) — SV chọn, Phòng CTSV duyệt hoặc sửa. */
-  fee_exemption_choices: PurposeChoice[];
-  /** "Thuộc đối tượng" (mồ côi). */
-  orphan_choices: PurposeChoice[];
 }
 
 export interface EnglishPrefill {

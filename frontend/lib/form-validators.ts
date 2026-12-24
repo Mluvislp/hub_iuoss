@@ -75,3 +75,14 @@ export function validateClassCode(v: string): string | null {
   return null;
 }
 export const isValidClassCode = (v: string): boolean => validateClassCode(v || '') === null;
+
+// ── Số điện thoại ─────────────────────────────────────────────────────────────
+// Soi gương clean_phone (backend/core/profile_changes.py): di động Việt Nam 10 chữ số, chấp nhận +84.
+
+export function validatePhone(v: string): string | null {
+  const s = v.replace(/[\s.\-()]/g, '').replace(/^\+?84(?=\d{9}$)/, '0');
+  if (!s) return 'Vui lòng nhập số điện thoại.';
+  if (!/^0[35789]\d{8}$/.test(s)) return 'Số điện thoại không hợp lệ — cần 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.';
+  return null;
+}
+export const isValidPhone = (v: string): boolean => validatePhone(v || '') === null;

@@ -9,6 +9,7 @@ import unicodedata
 from datetime import date, datetime
 
 from core import address_service, cccd_rules
+from core.profile_changes import clean_phone, current_mobile_phone
 from students.models import Department, StudentIdentityDocument, StudentAddress, VnProvince, VnWard
 from students.timeline import (
     admission_start,
@@ -573,31 +574,43 @@ def build_thuongbinh_payload(student, *, citizen_id, citizen_id_issue_date):
 
 # ── GXN vay vốn ngân hàng (bank_loan) ─────────────────────────────────────────
 
+# Mẫu Phụ lục QĐ 50/2026/QĐ-TTg chỉ có ô "Đang theo học" / "Nghỉ học tạm thời" ⇒ sinh viên ở trạng
+# thái khác không xin được trên Hub (người dùng chốt 24/12/2026). Nhóm trạng thái GIỐNG Dashboard
+# `documents/registry.py::STUDY_STATUS_BOXES`.
+BANKLOAN_STATUS_GROUPS = {"ACTIVE", "SUSPENDED"}
+
+
+def bankloan_block_reason(student):
+    """Lý do sinh viên không được xin giấy vay vốn, hoặc None."""
+    status = student.current_status if student else None
+    if status and status.status_group in BANKLOAN_STATUS_GROUPS:
+        return None
+    return ("Giấy xác nhận vay vốn chỉ cấp cho sinh viên đang học hoặc đang tạm nghỉ học. "
+            f"Trạng thái hiện tại trong hồ sơ: {status.name_vi if status else 'chưa có'}. Trường hợp trạng thái "
+            "chưa đúng, đề nghị liên hệ Phòng Công tác Sinh viên qua email oss@hcmiu.edu.vn.")
+
+
+def clean_major_name(name):
+    """"Ngành Kỹ thuật hóa học (cũ)" → "Kỹ thuật hóa học". Song sinh Dashboard `documents/registry.py`."""
+    text = " ".join((name or "").split())
+    return text.removeprefix("Ngành ").removesuffix(" (cũ)").strip()
+
+
 def _bankloan_snapshot(student, class_code):
     labels = build_timeline_labels(student)
-    prog = build_academic_progress(student)
-    nums = build_course_numbers(student)
     major = infer_major_for_student(student)
-    # Ưu tiên mã ngành CHI TIẾT (kèm chuyên ngành) do Dashboard import vào
-    # `students.detailed_major_code`; chưa có thì tạm lùi về mã suy từ MSSV như
-    # trước (4 ký tự đầu đối chiếu `majors.code`) để giấy không bị để trống.
-    detailed_major = (student.detailed_major_code or "").strip()
-    major_code_display = detailed_major or (major.code if major else "")
+    status = student.current_status
     return {
         "student_name": student.full_name or "",
         "student_id": student.current_student_code or "",
         "sex": student.sex or "",
         "department": student.current_department.name_vi if student.current_department else "",
-        "major_code": major_code_display,
-        "cur_status_vi": student.current_status.name_vi if student.current_status else "",
+        "major_name": clean_major_name(major.name_vi) if major else "",
+        "cur_status_vi": status.name_vi if status else "",
+        "cur_status_group": status.status_group if status else "",
         "course_year": course_year_label(student),
-        "current_semester": prog["current_semester"],
         "start_label": labels["start_label"],
         "graduation_label": labels["graduation_label"],
-        "course_year_number": nums["course_year_number"],
-        "course_month_number": nums["course_month_number"],
-        "max_year_number": nums["max_year_number"],
-        "max_month_number": nums["max_month_number"],
         "class_code": class_code,     # hồ sơ là nguồn chuẩn; SV chỉ điền khi hồ sơ trống
     }
 
@@ -629,6 +642,16 @@ def _issue_place_field(student, submitted):
     return field
 
 
+def _phone_field(student, submitted):
+    """Ô `editable.phone_number` (vay vốn, 24/12/2026). `original` = số di động đang dùng, đã đưa về 10 chữ
+    số. SV sửa ⇒ chờ Phòng CTSV duyệt mới ghi hồ sơ. Hồ sơ trống / sai khuôn ⇒ bắt buộc nhập."""
+    original = current_mobile_phone(student)
+    submitted = (submitted or "").strip()
+    if not submitted and not original:
+        raise ValueError("Vui lòng nhập số điện thoại.")
+    return _editable_field(original, clean_phone(submitted or original, student))
+
+
 def build_bankloan_prefill(student):
     """Prefill form vay vốn.
 
@@ -644,41 +667,16 @@ def build_bankloan_prefill(student):
         **_cccd_prefill(student),
         "citizen_id_issue_place": get_current_issue_place(student),
         "class_code": (student.class_code or "").strip(),
+        "phone_number": current_mobile_phone(student),
     })
     return snap
 
 
-# Hai nhóm ô tích trên giấy vay vốn. Mã GIỐNG HỆT Dashboard `documents/registry.py`
-# (FEE_EXEMPTION_CHOICES / ORPHAN_CHOICES) — Dashboard tra mã này ra ô ☑ trên giấy.
-# SV chọn ⇒ `payload.student_choices` (giữ nguyên mãi); chuyên viên duyệt / sửa ⇒
-# `payload.staff_fields` — giấy in theo giá trị chuyên viên.
-BANKLOAN_FEE_EXEMPTION_CHOICES = [
-    {"code": "none", "label": "Không miễn giảm"},
-    {"code": "reduced", "label": "Giảm học phí"},
-    {"code": "exempt", "label": "Miễn học phí"},
-]
-BANKLOAN_ORPHAN_CHOICES = [
-    {"code": "yes", "label": "Mồ côi"},
-    {"code": "no", "label": "Không mồ côi"},
-]
-
-
-def _bankloan_student_choices(fee_exemption, orphan):
-    fee = (fee_exemption or "").strip()
-    orph = (orphan or "").strip()
-    if fee not in {c["code"] for c in BANKLOAN_FEE_EXEMPTION_CHOICES}:
-        raise ValueError("Vui lòng chọn Thuộc diện (miễn, giảm học phí).")
-    if orph not in {c["code"] for c in BANKLOAN_ORPHAN_CHOICES}:
-        raise ValueError("Vui lòng chọn Thuộc đối tượng (mồ côi).")
-    return {"fee_exemption": fee, "orphan": orph}
-
-
 def build_bankloan_payload(student, *, dob, citizen_id, citizen_id_issue_date, class_code,
-                           fee_exemption, orphan, citizen_id_issue_place=""):
+                           phone_number="", citizen_id_issue_place=""):
     """Dựng payload vay vốn. Trả (payload, purpose_label).
 
-    Các nhãn tiến độ học (niên khóa, học kỳ, mốc nhập học/ra trường, số năm–tháng
-    đào tạo) là NHÓM CỨNG: chỉ nằm trong `snapshot`, SV không sửa được.
+    Các nhãn tiến độ học (niên khóa, mốc nhập học/ra trường) là NHÓM CỨNG: chỉ nằm trong `snapshot`, SV không sửa được.
 
     Mã lớp / số CCCD / ngày cấp: SV sửa ⇒ `changed` + `review=pending`, chuyên viên
     duyệt ở Dashboard (mã lớp mở chặng mới trong lịch sử lớp; CCCD ghi dòng mới).
@@ -700,7 +698,7 @@ def build_bankloan_payload(student, *, dob, citizen_id, citizen_id_issue_date, c
 
     cid_field, issue_field = _cccd_fields(student, citizen_id, citizen_id_issue_date)
     place_field = _issue_place_field(student, citizen_id_issue_place)
-    student_choices = _bankloan_student_choices(fee_exemption, orphan)
+    phone_field = _phone_field(student, phone_number)
 
     class_code = profile_class
     snap0 = _bankloan_snapshot(student, class_code)
@@ -716,8 +714,8 @@ def build_bankloan_payload(student, *, dob, citizen_id, citizen_id_issue_date, c
             "citizen_id_issue_date": issue_field,
             "citizen_id_issue_place": place_field,
             "class_code": class_field,
+            "phone_number": phone_field,
         },
-        "student_choices": student_choices,
     }
     return payload, purpose_label
 

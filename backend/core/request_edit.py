@@ -25,6 +25,7 @@ FIELD_LABELS = {
     "citizen_id_issue_place": "Nơi cấp CCCD",
     "permanent_address": "Địa chỉ thường trú",
     "class_code": "Mã lớp",
+    "phone_number": "Số điện thoại",
 }
 
 EDIT_COMMENT = "Sinh viên đã cập nhật thông tin yêu cầu."
