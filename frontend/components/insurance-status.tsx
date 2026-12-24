@@ -1,4 +1,7 @@
+'use client';
+
 import { badge } from '@/lib/ui';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const names: Record<string, string> = {
@@ -17,8 +20,9 @@ const colors: Record<string, string> = {
 };
 
 export function InsuranceStatus({ status }: { status: string }) {
+  const t = useT();
   return <span className={cn(badge.base, 'max-w-full whitespace-nowrap', colors[status] || badge.neutral)}>
     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />
-    {names[status] || status}
+    {t(names[status] || status)}
   </span>;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -29,6 +30,7 @@ interface Props {
 export default function AddressFields({
   value, onChange, provinces, lockedProvinceCode, errors = {}, hint, idPrefix,
 }: Props) {
+  const t = useT();
   const [wards, setWards] = useState<Ward[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -55,12 +57,12 @@ export default function AddressFields({
       <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <label className={ui.fieldLabel} htmlFor={`${idPrefix}-province`}>
-            Tỉnh / Thành phố <span className="text-danger-text">*</span>
+            {t('Tỉnh / Thành phố')} <span className="text-danger-text">*</span>
           </label>
           {lockedProvinceCode ? (
             <div className="flex items-center gap-2 h-10 px-3 rounded-lg border border-line bg-surface-subtle text-sm text-ink">
               <Lock size={13} className="text-faint flex-shrink-0" />
-              {lockedProvince?.name ?? 'Thành phố Hồ Chí Minh'}
+              {lockedProvince?.name ?? t('Thành phố Hồ Chí Minh')}
             </div>
           ) : (
             <select
@@ -71,20 +73,20 @@ export default function AddressFields({
               onChange={(e) => onChange({ ...value, provinceCode: e.target.value, wardCode: '' })}
               className={cn(ui.input, 'bg-white', errors.province && 'border-danger-line')}
             >
-              <option value="">— Chọn tỉnh/thành —</option>
+              <option value="">{t('— Chọn tỉnh/thành —')}</option>
               {provinces.map((p) => (
                 <option key={p.code} value={p.code}>{p.name}</option>
               ))}
             </select>
           )}
           {errors.province && (
-            <p id={`${idPrefix}-province-error`} className="mt-1 text-xs text-danger-text">{errors.province}</p>
+            <p id={`${idPrefix}-province-error`} className="mt-1 text-xs text-danger-text">{t(errors.province)}</p>
           )}
         </div>
 
         <div>
           <label className={ui.fieldLabel} htmlFor={`${idPrefix}-ward`}>
-            Phường / Xã <span className="text-danger-text">*</span>
+            {t('Phường / Xã')} <span className="text-danger-text">*</span>
           </label>
           <select
             id={`${idPrefix}-ward`}
@@ -100,19 +102,19 @@ export default function AddressFields({
             )}
           >
             <option value="">
-              {!provinceCode ? '— Chọn tỉnh trước —' : loading ? 'Đang tải…' : '— Chọn phường/xã —'}
+              {!provinceCode ? t('— Chọn tỉnh trước —') : loading ? t('Đang tải…') : t('— Chọn phường/xã —')}
             </option>
             {wards.map((w) => (
               <option key={w.code} value={w.code}>{w.name}</option>
             ))}
           </select>
-          {errors.ward && <p id={`${idPrefix}-ward-error`} className="mt-1 text-xs text-danger-text">{errors.ward}</p>}
+          {errors.ward && <p id={`${idPrefix}-ward-error`} className="mt-1 text-xs text-danger-text">{t(errors.ward)}</p>}
         </div>
       </div>
 
       <div>
         <label className={ui.fieldLabel} htmlFor={`${idPrefix}-street`}>
-          Địa chỉ chi tiết <span className="text-danger-text">*</span>
+          {t('Địa chỉ chi tiết')} <span className="text-danger-text">*</span>
         </label>
         <input
           id={`${idPrefix}-street`}
@@ -121,12 +123,12 @@ export default function AddressFields({
           type="text"
           value={value.street}
           maxLength={255}
-          placeholder={STREET_PLACEHOLDER}
+          placeholder={t(STREET_PLACEHOLDER)}
           onChange={(e) => onChange({ ...value, street: e.target.value })}
           className={cn(ui.input, errors.street && 'border-danger-line')}
         />
         {errors.street ? (
-          <p id={`${idPrefix}-street-error`} className="mt-1 text-xs text-danger-text">{errors.street}</p>
+          <p id={`${idPrefix}-street-error`} className="mt-1 text-xs text-danger-text">{t(errors.street)}</p>
         ) : (
           <StreetHint />
         )}
@@ -134,7 +136,7 @@ export default function AddressFields({
 
       {hint && (
         <div className="flex gap-2 px-3 py-2 rounded-lg border border-line border-l-[3px] border-l-[#d97706] bg-white text-[0.78rem] text-ink">
-          {hint}
+          {t(hint)}
         </div>
       )}
     </div>

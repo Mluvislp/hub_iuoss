@@ -7,6 +7,7 @@ import {
   AlertCircle, Award, CalendarClock, Check, CheckCircle2, ChevronRight, Database, FileText, GraduationCap,
   Info, Loader2, Lock, MapPin, Pencil, Plus, Upload, User,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { badge, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -16,7 +17,7 @@ import type { DiplomaLine, DiplomaState, DiplomaStatus, DiplomaSubmission } from
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_PDF = 10 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
-// Gợi ý cho ô Nơi cấp — chữ tự do vì bằng cấp trước 2025 ghi tên tỉnh cũ.
+// Gợi ý cho ô Nơi cấp — chữ tự do vì bằng cấp trước 2025 ghi tên tỉnh cũ. (i18n-ignore: ghi đúng như trên bằng)
 const ISSUER_HINTS = [
   'Sở Giáo dục và Đào tạo Thành phố Hồ Chí Minh',
   'Sở Giáo dục và Đào tạo tỉnh Đồng Nai',
@@ -90,30 +91,33 @@ function usePrivateFile(url?: string | null) {
 }
 
 function Lines({ lines }: { lines: DiplomaLine[] }) {
+  const t = useT();
   return (
     <div className="space-y-1.5 text-sm leading-relaxed">
       {lines.map((l, i) => l.bullet ? (
         <div key={i} className="flex gap-2 pl-1">
           <span className="mt-[0.55em] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-current opacity-70" />
-          <span>{l.text}</span>
+          <span>{t(l.text)}</span>
         </div>
-      ) : <p key={i}>{l.text}</p>)}
+      ) : <p key={i}>{t(l.text)}</p>)}
     </div>
   );
 }
 
 function FieldError({ message }: { message?: string }) {
+  const t = useT();
   if (!message) return null;
-  return <p data-field-error className="mt-1 text-xs text-danger-text">{message}</p>;
+  return <p data-field-error className="mt-1 text-xs text-danger-text">{t(message)}</p>;
 }
 
 function InfoRows({ rows }: { rows: [string, string | number | null | undefined][] }) {
+  const t = useT();
   return (
     <dl className="px-4 sm:px-5">
       {rows.map(([label, value]) => (
         <div key={label} className={ui.dtRow}>
-          <dt className={ui.dtLabel}>{label}</dt>
-          <dd className={cn(ui.dtValue, !value && 'font-normal text-muted')}>{value || 'Chưa có trong hồ sơ'}</dd>
+          <dt className={ui.dtLabel}>{t(label)}</dt>
+          <dd className={cn(ui.dtValue, !value && 'font-normal text-muted')}>{value || t('Chưa có trong hồ sơ')}</dd>
         </div>
       ))}
     </dl>
@@ -122,7 +126,8 @@ function InfoRows({ rows }: { rows: [string, string | number | null | undefined]
 
 /** Bốn bước của quy trình; bước hiện tại tô đậm, bước bị trả về tô đỏ. */
 function Steps({ status }: { status: DiplomaStatus | null }) {
-  const steps = ['Nộp hồ sơ online', 'Phòng CTSV duyệt', 'Nhận thư hẹn', 'Nộp bằng gốc'];
+  const t = useT();
+  const steps = [t('Nộp hồ sơ online'), t('Phòng CTSV duyệt'), t('Nhận thư hẹn'), t('Nộp bằng gốc')];
   const done = status === null ? 0
     : status === 'pending' || status === 'returned' ? 1
     : status === 'approved' ? 2 : status === 'notified' ? 3 : 4;
@@ -142,7 +147,7 @@ function Steps({ status }: { status: DiplomaStatus | null }) {
               finished ? 'bg-success-text text-white' : failed ? 'bg-danger-text text-white' : 'border border-current')}>
               {finished ? <Check size={12} /> : i + 1}
             </span>
-            <span className="min-w-0">{label}</span>
+            <span className="min-w-0">{t(label)}</span>
           </li>
         );
       })}
@@ -152,13 +157,14 @@ function Steps({ status }: { status: DiplomaStatus | null }) {
 
 /** Thông tin văn bằng đã có — chỉ xem. */
 function DiplomaInfo({ sub }: { sub: DiplomaSubmission }) {
+  const t = useT();
   return (
     <section className={ui.card}>
       <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}><Award size={16} className="text-primary" /> Thông tin bằng tốt nghiệp THPT</h2>
+        <h2 className={ui.sectionTitle}><Award size={16} className="text-primary" /> {t('Thông tin bằng tốt nghiệp THPT')}</h2>
       </div>
-      <InfoRows rows={[['Số hiệu văn bằng', sub.diploma_number], ['Nơi cấp', sub.issued_by],
-        ['Ngày cấp', fmtDate(sub.issued_on)], ['Khóa thi', sub.exam_session]]} />
+      <InfoRows rows={[[t('Số hiệu văn bằng'), sub.diploma_number], [t('Nơi cấp'), sub.issued_by],
+        [t('Ngày cấp'), fmtDate(sub.issued_on)], [t('Khóa thi'), sub.exam_session]]} />
       {sub.diploma_pdf_url && (
         <div className="border-t border-line2 px-4 py-3 sm:px-5"><PdfLink url={sub.diploma_pdf_url} /></div>
       )}
@@ -167,6 +173,7 @@ function DiplomaInfo({ sub }: { sub: DiplomaSubmission }) {
 }
 
 export default function DiplomaPage() {
+  const t = useT();
   const [state, setState] = useState<DiplomaState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -197,7 +204,7 @@ export default function DiplomaPage() {
   useEffect(() => {
     api.diploma.state()
       .then(apply)
-      .catch((e) => setLoadError(e instanceof ApiError ? e.message : 'Không tải được dữ liệu.'))
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : t('Không tải được dữ liệu.')))
       .finally(() => setLoading(false));
   }, [apply]);
 
@@ -219,7 +226,7 @@ export default function DiplomaPage() {
   if (!state) {
     return (
       <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">
-        <AlertCircle size={16} className="mt-0.5 shrink-0" /> {loadError}
+        <AlertCircle size={16} className="mt-0.5 shrink-0" /> {t(loadError)}
       </div>
     );
   }
@@ -238,10 +245,10 @@ export default function DiplomaPage() {
     requestKey.current = null;
     if (!file) return;
     if (!IMAGE_TYPES.includes(file.type) && !/\.(heic|heif)$/i.test(file.name)) {
-      setErrors((er) => ({ ...er, cccd_front: 'Chỉ nhận ảnh JPG, PNG, WEBP, HEIC.' }));
+      setErrors((er) => ({ ...er, cccd_front: t('Chỉ nhận ảnh JPG, PNG, WEBP, HEIC.') }));
       return;
     }
-    if (file.size > MAX_IMAGE) { setErrors((er) => ({ ...er, cccd_front: 'Ảnh tối đa 5 MB.' })); return; }
+    if (file.size > MAX_IMAGE) { setErrors((er) => ({ ...er, cccd_front: t('Ảnh tối đa 5 MB.') })); return; }
     setErrors((er) => ({ ...er, cccd_front: undefined }));
     setCccdFile(file);
   };
@@ -249,10 +256,10 @@ export default function DiplomaPage() {
     requestKey.current = null;
     if (!file) return;
     if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
-      setErrors((er) => ({ ...er, diploma_pdf: 'Chỉ nhận file PDF.' }));
+      setErrors((er) => ({ ...er, diploma_pdf: t('Chỉ nhận file PDF.') }));
       return;
     }
-    if (file.size > MAX_PDF) { setErrors((er) => ({ ...er, diploma_pdf: 'File PDF tối đa 10 MB.' })); return; }
+    if (file.size > MAX_PDF) { setErrors((er) => ({ ...er, diploma_pdf: t('File PDF tối đa 10 MB.') })); return; }
     setErrors((er) => ({ ...er, diploma_pdf: undefined }));
     setPdfFile(file);
   };
@@ -265,9 +272,9 @@ export default function DiplomaPage() {
     setFormError('');
     setNotice('');
     const found = validate(values);
-    if (canUploadCccd && !cccdFile) found.cccd_front = 'Vui lòng tải lên ảnh CCCD mặt trước.';
-    if (!sub && !pdfFile) found.diploma_pdf = 'Vui lòng tải lên bản scan bằng tốt nghiệp (PDF).';
-    if (!confirm) found.confirm = 'Vui lòng tích ô cam kết.';
+    if (canUploadCccd && !cccdFile) found.cccd_front = t('Vui lòng tải lên ảnh CCCD mặt trước.');
+    if (!sub && !pdfFile) found.diploma_pdf = t('Vui lòng tải lên bản scan bằng tốt nghiệp (PDF).');
+    if (!confirm) found.confirm = t('Vui lòng tích ô cam kết.');
     setErrors(found);
     if (Object.values(found).some(Boolean)) { scrollToError(); return; }
 
@@ -284,15 +291,15 @@ export default function DiplomaPage() {
       const fresh = await api.diploma.submit(fd);
       requestKey.current = null;
       apply(fresh);
-      setNotice(sub ? 'Đã gửi lại hồ sơ. Phòng CTSV sẽ kiểm tra lại.'
-        : 'Đã nộp hồ sơ. Phòng CTSV sẽ kiểm tra và báo kết quả qua email trường.');
+      setNotice(sub ? t('Đã gửi lại hồ sơ. Phòng CTSV sẽ kiểm tra lại.')
+        : t('Đã nộp hồ sơ. Phòng CTSV sẽ kiểm tra và báo kết quả qua email trường.'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       if (err instanceof ApiError && err.data.errors && typeof err.data.errors === 'object') {
         setErrors(err.data.errors as Errors);
         scrollToError();
       }
-      setFormError(err instanceof ApiError ? err.message : 'Đã có lỗi xảy ra, vui lòng thử lại.');
+      setFormError(err instanceof ApiError ? err.message : t('Đã có lỗi xảy ra, vui lòng thử lại.'));
     } finally {
       setSaving(false);
     }
@@ -304,33 +311,31 @@ export default function DiplomaPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5 sm:space-y-6">
       <nav className="flex items-center gap-1.5 text-[0.82rem] text-muted" aria-label="Breadcrumb">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-slate-400" />
-        <span className="font-medium text-ink">Nộp bằng tốt nghiệp THPT</span>
+        <span className="font-medium text-ink">{t('Nộp bằng tốt nghiệp THPT')}</span>
       </nav>
 
       <div className="rounded-lg border border-primary-line bg-primary-soft p-4 text-primary-text sm:p-5">
         <h1 className="flex items-start gap-2 text-base font-bold sm:text-lg">
           <GraduationCap size={20} className="mt-0.5 shrink-0" />
-          <span>Nộp bằng tốt nghiệp THPT{round && mode !== 'imported' ? ` — ${round.title}` : ''}</span>
+          <span>{t('Nộp bằng tốt nghiệp THPT')}{round && mode !== 'imported' ? ` — ${round.title}` : ''}</span>
         </h1>
         {mode !== 'imported' && (round?.description_lines.length ? <div className="mt-3"><Lines lines={round.description_lines} /></div> : (
           <p className="mt-2 text-sm">
-            Khai thông tin văn bằng và tải bản scan PDF. Sau khi Phòng CTSV duyệt, bạn sẽ nhận email hẹn
-            mang <strong>bằng gốc</strong> tới nộp.
+            {t.rich('Khai thông tin văn bằng và tải bản scan PDF. Sau khi Phòng CTSV duyệt, bạn sẽ nhận email hẹn mang <b>bằng gốc</b> tới nộp.', { b: (c) => <strong>{c}</strong> })}
           </p>
         ))}
         {round && mode === 'form' && (
           <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-            <CalendarClock size={14} /> Nhận hồ sơ: {fmtDateTime(round.opens_at)} – {fmtDateTime(round.closes_at)}
-            <span>· Dành cho khóa {round.intake_years.join(', ')}</span>
+            <CalendarClock size={14} /> {t.rich('Nhận hồ sơ: {opensAt} – {closesAt}<span>· Dành cho khóa {intakeYears}</span>', { opensAt: fmtDateTime(round.opens_at), closesAt: fmtDateTime(round.closes_at), intakeYears: round.intake_years.join(', '), span: (c) => <span>{c}</span> })}
           </p>
         )}
       </div>
 
       {notice && (
         <div role="status" className="flex items-start gap-2.5 rounded-lg border border-success-line bg-success-soft px-4 py-3 text-sm text-success-text">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> {notice}
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> {t(notice)}
         </div>
       )}
 
@@ -339,8 +344,7 @@ export default function DiplomaPage() {
         <>
           <div className="flex items-start gap-2.5 rounded-lg border border-line bg-white px-4 py-3 text-sm text-slate-700">
             <Database size={16} className="mt-0.5 shrink-0 text-primary" />
-            Thông tin văn bằng của bạn đã được Phòng CTSV nhập từ hệ thống. Bạn không cần nộp hồ sơ online.
-            Nếu thông tin sai, vui lòng liên hệ Phòng CTSV.
+            {t('Thông tin văn bằng của bạn đã được Phòng CTSV nhập từ hệ thống. Bạn không cần nộp hồ sơ online. Nếu thông tin sai, vui lòng liên hệ Phòng CTSV.')}
           </div>
           <DiplomaInfo sub={sub} />
         </>
@@ -348,7 +352,7 @@ export default function DiplomaPage() {
 
       {mode === 'blocked' && (
         <p className="flex items-start gap-2 rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
-          <Lock size={15} className="mt-0.5 shrink-0" /> {state.blocked_message}
+          <Lock size={15} className="mt-0.5 shrink-0" /> {t(state.blocked_message)}
         </p>
       )}
 
@@ -357,28 +361,28 @@ export default function DiplomaPage() {
       {mode === 'submitted' && sub && (
         <section className={ui.card}>
           <div className={cn(ui.cardHeader, 'flex-wrap')}>
-            <h2 className={ui.sectionTitle}><FileText size={16} className="text-primary" /> Hồ sơ đã nộp</h2>
-            <span className={cn(badge.base, STATUS_BADGE[sub.status])}>{sub.status_label}</span>
+            <h2 className={ui.sectionTitle}><FileText size={16} className="text-primary" /> {t('Hồ sơ đã nộp')}</h2>
+            <span className={cn(badge.base, STATUS_BADGE[sub.status])}>{t(sub.status_label)}</span>
           </div>
           <div className="space-y-4 p-4 sm:p-5">
-            <p className="text-xs text-muted">Nộp lúc {fmtDateTime(sub.created_at)} · Cập nhật lúc {fmtDateTime(sub.updated_at)}</p>
+            <p className="text-xs text-muted">{t('Nộp lúc {createdAt} · Cập nhật lúc {updatedAt}', { createdAt: fmtDateTime(sub.created_at), updatedAt: fmtDateTime(sub.updated_at) })}</p>
             {sub.status === 'pending' && (
-              <p className="text-sm text-slate-700">Phòng CTSV đang kiểm tra hồ sơ online. Kết quả sẽ gửi qua email trường <strong>{profile.university_email || 'của bạn'}</strong>.</p>
+              <p className="text-sm text-slate-700">{t.rich('Phòng CTSV đang kiểm tra hồ sơ online. Kết quả sẽ gửi qua email trường <b>{universityEmail}</b>.', { universityEmail: profile.university_email || t('của bạn'), b: (c) => <strong>{c}</strong> })}</p>
             )}
             {sub.status === 'returned' && (
-              <RejectionNotice eyebrow="Hồ sơ cần sửa lại" title="Vui lòng sửa theo phản hồi rồi gửi lại" note={sub.review_note} />
+              <RejectionNotice eyebrow={t('Hồ sơ cần sửa lại')} title={t('Vui lòng sửa theo phản hồi rồi gửi lại')} note={sub.review_note} />
             )}
             {(sub.status === 'approved' || sub.status === 'notified') && (
               <div className="grid gap-4 rounded-lg border border-primary-line bg-primary-soft p-4 text-primary-text sm:grid-cols-[1fr_auto]">
                 <div className="min-w-0 space-y-2">
                   <p className="font-semibold">
-                    {sub.status === 'notified' ? 'Mời bạn mang bằng tốt nghiệp THPT bản gốc tới nộp' : 'Hồ sơ online đã được duyệt'}
+                    {sub.status === 'notified' ? t('Mời bạn mang bằng tốt nghiệp THPT bản gốc tới nộp') : t('Hồ sơ online đã được duyệt')}
                   </p>
-                  {sub.status === 'approved' && <p className="text-sm">Bạn sẽ nhận email hẹn thời gian, địa điểm nộp bản gốc trong thời gian tới.</p>}
+                  {sub.status === 'approved' && <p className="text-sm">{t('Bạn sẽ nhận email hẹn thời gian, địa điểm nộp bản gốc trong thời gian tới.')}</p>}
                   {round?.original_note_lines.length ? (
                     <div className="flex gap-2"><MapPin size={16} className="mt-0.5 shrink-0" /><Lines lines={round.original_note_lines} /></div>
                   ) : null}
-                  <p className="text-sm">Khi tới nơi, đọc <strong>MSSV</strong> hoặc đưa mã QR bên cạnh để cán bộ tìm hồ sơ. Nhớ mang theo CCCD.</p>
+                  <p className="text-sm">{t.rich('Khi tới nơi, đọc <b>MSSV</b> hoặc đưa mã QR bên cạnh để cán bộ tìm hồ sơ. Nhớ mang theo CCCD.', { b: (c) => <strong>{c}</strong> })}</p>
                 </div>
                 <div className="flex flex-col items-center gap-1.5 justify-self-center rounded-lg bg-white p-3">
                   <QRCode value={profile.student_code} size={112} />
@@ -389,12 +393,12 @@ export default function DiplomaPage() {
             {sub.status === 'received' && (
               <div className="flex items-start gap-2.5 rounded-lg border border-success-line bg-success-soft px-4 py-3 text-sm text-success-text">
                 <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-                Phòng CTSV đã nhận bằng gốc của bạn lúc {fmtDateTime(sub.received_at)}. Hồ sơ đã hoàn tất.
+                {t('Phòng CTSV đã nhận bằng gốc của bạn lúc {receivedAt}. Hồ sơ đã hoàn tất.', { receivedAt: fmtDateTime(sub.received_at) })}
               </div>
             )}
             {state.can_edit && !editing && (
               <button type="button" onClick={() => { setNotice(''); setEditing(true); }} className={ui.btnPrimary}>
-                <Pencil size={15} /> Sửa và gửi lại hồ sơ
+                <Pencil size={15} /> {t('Sửa và gửi lại hồ sơ')}
               </button>
             )}
           </div>
@@ -405,41 +409,41 @@ export default function DiplomaPage() {
       {(mode === 'form' || mode === 'submitted') && (
         <section className={ui.card}>
           <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}><User size={16} className="text-primary" /> Thông tin sinh viên</h2>
-            <span className="inline-flex items-center gap-1 text-xs text-muted"><Lock size={12} /> Lấy từ hồ sơ</span>
+            <h2 className={ui.sectionTitle}><User size={16} className="text-primary" /> {t('Thông tin sinh viên')}</h2>
+            <span className="inline-flex items-center gap-1 text-xs text-muted"><Lock size={12} /> {t('Lấy từ hồ sơ')}</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-[1fr_16rem]">
-            <InfoRows rows={[['Họ và tên', profile.full_name], ['Mã số sinh viên', profile.student_code],
-              ['Khóa', profile.intake_year], ['Email trường', profile.university_email],
-              ['Số điện thoại', profile.phone_number], ['Số CCCD', profile.citizen_id]]} />
+            <InfoRows rows={[[t('Họ và tên'), profile.full_name], [t('Mã số sinh viên'), profile.student_code],
+              [t('Khóa'), profile.intake_year], [t('Email trường'), profile.university_email],
+              [t('Số điện thoại'), profile.phone_number], [t('Số CCCD'), profile.citizen_id]]} />
             <div className="px-4 pb-4 sm:py-3 sm:pl-0 sm:pr-5">
-              <p className="mb-1.5 text-[0.8rem] font-medium text-muted">Ảnh CCCD mặt trước</p>
+              <p className="mb-1.5 text-[0.8rem] font-medium text-muted">{t('Ảnh CCCD mặt trước')}</p>
               {cccdSrc ? (
                 <a href={cccdSrc} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-line bg-slate-50">
-                  <img src={cccdSrc} alt="CCCD mặt trước" className="h-36 w-full object-contain" />
+                  <img src={cccdSrc} alt={t('CCCD mặt trước')} className="h-36 w-full object-contain" />
                 </a>
               ) : canUploadCccd ? (
                 <label className={cn('relative flex h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed text-center text-xs hover:bg-slate-50',
                   errors.cccd_front ? 'border-red-500 bg-red-50' : 'border-slate-300')}>
                   <input type="file" accept="image/*" disabled={saving} onChange={(e) => pickCccd(e.target.files?.[0])} className="absolute inset-0 cursor-pointer opacity-0" />
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-blue-500"><Plus size={18} /></span>
-                  <span className="font-medium text-slate-700">Hồ sơ chưa có ảnh — tải lên</span>
-                  <span className="text-slate-500">JPG, PNG, HEIC · tối đa 5 MB</span>
+                  <span className="font-medium text-slate-700">{t('Hồ sơ chưa có ảnh — tải lên')}</span>
+                  <span className="text-slate-500">{t('JPG, PNG, HEIC · tối đa 5 MB')}</span>
                 </label>
               ) : (
                 <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-line bg-slate-50 px-3 text-center text-xs text-muted">
-                  {cccdPreview.error || (cccdUrl ? 'Đang tải ảnh…' : 'Không có ảnh')}
+                  {t(cccdPreview.error || (cccdUrl ? t('Đang tải ảnh…') : t('Không có ảnh')))}
                 </div>
               )}
               {cccdFile && canUploadCccd && (
-                <button type="button" onClick={() => setCccdFile(null)} className="mt-1.5 text-xs text-primary hover:underline">Chọn ảnh khác</button>
+                <button type="button" onClick={() => setCccdFile(null)} className="mt-1.5 text-xs text-primary hover:underline">{t('Chọn ảnh khác')}</button>
               )}
               <FieldError message={errors.cccd_front} />
             </div>
           </div>
           <p className="flex items-start gap-2 border-t border-line2 px-4 py-2.5 text-xs text-muted sm:px-5">
             <Info size={14} className="mt-0.5 shrink-0" />
-            Thông tin lấy từ hồ sơ sinh viên và không chỉnh sửa tại đây. Nếu sai, vui lòng liên hệ Phòng CTSV.
+            {t('Thông tin lấy từ hồ sơ sinh viên và không chỉnh sửa tại đây. Nếu sai, vui lòng liên hệ Phòng CTSV.')}
           </p>
         </section>
       )}
@@ -448,7 +452,7 @@ export default function DiplomaPage() {
 
       {formError && (
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-text">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" /> {formError}
+          <AlertCircle size={16} className="mt-0.5 shrink-0" /> {t(formError)}
         </div>
       )}
 
@@ -457,47 +461,47 @@ export default function DiplomaPage() {
           <fieldset disabled={saving} className={cn('min-w-0 space-y-5 sm:space-y-6', saving && 'opacity-60')}>
             <section className={ui.card}>
               <div className={ui.cardHeader}>
-                <h2 className={ui.sectionTitle}><Award size={16} className="text-primary" /> Thông tin bằng tốt nghiệp THPT</h2>
+                <h2 className={ui.sectionTitle}><Award size={16} className="text-primary" /> {t('Thông tin bằng tốt nghiệp THPT')}</h2>
               </div>
               <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
                 <div className="min-w-0">
-                  <label htmlFor="diploma_number" className={ui.fieldLabel}>Số hiệu văn bằng *</label>
+                  <label htmlFor="diploma_number" className={ui.fieldLabel}>{t('Số hiệu văn bằng *')}</label>
                   <input id="diploma_number" value={values.diploma_number} onChange={set('diploma_number')} autoComplete="off"
-                    placeholder="Ghi đúng như trên bằng" className={inputCls(errors.diploma_number)} />
+                    placeholder={t('Ghi đúng như trên bằng')} className={inputCls(errors.diploma_number)} />
                   <FieldError message={errors.diploma_number} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="exam_session" className={ui.fieldLabel}>Khóa thi *</label>
+                  <label htmlFor="exam_session" className={ui.fieldLabel}>{t('Khóa thi *')}</label>
                   <input id="exam_session" value={values.exam_session} onChange={set('exam_session')} maxLength={32}
-                    placeholder="VD: 2025 hoặc 26/06/2025" className={inputCls(errors.exam_session)} />
+                    placeholder={t('VD: 2025 hoặc 26/06/2025')} className={inputCls(errors.exam_session)} />
                   <FieldError message={errors.exam_session} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="issued_by" className={ui.fieldLabel}>Nơi cấp *</label>
+                  <label htmlFor="issued_by" className={ui.fieldLabel}>{t('Nơi cấp *')}</label>
                   <input id="issued_by" list="diploma-issuers" value={values.issued_by} onChange={set('issued_by')} maxLength={255}
-                    placeholder="VD: Sở Giáo dục và Đào tạo TP. Hồ Chí Minh" className={inputCls(errors.issued_by)} />
+                    placeholder={t('VD: Sở Giáo dục và Đào tạo TP. Hồ Chí Minh')} className={inputCls(errors.issued_by)} />
                   <datalist id="diploma-issuers">{ISSUER_HINTS.map((h) => <option key={h} value={h} />)}</datalist>
                   <FieldError message={errors.issued_by} />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="issued_on" className={ui.fieldLabel}>Ngày cấp *</label>
+                  <label htmlFor="issued_on" className={ui.fieldLabel}>{t('Ngày cấp *')}</label>
                   <input id="issued_on" type="date" value={values.issued_on} onChange={set('issued_on')} className={inputCls(errors.issued_on)} />
                   <FieldError message={errors.issued_on} />
                 </div>
                 <div className="min-w-0 sm:col-span-2">
-                  <label className={ui.fieldLabel}>Bản scan bằng tốt nghiệp (PDF) *</label>
+                  <label className={ui.fieldLabel}>{t('Bản scan bằng tốt nghiệp (PDF) *')}</label>
                   <div className={cn('flex flex-col gap-3 rounded-lg border-2 border-dashed p-4 sm:flex-row sm:items-center',
                     errors.diploma_pdf ? 'border-red-500 bg-red-50' : 'border-slate-300')}>
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-500"><FileText size={20} /></span>
                     <div className="min-w-0 flex-1 text-sm">
-                      <p className="truncate font-medium text-slate-700">{pdfFile ? pdfFile.name : sub ? sub.diploma_pdf_name : 'Chưa chọn file'}</p>
-                      <p className="text-xs text-slate-500">Chỉ nhận PDF · tối đa 10 MB · scan rõ mặt có số hiệu văn bằng{sub ? ' · bỏ trống để giữ file cũ' : ''}</p>
+                      <p className="truncate font-medium text-slate-700">{pdfFile ? pdfFile.name : sub ? sub.diploma_pdf_name : t('Chưa chọn file')}</p>
+                      <p className="text-xs text-slate-500">{t('Chỉ nhận PDF · tối đa 10 MB · scan rõ mặt có số hiệu văn bằng')}{sub ? t(' · bỏ trống để giữ file cũ') : ''}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {sub?.diploma_pdf_url && !pdfFile && <PdfLink url={sub.diploma_pdf_url} />}
                       <label className={cn(ui.btnOutline, 'relative h-9 cursor-pointer overflow-hidden px-3 text-xs')}>
                         <input type="file" accept="application/pdf,.pdf" onChange={(e) => pickPdf(e.target.files?.[0])} className="absolute inset-0 cursor-pointer opacity-0" />
-                        <Upload size={14} /> {sub || pdfFile ? 'Chọn file khác' : 'Chọn file PDF'}
+                        <Upload size={14} /> {sub || pdfFile ? t('Chọn file khác') : t('Chọn file PDF')}
                       </label>
                     </div>
                   </div>
@@ -511,14 +515,14 @@ export default function DiplomaPage() {
                 errors.confirm ? 'border-red-500 bg-red-50' : 'border-line')}>
                 <input type="checkbox" checked={confirm} onChange={(e) => { setConfirm(e.target.checked); setErrors((er) => ({ ...er, confirm: undefined })); }}
                   className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
-                <span>{state.consent_text}</span>
+                <span>{t(state.consent_text)}</span>
               </label>
               <FieldError message={errors.confirm} />
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                {sub && <button type="button" onClick={() => apply(state)} className={ui.btnGhost}>Hủy</button>}
+                {sub && <button type="button" onClick={() => apply(state)} className={ui.btnGhost}>{t('Hủy')}</button>}
                 <button type="submit" className={ui.btnPrimary}>
                   {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                  {sub ? 'Gửi lại hồ sơ' : 'Nộp hồ sơ'}
+                  {sub ? t('Gửi lại hồ sơ') : t('Nộp hồ sơ')}
                 </button>
               </div>
             </section>
@@ -530,6 +534,7 @@ export default function DiplomaPage() {
 }
 
 function PdfLink({ url }: { url: string }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const open = async () => {
     if (busy) return;
@@ -549,7 +554,7 @@ function PdfLink({ url }: { url: string }) {
   };
   return (
     <button type="button" disabled={busy} onClick={open} className={cn(ui.btnSecondary, 'h-9 text-xs')}>
-      <FileText size={14} /> Xem bản scan đã nộp
+      <FileText size={14} /> {t('Xem bản scan đã nộp')}
     </button>
   );
 }

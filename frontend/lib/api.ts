@@ -1,4 +1,5 @@
 import { getToken, clearAuth } from './auth';
+import { translateErrorData, translateNow } from './i18n/translate';
 import type {
   FeaturesResponse,
   LoginResponse,
@@ -54,6 +55,8 @@ class ApiError extends Error {
     public status: number,
     public data: Record<string, unknown>,
   ) {
+    // Câu lỗi backend / câu lỗi tự viết bên dưới đều là tiếng Việt — dịch ở MỘT chỗ này.
+    data = translateErrorData(data);
     const msg =
       (data['detail'] as string) ||
       (data['non_field_errors'] as string[])?.[0] ||
@@ -214,7 +217,7 @@ export const api = {
       const res = await fetch(`${API_BASE}/requests/${id}/soft-copy/`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!res.ok) throw new Error('Không tải được file.');
+      if (!res.ok) throw new Error(translateNow('Không tải được file.'));
       return res.blob();
     },
     list(): Promise<ConfirmationRequest[]> {
@@ -387,7 +390,7 @@ export const api = {
       const res = await fetch(`${API_BASE}/submissions/${id}/files/${fileId}/`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!res.ok) throw new Error('Không tải được file.');
+      if (!res.ok) throw new Error(translateNow('Không tải được file.'));
       return res.blob();
     },
   },
@@ -425,7 +428,7 @@ export const api = {
       const res = await fetch(`${API_BASE}/tickets/${ticketId}/attachments/${attachmentId}/`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!res.ok) throw new Error('Không tải được file.');
+      if (!res.ok) throw new Error(translateNow('Không tải được file.'));
       return res.blob();
     },
   },
@@ -505,7 +508,7 @@ export const api = {
       const res = await fetch(`${API_BASE}/health-check/evidence/${index}/`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!res.ok) throw new Error('Không tải được ảnh.');
+      if (!res.ok) throw new Error(translateNow('Không tải được ảnh.'));
       return res.blob();
     },
   },
@@ -534,7 +537,7 @@ export const api = {
       const res = await fetch(`${API_BASE}/tuition-exemption/applications/${id}/documents/${documentId}/`, {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
-      if (!res.ok) throw new Error('Không tải được giấy tờ.');
+      if (!res.ok) throw new Error(translateNow('Không tải được giấy tờ.'));
       return res.blob();
     },
   },
@@ -579,10 +582,10 @@ export const api = {
     /** Ảnh CCCD / PDF cần token → tải qua fetch rồi mở bằng blob URL. */
     async file(path: string): Promise<Blob> {
       if (!/^\/api\/(?:diploma\/files\/(?:cccd_front|diploma_pdf)\/(?:\?v=\d+)?|student-images\/\d+\/file\/)$/.test(path)) {
-        throw new Error('Đường dẫn file không hợp lệ.');
+        throw new Error(translateNow('Đường dẫn file không hợp lệ.'));
       }
       const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!res.ok) throw new Error('Không tải được file.');
+      if (!res.ok) throw new Error(translateNow('Không tải được file.'));
       return res.blob();
     },
   },
@@ -636,9 +639,9 @@ export const api = {
     },
     /** Ảnh minh hoạ ghi chú câu hỏi kiểm tra — cần token nên tải qua fetch rồi dựng blob URL. */
     async media(path: string): Promise<Blob> {
-      if (!/^\/api\/civic\/sessions\/\d+\/media\/\?key=civic\/[\w./-]+$/.test(path)) throw new Error('Đường dẫn file không hợp lệ.');
+      if (!/^\/api\/civic\/sessions\/\d+\/media\/\?key=civic\/[\w./-]+$/.test(path)) throw new Error(translateNow('Đường dẫn file không hợp lệ.'));
       const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!res.ok) throw new Error('Không tải được ảnh.');
+      if (!res.ok) throw new Error(translateNow('Không tải được ảnh.'));
       return res.blob();
     },
   },
@@ -671,10 +674,10 @@ export const api = {
     /** Ảnh bìa / ảnh ghi chú / file đã nộp — cần token nên tải qua fetch rồi dựng blob URL. */
     async media(path: string): Promise<Blob> {
       if (!/^\/api\/volunteer-events\/\d+\/media\/\?key=volunteer_events\/[\w./-]+$/.test(path)) {
-        throw new Error('Đường dẫn file không hợp lệ.');
+        throw new Error(translateNow('Đường dẫn file không hợp lệ.'));
       }
       const res = await fetch(`${API_BASE}${path.slice(4)}`, { headers: { Authorization: `Bearer ${getToken()}` } });
-      if (!res.ok) throw new Error('Không tải được file.');
+      if (!res.ok) throw new Error(translateNow('Không tải được file.'));
       return res.blob();
     },
   },
@@ -692,9 +695,9 @@ export const api = {
       return requestMultipart(`/health-insurance/registrations/${id}/`, body);
     },
     async evidence(path:string): Promise<Blob> {
-      if (!/^\/api\/health-insurance\/(?:registrations|external|hospital-change)\/\d+\/(?:evidence\/\d+|images\/[a-z_]+)\/(?:\?v=\d+)?$/.test(path)) throw new Error('Đường dẫn ảnh không hợp lệ.');
+      if (!/^\/api\/health-insurance\/(?:registrations|external|hospital-change)\/\d+\/(?:evidence\/\d+|images\/[a-z_]+)\/(?:\?v=\d+)?$/.test(path)) throw new Error(translateNow('Đường dẫn ảnh không hợp lệ.'));
       const res = await fetch(`${API_BASE}${path.slice(4)}`, {headers:{Authorization:`Bearer ${getToken()}`}});
-      if (!res.ok) throw new Error('Không tải được ảnh.');
+      if (!res.ok) throw new Error(translateNow('Không tải được ảnh.'));
       return res.blob();
     },
     prefill(period: string): Promise<{ prefill: InsuranceRegistrationPrefill; config: import('./types').InsurancePeriodConfig; }> {

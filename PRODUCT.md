@@ -68,8 +68,8 @@ phải giữ:
 
 ## Capabilities and Constraints
 
-- **Ngôn ngữ:** giao diện tiếng Việt (`lang="vi"`). Chưa xác nhận có nhu cầu tiếng Anh cho
-  sinh viên quốc tế. Đây là quyết định còn mở.
+- **Ngôn ngữ:** giao diện song ngữ, tiếng Việt mặc định và tiếng Anh. Nội dung chuyên viên nhập, email và
+  giấy tờ in ra vẫn là tiếng Việt. Quy ước và thuật ngữ: `docs/I18N.md`.
 - **Thuật ngữ cố định:** BHYT (bảo hiểm y tế), MGHP (miễn giảm học phí), SHCD (sinh hoạt
   công dân), khai báo ngoại trú, MSSV, CCCD, đợt, hồ sơ, yêu cầu giấy tờ, bổ sung, chuyên
   viên, Phòng CTSV/OSS.
@@ -115,5 +115,5 @@ phải giữ:
 ## Accessibility & Inclusion
 
 Chưa có chuẩn WCAG bắt buộc. Thực tế sử dụng đòi hỏi: đọc tốt và bấm chính xác trên màn
-hình điện thoại nhỏ, ngoài trời; hiển thị đúng dấu tiếng Việt. Nhu cầu tiếng Anh cho sinh
-viên quốc tế chưa được xác nhận.
+hình điện thoại nhỏ, ngoài trời; hiển thị đúng dấu tiếng Việt. Người không đọc được
+tiếng Việt đổi sang tiếng Anh bằng nút ở đầu trang, có từ màn hình đăng nhập.

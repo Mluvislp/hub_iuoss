@@ -20,6 +20,7 @@ import { useParams } from 'next/navigation';
 import {
   AlertCircle, ArrowLeft, CheckCircle2, ChevronsUpDown, CircleDot, Info, Loader2, Lock, Paperclip, Reply,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge } from '@/lib/ui';
 import { cn, formatDateTime } from '@/lib/utils';
@@ -53,6 +54,7 @@ interface PendingMessage {
 }
 
 function Avatar({ staff, name }: { staff: boolean; name: string }) {
+  const t = useT();
   return (
     <span
       className={cn(
@@ -61,7 +63,7 @@ function Avatar({ staff, name }: { staff: boolean; name: string }) {
       )}
       aria-hidden
     >
-      {staff ? 'CT' : (name.trim().split(/\s+/).pop() ?? '?').charAt(0).toUpperCase()}
+      {staff ? t('CT') : (name.trim().split(/\s+/).pop() ?? '?').charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -84,6 +86,7 @@ function MessageCard({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const t = useT();
   const staff = m.author_role === 'staff';
   return (
     <article
@@ -103,10 +106,10 @@ function MessageCard({
         <Avatar staff={staff} name={m.author_name} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[0.88rem] font-semibold text-ink">{staff ? OFFICE : m.author_name}</span>
+            <span className="text-[0.88rem] font-semibold text-ink">{staff ? t(OFFICE) : m.author_name}</span>
             <span className="text-[0.75rem] text-muted">
-              {staff ? `Chuyên viên: ${m.author_name}` : 'Sinh viên'}
-              {first && ' · Yêu cầu ban đầu'}
+              {staff ? t('Chuyên viên: {authorName}', { authorName: m.author_name }) : t('Sinh viên')}
+              {first && t(' · Yêu cầu ban đầu')}
             </span>
           </span>
           {collapsed && (
@@ -114,7 +117,7 @@ function MessageCard({
           )}
         </span>
         <span className="flex shrink-0 items-center gap-1.5 text-[0.75rem] text-muted">
-          {m.attachments.length > 0 && <Paperclip size={13} aria-label="Có tệp đính kèm" />}
+          {m.attachments.length > 0 && <Paperclip size={13} aria-label={t('Có tệp đính kèm')} />}
           {formatDateTime(m.created_at)}
         </span>
       </button>
@@ -129,7 +132,7 @@ function MessageCard({
           )}
           {m.attachments.length > 0 && (
             <div className="mt-4">
-              <p className="mb-2 text-[0.75rem] font-medium text-muted">Tệp đính kèm ({m.attachments.length})</p>
+              <p className="mb-2 text-[0.75rem] font-medium text-muted">{t('Tệp đính kèm ({count})', { count: m.attachments.length })}</p>
               <div className="flex flex-wrap gap-2">
                 {m.attachments.map((a) => <AttachmentChip key={a.id} ticketId={ticketId} att={a} />)}
               </div>
@@ -143,16 +146,18 @@ function MessageCard({
 
 /** Sự kiện hệ thống (đóng / mở lại ticket): một dòng mốc thời gian, không phải thư. */
 function EventRow({ m }: { m: TicketMessage }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 px-1 text-[0.8rem] text-muted">
       <CircleDot size={13} className="shrink-0 text-slate-400" />
-      <span>{m.body}</span>
+      <span>{t(m.body)}</span>
       <span className="text-slate-400">· {formatDateTime(m.created_at)}</span>
     </div>
   );
 }
 
 function PendingCard({ p, name, onRetry }: { p: PendingMessage; name: string; onRetry: () => void }) {
+  const t = useT();
   const failed = p.state === 'failed';
   return (
     <article className={cn('rounded-lg border bg-white', failed ? 'border-danger-line' : 'border-line opacity-70')}>
@@ -160,20 +165,20 @@ function PendingCard({ p, name, onRetry }: { p: PendingMessage; name: string; on
         <Avatar staff={false} name={name} />
         <span className="min-w-0 flex-1">
           <span className="text-[0.88rem] font-semibold text-ink">{name}</span>
-          <span className="ml-2 text-[0.75rem] text-muted">Sinh viên</span>
+          <span className="ml-2 text-[0.75rem] text-muted">{t('Sinh viên')}</span>
         </span>
         <span className={cn('flex items-center gap-1.5 text-[0.75rem]', failed ? 'text-danger-text' : 'text-muted')}>
           {failed ? (
             <>
-              {p.error ?? 'Không gửi được.'}
+              {t(p.error ?? t('Không gửi được.'))}
               <button type="button" onClick={onRetry} className="font-semibold text-primary-text underline">
-                Gửi lại
+                {t('Gửi lại')}
               </button>
             </>
           ) : (
             <>
               <Loader2 size={13} className="animate-spin" />
-              Đang gửi…
+              {t('Đang gửi…')}
             </>
           )}
         </span>
@@ -181,7 +186,7 @@ function PendingCard({ p, name, onRetry }: { p: PendingMessage; name: string; on
       <div className="border-t border-line2 px-5 pb-4 pt-3.5 sm:pl-[68px]">
         <p className="whitespace-pre-wrap break-words text-[0.9rem] leading-relaxed text-ink">{p.body}</p>
         {p.files.length > 0 && (
-          <p className="mt-3 text-[0.78rem] text-muted">Tệp đính kèm: {p.files.map((f) => f.name).join(', ')}</p>
+          <p className="mt-3 text-[0.78rem] text-muted">{t('Tệp đính kèm: {files}', { files: p.files.map((f) => f.name).join(', ') })}</p>
         )}
       </div>
     </article>
@@ -189,15 +194,17 @@ function PendingCard({ p, name, onRetry }: { p: PendingMessage; name: string; on
 }
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  const t = useT();
   return (
     <div className="flex items-start justify-between gap-3 py-2.5 text-[0.84rem]">
-      <dt className="shrink-0 text-muted">{label}</dt>
+      <dt className="shrink-0 text-muted">{t(label)}</dt>
       <dd className="text-right font-medium text-ink">{children}</dd>
     </div>
   );
 }
 
 export default function TicketDetailPage() {
+  const t = useT();
   const params = useParams<{ id: string }>();
   const id = Number(params?.id);
 
@@ -235,7 +242,7 @@ export default function TicketDetailPage() {
   // Tải lần đầu
   useEffect(() => {
     if (!Number.isFinite(id)) {
-      setError('Mã ticket không hợp lệ.');
+      setError(t('Mã ticket không hợp lệ.'));
       return;
     }
     baseTitle.current = document.title;
@@ -246,7 +253,7 @@ export default function TicketDetailPage() {
         lastId.current = d.messages.reduce((mx, m) => Math.max(mx, m.id), 0);
         refreshTicketUnread();
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Không tải được ticket này.'));
+      .catch((err) => setError(err instanceof ApiError ? err.message : t('Không tải được ticket này.')));
   }, [id]);
 
   // Polling tin mới
@@ -268,7 +275,7 @@ export default function TicketDetailPage() {
           window.setTimeout(() => alive && setFreshIds([]), 6000);
           if (hidden) {
             hiddenNew.current += fromStaff.length;
-            document.title = `(${hiddenNew.current}) Phản hồi mới · ${baseTitle.current}`;
+            document.title = t('({current}) Phản hồi mới · {current2}', { current: hiddenNew.current, current2: baseTitle.current });
           } else {
             setNotice(fromStaff[fromStaff.length - 1].id);
             refreshTicketUnread();
@@ -300,7 +307,7 @@ export default function TicketDetailPage() {
   }, [id, data !== null]);
 
   const myName = useMemo(
-    () => data?.messages.find((m) => m.author_role === 'student')?.author_name ?? 'Sinh viên',
+    () => data?.messages.find((m) => m.author_role === 'student')?.author_name ?? t('Sinh viên'),
     [data],
   );
 
@@ -315,7 +322,7 @@ export default function TicketDetailPage() {
       setPending((list) => list.filter((p) => p.tempId !== item.tempId));
       merge([message], rest);
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Không gửi được.';
+      const msg = err instanceof ApiError ? err.message : t('Không gửi được.');
       setPending((list) => list.map((p) => (p.tempId === item.tempId ? { ...p, state: 'failed', error: msg } : p)));
     }
   }
@@ -349,7 +356,7 @@ export default function TicketDetailPage() {
       setComposing(false);
       refreshTicketUnread();
     } catch (err) {
-      setCloseError(err instanceof ApiError ? err.message : 'Không đóng được ticket.');
+      setCloseError(err instanceof ApiError ? err.message : t('Không đóng được ticket.'));
     } finally {
       setClosing(false);
     }
@@ -368,11 +375,11 @@ export default function TicketDetailPage() {
       <div className="space-y-4">
         <Link href="/dashboard/hoi-dap" className={ui.btnSecondary}>
           <ArrowLeft size={15} />
-          Danh sách câu hỏi
+          {t('Danh sách câu hỏi')}
         </Link>
         <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3">
           <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger-text" />
-          <p className="text-sm text-danger-text">{error}</p>
+          <p className="text-sm text-danger-text">{t(error)}</p>
         </div>
       </div>
     );
@@ -382,7 +389,7 @@ export default function TicketDetailPage() {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
         <Loader2 size={16} className="animate-spin" />
-        Đang tải…
+        {t('Đang tải…')}
       </div>
     );
   }
@@ -412,7 +419,7 @@ export default function TicketDetailPage() {
     <div className="space-y-5">
       <Link href="/dashboard/hoi-dap" className={ui.btnSecondary}>
         <ArrowLeft size={15} />
-        Danh sách câu hỏi
+        {t('Danh sách câu hỏi')}
       </Link>
 
       {/* ── Đầu hồ sơ ── */}
@@ -421,11 +428,11 @@ export default function TicketDetailPage() {
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <h1 className="min-w-0 break-words text-xl font-semibold leading-snug text-ink">{data.subject}</h1>
           <span className={cn(badge.base, TICKET_STATUS_STYLES[data.status], 'text-[0.82rem]')}>
-            {data.status_label}
+            {t(data.status_label)}
           </span>
         </div>
         <p className="mt-1.5 text-[0.84rem] text-muted">
-          {data.topic.name} · Gửi {formatDateTime(data.created_at)}
+          {t('{name} · Gửi {createdAt}', { name: t(data.topic.name), createdAt: formatDateTime(data.created_at) })}
         </p>
       </header>
 
@@ -434,7 +441,7 @@ export default function TicketDetailPage() {
         <div className="min-w-0 space-y-3">
           {notice !== null && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line border-l-[3px] border-l-primary bg-white px-4 py-2.5">
-              <p className="text-[0.85rem] font-medium text-ink">{OFFICE} đã gửi phản hồi mới.</p>
+              <p className="text-[0.85rem] font-medium text-ink">{t('{office} đã gửi phản hồi mới.', { office: t(OFFICE) })}</p>
               <button
                 type="button"
                 className="text-[0.82rem] font-semibold text-primary-text underline"
@@ -443,7 +450,7 @@ export default function TicketDetailPage() {
                   setNotice(null);
                 }}
               >
-                Xem phản hồi
+                {t('Xem phản hồi')}
               </button>
             </div>
           )}
@@ -461,7 +468,7 @@ export default function TicketDetailPage() {
                   className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 py-2.5 text-[0.82rem] font-medium text-slate-600 hover:border-primary-line hover:text-primary-text"
                 >
                   <ChevronsUpDown size={14} />
-                  {olderCount} lượt trao đổi trước
+                  {t('{olderCount} lượt trao đổi trước', { olderCount })}
                 </button>
               );
             }
@@ -473,7 +480,7 @@ export default function TicketDetailPage() {
                 first={m.id === firstId}
                 fresh={freshIds.includes(m.id)}
                 collapsed={isCollapsed(m)}
-                onToggle={() => setToggled((t) => ({ ...t, [m.id]: isCollapsed(m) }))}
+                onToggle={() => setToggled((cur) => ({ ...cur, [m.id]: isCollapsed(m) }))}
               />
             );
           })}
@@ -487,11 +494,7 @@ export default function TicketDetailPage() {
             <div className="flex items-start gap-2.5 rounded-lg border border-line bg-slate-50 px-5 py-4 text-[0.86rem] text-slate-600">
               <Lock size={15} className="mt-0.5 shrink-0" />
               <span>
-                Ticket đã được đóng. Trường hợp cần trao đổi thêm, đề nghị sinh viên{' '}
-                <Link href="/dashboard/hoi-dap/new" className="font-medium text-primary-text hover:underline">
-                  đặt câu hỏi mới
-                </Link>
-                .
+                {t.rich('Ticket đã được đóng. Trường hợp cần trao đổi thêm, đề nghị sinh viên <link>đặt câu hỏi mới</link>.', { link: (c) => <Link href="/dashboard/hoi-dap/new" className="font-medium text-primary-text hover:underline">{c}</Link> })}
               </span>
             </div>
           ) : composing ? (
@@ -499,7 +502,7 @@ export default function TicketDetailPage() {
               <div className={ui.cardHeader}>
                 <h2 className={ui.sectionTitle}>
                   <Reply size={16} className="text-slate-500" />
-                  {waitingOffice ? 'Bổ sung thông tin' : 'Phản hồi'} — Ticket #{data.id}
+                  {waitingOffice ? t('Bổ sung thông tin') : t('Phản hồi')} — Ticket #{data.id}
                 </h2>
               </div>
               <div className="space-y-3 px-5 py-4">
@@ -511,19 +514,19 @@ export default function TicketDetailPage() {
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   className={cn(ui.textarea, 'resize-y')}
-                  placeholder="Nội dung trình bày đầy đủ trong một lượt phản hồi"
-                  aria-label="Nội dung phản hồi"
+                  placeholder={t('Nội dung trình bày đầy đủ trong một lượt phản hồi')}
+                  aria-label={t('Nội dung phản hồi')}
                 />
                 <FilePicker files={files} onChange={setFiles} max={data.max_files} />
                 <p className="text-[0.76rem] text-muted">
-                  Nội dung đã gửi được lưu vào hồ sơ ticket và không chỉnh sửa hoặc thu hồi được.
+                  {t('Nội dung đã gửi được lưu vào hồ sơ ticket và không chỉnh sửa hoặc thu hồi được.')}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 border-t border-line2 pt-3">
                   <button type="button" onClick={send} disabled={!body.trim()} className={ui.btnPrimary}>
-                    Gửi phản hồi
+                    {t('Gửi phản hồi')}
                   </button>
                   <button type="button" onClick={() => setComposing(false)} className={ui.btnGhost}>
-                    Huỷ
+                    {t('Huỷ')}
                   </button>
                   <span className="ml-auto text-[0.75rem] text-muted">{body.length}/{MAX_BODY}</span>
                 </div>
@@ -533,8 +536,8 @@ export default function TicketDetailPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-5 py-3.5">
               <p className="text-[0.85rem] text-slate-600">
                 {waitingOffice
-                  ? `Ticket đang chờ ${OFFICE} phản hồi.`
-                  : `${OFFICE} đã phản hồi. Nội dung chưa rõ có thể phản hồi lại trong ticket này.`}
+                  ? t('Ticket đang chờ {office} phản hồi.', { office: t(OFFICE) })
+                  : t('{office} đã phản hồi. Nội dung chưa rõ có thể phản hồi lại trong ticket này.', { office: t(OFFICE) })}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -543,7 +546,7 @@ export default function TicketDetailPage() {
                   className={waitingOffice ? ui.btnSecondary : ui.btnPrimary}
                 >
                   <Reply size={15} />
-                  {waitingOffice ? 'Bổ sung thông tin' : 'Phản hồi'}
+                  {waitingOffice ? t('Bổ sung thông tin') : t('Phản hồi')}
                 </button>
                 <button
                   type="button"
@@ -551,7 +554,7 @@ export default function TicketDetailPage() {
                   className={ui.btnSecondary}
                 >
                   <CheckCircle2 size={15} />
-                  Đã được giải đáp - Đóng ticket
+                  {t('Đã được giải đáp - Đóng ticket')}
                 </button>
               </div>
             </div>
@@ -560,19 +563,18 @@ export default function TicketDetailPage() {
           {/* Xác nhận đóng — một bước tại chỗ để tránh bấm nhầm (không dùng hộp thoại trình duyệt). */}
           {data.can_reply && confirmClose && (
             <div className="rounded-lg border border-line border-l-[3px] border-l-[#d97706] bg-white px-5 py-4">
-              <p className="text-[0.88rem] font-semibold text-ink">Đóng ticket #{data.id}?</p>
+              <p className="text-[0.88rem] font-semibold text-ink">{t('Đóng ticket #{id}?', { id: data.id })}</p>
               <p className="mt-1 text-[0.84rem] text-slate-700">
-                Xác nhận nội dung đã được giải đáp. Ticket đã đóng không tiếp nhận thêm trao đổi;
-                vấn đề phát sinh sau đó đề nghị đặt câu hỏi mới.
+                {t('Xác nhận nội dung đã được giải đáp. Ticket đã đóng không tiếp nhận thêm trao đổi; vấn đề phát sinh sau đó đề nghị đặt câu hỏi mới.')}
               </p>
-              {closeError && <p className="mt-2 text-[0.82rem] text-danger-text">{closeError}</p>}
+              {closeError && <p className="mt-2 text-[0.82rem] text-danger-text">{t(closeError)}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={closeTicket} disabled={closing} className={ui.btnPrimary}>
                   {closing ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                  Đóng ticket
+                  {t('Đóng ticket')}
                 </button>
                 <button type="button" onClick={() => setConfirmClose(false)} disabled={closing} className={ui.btnGhost}>
-                  Huỷ
+                  {t('Huỷ')}
                 </button>
               </div>
             </div>
@@ -583,32 +585,32 @@ export default function TicketDetailPage() {
         <aside className="space-y-4 lg:sticky lg:top-4">
           <section className={ui.card}>
             <div className={ui.cardHeader}>
-              <h2 className={ui.sectionTitle}>Thông tin ticket</h2>
+              <h2 className={ui.sectionTitle}>{t('Thông tin ticket')}</h2>
             </div>
             <dl className="divide-y divide-line2 px-5 py-1">
-              <InfoRow label="Mã ticket"><span className="font-mono">#{data.id}</span></InfoRow>
-              <InfoRow label="Trạng thái">
-                <span className={cn(badge.base, TICKET_STATUS_STYLES[data.status])}>{data.status_label}</span>
+              <InfoRow label={t('Mã ticket')}><span className="font-mono">#{data.id}</span></InfoRow>
+              <InfoRow label={t('Trạng thái')}>
+                <span className={cn(badge.base, TICKET_STATUS_STYLES[data.status])}>{t(data.status_label)}</span>
               </InfoRow>
-              <InfoRow label="Mảng">{topicName}</InfoRow>
-              {subtopicName && <InfoRow label="Nội dung">{subtopicName}</InfoRow>}
-              <InfoRow label="Ngày gửi">{formatDateTime(data.created_at)}</InfoRow>
-              <InfoRow label="Cập nhật">{formatDateTime(data.updated_at)}</InfoRow>
-              <InfoRow label="Phản hồi gần nhất">
-                {lastStaff ? formatDateTime(lastStaff.created_at) : <span className="font-normal italic text-muted">Chưa có</span>}
+              <InfoRow label={t('Mảng')}>{t(topicName)}</InfoRow>
+              {subtopicName && <InfoRow label={t('Nội dung')}>{t(subtopicName)}</InfoRow>}
+              <InfoRow label={t('Ngày gửi')}>{formatDateTime(data.created_at)}</InfoRow>
+              <InfoRow label={t('Cập nhật')}>{formatDateTime(data.updated_at)}</InfoRow>
+              <InfoRow label={t('Phản hồi gần nhất')}>
+                {lastStaff ? formatDateTime(lastStaff.created_at) : <span className="font-normal italic text-muted">{t('Chưa có')}</span>}
               </InfoRow>
-              <InfoRow label="Số lượt trao đổi">{letters.length}</InfoRow>
+              <InfoRow label={t('Số lượt trao đổi')}>{letters.length}</InfoRow>
             </dl>
           </section>
 
           <section className="rounded-lg border border-line bg-slate-50 px-5 py-4">
             <p className="flex items-center gap-1.5 text-[0.82rem] font-semibold text-ink">
               <Info size={14} className="text-slate-500" />
-              Lưu ý
+              {t('Lưu ý')}
             </p>
             <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[0.8rem] leading-relaxed text-slate-600">
-              <li>Mỗi ticket dành cho một vấn đề. Vấn đề khác đề nghị đặt câu hỏi mới.</li>
-              <li>Thông tin bổ sung trình bày đầy đủ trong một lượt phản hồi, kèm tệp minh chứng nếu có.</li>
+              <li>{t('Mỗi ticket dành cho một vấn đề. Vấn đề khác đề nghị đặt câu hỏi mới.')}</li>
+              <li>{t('Thông tin bổ sung trình bày đầy đủ trong một lượt phản hồi, kèm tệp minh chứng nếu có.')}</li>
             </ul>
           </section>
         </aside>

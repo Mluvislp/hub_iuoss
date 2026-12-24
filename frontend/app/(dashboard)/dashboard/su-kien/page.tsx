@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CalendarDays, CalendarHeart, ChevronRight, Clock, Loader2, MapPin } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -28,6 +29,7 @@ function rank(e: VolunteerEventSummary) {
 }
 
 export default function VolunteerEventsPage() {
+  const t = useT();
   const [rows, setRows] = useState<VolunteerEventSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -35,7 +37,7 @@ export default function VolunteerEventsPage() {
   useEffect(() => {
     api.volunteer.list()
       .then((d) => setRows(d.events))
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Không tải được danh sách sự kiện.'));
+      .catch((err) => setError(err instanceof ApiError ? err.message : t('Không tải được danh sách sự kiện.')));
   }, []);
 
   const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => rank(a) - rank(b)
@@ -50,18 +52,18 @@ export default function VolunteerEventsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-xl font-semibold text-ink">Sự kiện phòng CTSV</h1>
+      <h1 className="text-xl font-semibold text-ink">{t('Sự kiện phòng CTSV')}</h1>
 
       {error && (
         <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft px-4 py-3">
           <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger-text" />
-          <p className="text-sm text-danger-text">{error}</p>
+          <p className="text-sm text-danger-text">{t(error)}</p>
         </div>
       )}
 
       {rows === null && !error && (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
-          <Loader2 size={16} className="animate-spin" />Đang tải…
+          <Loader2 size={16} className="animate-spin" />{t('Đang tải…')}
         </div>
       )}
 
@@ -69,8 +71,8 @@ export default function VolunteerEventsPage() {
         <section className={ui.card}>
           <div className="px-5 py-14 text-center">
             <CalendarHeart size={24} className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm font-medium text-ink">Chưa có sự kiện</p>
-            <p className="mt-1 text-sm text-muted">Sự kiện sinh viên được mời tham gia sẽ hiện ở đây.</p>
+            <p className="text-sm font-medium text-ink">{t('Chưa có sự kiện')}</p>
+            <p className="mt-1 text-sm text-muted">{t('Sự kiện sinh viên được mời tham gia sẽ hiện ở đây.')}</p>
           </div>
         </section>
       )}
@@ -82,7 +84,7 @@ export default function VolunteerEventsPage() {
               <button key={key} type="button" onClick={() => setFilter(key)}
                 className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.8rem] font-medium transition-colors sm:h-8',
                   filter === key ? 'border-primary bg-primary-soft text-primary-text' : 'border-line bg-white text-slate-600 hover:bg-slate-50')}>
-                {label}
+                {t(label)}
                 <span className={cn('rounded-full px-1.5 text-[0.7rem]', filter === key ? 'bg-white text-primary-text' : 'bg-slate-100 text-slate-500')}>{counts[key]}</span>
               </button>
             )))}
@@ -98,21 +100,21 @@ export default function VolunteerEventsPage() {
                   <h2 className="line-clamp-2 text-[0.95rem] font-semibold leading-snug text-ink group-hover:text-primary-text">{e.title}</h2>
                   <div className="mt-1.5 space-y-1 text-[0.8rem] text-muted">
                     <p className="flex items-start gap-1.5"><CalendarDays size={14} className="mt-0.5 shrink-0" />
-                      <span>{eventRange(e)} <span className="text-slate-400">· {e.day_count} ngày</span></span></p>
+                      <span>{eventRange(e)} <span className="text-slate-400">{t('· {dayCount} ngày', { dayCount: e.day_count })}</span></span></p>
                     {e.location && <p className="flex items-start gap-1.5"><MapPin size={14} className="mt-0.5 shrink-0" /><span className="line-clamp-1">{e.location}</span></p>}
                     {!e.ended && e.registration_state === 'open' && (
                       <p className="flex items-start gap-1.5 text-[#b45309]"><Clock size={14} className="mt-0.5 shrink-0" />
-                        <span>Hạn đăng ký {hmdmy(e.registration_closes_at)} · {timeLeft(e.registration_closes_at)}</span></p>
+                        <span>{t('Hạn đăng ký {date} · {timeLeft}', { date: hmdmy(e.registration_closes_at), timeLeft: timeLeft(e.registration_closes_at, t) })}</span></p>
                     )}
                     {!e.ended && e.registration_state === 'upcoming' && (
-                      <p className="flex items-start gap-1.5"><Clock size={14} className="mt-0.5 shrink-0" /><span>Mở đăng ký {hmdmy(e.registration_opens_at)}</span></p>
+                      <p className="flex items-start gap-1.5"><Clock size={14} className="mt-0.5 shrink-0" /><span>{t('Mở đăng ký {registrationOpensAt}', { registrationOpensAt: hmdmy(e.registration_opens_at) })}</span></p>
                     )}
                   </div>
                 </div>
                 <ChevronRight size={18} className="hidden shrink-0 self-center text-slate-300 group-hover:text-primary sm:block" />
               </Link>
             ))}
-            {visible.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">Không có sự kiện ở mục này.</p>}
+            {visible.length === 0 && <p className="px-5 py-10 text-center text-sm text-muted">{t('Không có sự kiện ở mục này.')}</p>}
           </section>
         </>
       )}

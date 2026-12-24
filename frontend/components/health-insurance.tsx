@@ -1,6 +1,7 @@
 'use client';
 
 import { badge } from '@/lib/ui';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 // ── Hiệu lực thẻ BHYT ────────────────────────────────────────────────────────
@@ -47,7 +48,8 @@ const VARIANTS: Record<ValidityState, string> = {
 };
 
 export function HealthValidityBadge({ validUntil }: { validUntil: string | null | undefined }) {
+  const t = useT();
   const state = validityState(validUntil);
   // Nhãn ngắn ("Còn hiệu lực"…) — không cho ngắt dòng khi tiêu đề thẻ bên cạnh dài.
-  return <span className={cn(badge.base, 'shrink-0 whitespace-nowrap', VARIANTS[state])}>{LABELS[state]}</span>;
+  return <span className={cn(badge.base, 'shrink-0 whitespace-nowrap', VARIANTS[state])}>{t(LABELS[state])}</span>;
 }

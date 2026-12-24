@@ -14,6 +14,7 @@ import { useParams } from 'next/navigation';
 import {
   AlertCircle, ArrowLeft, Download, FileText, Lock, Loader2, MessageSquare, PencilLine, Send, Ticket,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge, accentIcon, notice, noticeIcon } from '@/lib/ui';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
@@ -82,6 +83,7 @@ function fieldValue(info: unknown): string {
 }
 
 function Bubble({ c }: { c: RequestComment }) {
+  const t = useT();
   const mine = c.author_role === 'student';
   return (
     <div className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
@@ -94,10 +96,10 @@ function Bubble({ c }: { c: RequestComment }) {
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-[0.78rem] font-semibold text-ink">{c.author_name}</span>
           <span className={cn(badge.base, badge.neutral, 'py-0')}>
-            {mine ? 'Sinh viên' : 'Phòng CTSV'}
+            {mine ? t('Sinh viên') : t('Phòng CTSV')}
           </span>
           {c.event && EVENT_LABELS[c.event] && (
-            <span className={cn(badge.base, EVENT_STYLES[c.event] ?? badge.neutral, 'py-0')}>{EVENT_LABELS[c.event]}</span>
+            <span className={cn(badge.base, EVENT_STYLES[c.event] ?? badge.neutral, 'py-0')}>{t(EVENT_LABELS[c.event])}</span>
           )}
           <span className="ml-auto text-xs text-muted">{formatDateTime(c.created_at)}</span>
         </div>
@@ -110,6 +112,7 @@ function Bubble({ c }: { c: RequestComment }) {
 }
 
 export default function RequestDetailPage() {
+  const t = useT();
   const params = useParams<{ id: string }>();
   const id = Number(params?.id);
 
@@ -122,14 +125,14 @@ export default function RequestDetailPage() {
 
   useEffect(() => {
     if (!Number.isFinite(id)) {
-      setError('Mã yêu cầu không hợp lệ.');
+      setError(t('Mã yêu cầu không hợp lệ.'));
       return;
     }
     api.requests
       .detail(id)
       .then(setData)
       .catch((err) =>
-        setError(err instanceof ApiError ? err.message : 'Không tải được yêu cầu này.'),
+        setError(err instanceof ApiError ? err.message : t('Không tải được yêu cầu này.')),
       );
   }, [id]);
 
@@ -157,7 +160,7 @@ export default function RequestDetailPage() {
           : prev,
       );
     } catch (err) {
-      setSendError(err instanceof ApiError ? err.message : 'Không gửi được. Vui lòng thử lại.');
+      setSendError(err instanceof ApiError ? err.message : t('Không gửi được. Vui lòng thử lại.'));
     } finally {
       setSending(false);
     }
@@ -168,11 +171,11 @@ export default function RequestDetailPage() {
       <div className="space-y-4">
         <Link href="/dashboard/requests" className={ui.btnSecondary}>
           <ArrowLeft size={15} />
-          Danh sách yêu cầu
+          {t('Danh sách yêu cầu')}
         </Link>
         <div className={cn(notice.base, notice.error)}>
           <AlertCircle className={noticeIcon.error} />
-          <p>{error}</p>
+          <p>{t(error)}</p>
         </div>
       </div>
     );
@@ -182,7 +185,7 @@ export default function RequestDetailPage() {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
         <Loader2 size={16} className="animate-spin" />
-        Đang tải…
+        {t('Đang tải…')}
       </div>
     );
   }
@@ -200,7 +203,7 @@ export default function RequestDetailPage() {
     author_role: 'student',
     author_name: data.comments.find((c) => c.author_role === 'student')?.author_name
       || ((data.payload ?? {}) as { snapshot?: { student_name?: string } }).snapshot?.student_name
-      || 'Sinh viên',
+      || t('Sinh viên'),
     body: noteText,
     event: 'request_note',
     created_at: data.created_at,
@@ -214,30 +217,30 @@ export default function RequestDetailPage() {
           className="inline-flex items-center gap-1.5 text-[0.82rem] font-medium text-muted hover:text-ink"
         >
           <ArrowLeft size={14} />
-          Yêu cầu giấy tờ
+          {t('Yêu cầu giấy tờ')}
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <h1 className="text-xl font-semibold text-ink">
-            {REQUEST_TYPE_LABELS[data.request_type]}
+            {t(REQUEST_TYPE_LABELS[data.request_type])}
           </h1>
           <span className={cn(badge.base, REQUEST_STATUS_STYLES[data.status])}>
-            {REQUEST_STATUS_LABELS[data.status]}
+            {t(REQUEST_STATUS_LABELS[data.status])}
           </span>
         </div>
-        <p className="mt-1 text-sm text-muted">Gửi lúc {formatDateTime(data.created_at)}</p>
+        <p className="mt-1 text-sm text-muted">{t('Gửi lúc {createdAt}', { createdAt: formatDateTime(data.created_at) })}</p>
       </div>
 
       {data.student_can_edit && editHref(data) && (
         <section className={cn(notice.base, notice.warning, 'flex-wrap items-center justify-between gap-3 px-5 py-4')}>
           <div className="min-w-0">
-            <p className="text-[0.88rem] font-semibold text-ink">Phòng CTSV yêu cầu bổ sung thông tin</p>
+            <p className="text-[0.88rem] font-semibold text-ink">{t('Phòng CTSV yêu cầu bổ sung thông tin')}</p>
             <p className="mt-0.5 text-[0.82rem] text-ink">
-              Sửa lại thông tin trên form theo nội dung trao đổi bên dưới, hoặc trả lời bằng tin nhắn.
+              {t('Sửa lại thông tin trên form theo nội dung trao đổi bên dưới, hoặc trả lời bằng tin nhắn.')}
             </p>
           </div>
           <Link href={editHref(data)!} className={cn(ui.btnPrimary, 'shrink-0')}>
             <PencilLine size={15} />
-            Sửa yêu cầu
+            {t('Sửa yêu cầu')}
           </Link>
         </section>
       )}
@@ -248,43 +251,43 @@ export default function RequestDetailPage() {
       <div className="min-w-0 space-y-5">
       <section className={ui.card}>
         <div className={ui.cardHeader}>
-          <h2 className={ui.sectionTitle}>Thông tin đã gửi</h2>
+          <h2 className={ui.sectionTitle}>{t('Thông tin đã gửi')}</h2>
         </div>
         <div className="px-5 py-2">
           <div className={ui.dtRow}>
-            <span className={ui.dtLabel}>{data.request_type === 'conduct_score' ? 'Học kỳ / năm học' : 'Mục đích'}</span>
-            <span className={ui.dtValue}>{data.purpose}</span>
+            <span className={ui.dtLabel}>{data.request_type === 'conduct_score' ? t('Học kỳ / năm học') : t('Mục đích')}</span>
+            <span className={ui.dtValue}>{t(data.purpose)}</span>
           </div>
           {snapshot.delivery ? (
             <div className={ui.dtRow}>
-              <span className={ui.dtLabel}>Hình thức nhận</span>
-              <span className={ui.dtValue}>{String(snapshot.delivery)}</span>
+              <span className={ui.dtLabel}>{t('Hình thức nhận')}</span>
+              <span className={ui.dtValue}>{t(String(snapshot.delivery))}</span>
             </div>
           ) : null}
           {snapshot.student_name ? (
             <div className={ui.dtRow}>
-              <span className={ui.dtLabel}>Họ tên</span>
+              <span className={ui.dtLabel}>{t('Họ tên')}</span>
               <span className={ui.dtValue}>{String(snapshot.student_name)}</span>
             </div>
           ) : null}
           {snapshot.student_id ? (
             <div className={ui.dtRow}>
-              <span className={ui.dtLabel}>MSSV</span>
+              <span className={ui.dtLabel}>{t('MSSV')}</span>
               <span className={ui.dtValue}>{String(snapshot.student_id)}</span>
             </div>
           ) : null}
           {snapshot.department ? (
             <div className={ui.dtRow}>
-              <span className={ui.dtLabel}>Khoa</span>
-              <span className={ui.dtValue}>{String(snapshot.department)}</span>
+              <span className={ui.dtLabel}>{t('Khoa')}</span>
+              <span className={ui.dtValue}>{t(String(snapshot.department))}</span>
             </div>
           ) : null}
           {Object.entries(FIELD_LABELS).map(([key, label]) => {
-            const value = fieldValue(editable[key]);
+            const value = key === 'citizen_id_issue_place' ? t(fieldValue(editable[key])) : fieldValue(editable[key]);
             if (!value) return null;
             return (
               <div key={key} className={ui.dtRow}>
-                <span className={ui.dtLabel}>{label}</span>
+                <span className={ui.dtLabel}>{t(label)}</span>
                 <span className={ui.dtValue}>{value}</span>
               </div>
             );
@@ -294,14 +297,14 @@ export default function RequestDetailPage() {
             if (!code) return null;
             return (
               <div key={key} className={ui.dtRow}>
-                <span className={ui.dtLabel}>{label}</span>
-                <span className={ui.dtValue}>{AID_LABELS[key][code] ?? code}</span>
+                <span className={ui.dtLabel}>{t(label)}</span>
+                <span className={ui.dtValue}>{t(AID_LABELS[key][code] ?? code)}</span>
               </div>
             );
           })}
           {data.note ? (
             <div className={ui.dtRow}>
-              <span className={ui.dtLabel}>Ghi chú của sinh viên</span>
+              <span className={ui.dtLabel}>{t('Ghi chú của sinh viên')}</span>
               <span className={ui.dtValue}>{data.note}</span>
             </div>
           ) : null}
@@ -312,7 +315,7 @@ export default function RequestDetailPage() {
         <div className={ui.cardHeader}>
           <h2 className={ui.sectionTitle}>
             <MessageSquare size={16} className={accentIcon.primary} />
-            Trao đổi với Phòng CTSV
+            {t('Trao đổi với Phòng CTSV')}
           </h2>
           {data.comments.length > 0 && (
             <span className={cn(badge.base, badge.neutral)}>{data.comments.length}</span>
@@ -323,7 +326,7 @@ export default function RequestDetailPage() {
           {noteComment && <Bubble c={noteComment} />}
           {data.comments.length === 0 && !noteComment ? (
             <p className="py-6 text-center text-sm text-muted">
-              Chưa có trao đổi.
+              {t('Chưa có trao đổi.')}
             </p>
           ) : (
             data.comments.map((c) => <Bubble key={c.id} c={c} />)
@@ -335,7 +338,7 @@ export default function RequestDetailPage() {
           {data.student_can_comment ? (
             <>
               <label htmlFor="cmt" className={ui.fieldLabel}>
-                Nội dung trao đổi
+                {t('Nội dung trao đổi')}
               </label>
               <textarea
                 id="cmt"
@@ -347,12 +350,12 @@ export default function RequestDetailPage() {
                 className={ui.textarea}
                 placeholder={
                   data.status === 'awaiting_info'
-                    ? 'Nội dung bổ sung theo yêu cầu…'
-                    : 'Nội dung cần lưu ý với Phòng Công tác Sinh viên…'
+                    ? t('Nội dung bổ sung theo yêu cầu…')
+                    : t('Nội dung cần lưu ý với Phòng Công tác Sinh viên…')
                 }
               />
               {sendError && (
-                <p className="mt-1.5 text-meta text-danger-text">{sendError}</p>
+                <p className="mt-1.5 text-meta text-danger-text">{t(sendError)}</p>
               )}
               <div className="mt-2.5 flex flex-wrap items-center gap-3">
                 <button
@@ -362,16 +365,15 @@ export default function RequestDetailPage() {
                   className={ui.btnPrimary}
                 >
                   {sending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                  Gửi trao đổi
+                  {t('Gửi trao đổi')}
                 </button>
-                <span className="text-xs text-muted">{body.length}/2000 ký tự</span>
+                <span className="text-xs text-muted">{t('{count}/2000 ký tự', { count: body.length })}</span>
               </div>
             </>
           ) : (
             <p className="flex items-start gap-2 text-sm text-muted">
               <Lock size={14} className="mt-0.5 shrink-0" />
-              Không gửi được trao đổi khi yêu cầu ở trạng thái “{REQUEST_STATUS_LABELS[data.status]}”.
-              Liên hệ Phòng Công tác Sinh viên (O1.105) nếu cần hỗ trợ.
+              {t('Không gửi được trao đổi khi yêu cầu ở trạng thái “{requestStatus}”. Liên hệ Phòng Công tác Sinh viên (O1.105) nếu cần hỗ trợ.', { requestStatus: t(REQUEST_STATUS_LABELS[data.status]) })}
             </p>
           )}
         </div>
@@ -382,23 +384,23 @@ export default function RequestDetailPage() {
       <aside className="order-first space-y-5 lg:order-none">
         <section className={ui.card}>
           <div className={ui.cardHeader}>
-            <h2 className={ui.sectionTitle}>Tóm tắt</h2>
+            <h2 className={ui.sectionTitle}>{t('Tóm tắt')}</h2>
           </div>
           <dl className="px-5 py-1">
             <div className={ui.dtRow}>
-              <dt className={ui.dtLabel}>Mã yêu cầu</dt>
+              <dt className={ui.dtLabel}>{t('Mã yêu cầu')}</dt>
               <dd className={ui.dtValue}><RequestCode code={data.code} /></dd>
             </div>
             <div className={ui.dtRow}>
-              <dt className={ui.dtLabel}>Trạng thái</dt>
-              <dd className={ui.dtValue}>{REQUEST_STATUS_LABELS[data.status]}</dd>
+              <dt className={ui.dtLabel}>{t('Trạng thái')}</dt>
+              <dd className={ui.dtValue}>{t(REQUEST_STATUS_LABELS[data.status])}</dd>
             </div>
             <div className={ui.dtRow}>
-              <dt className={ui.dtLabel}>Ngày gửi</dt>
+              <dt className={ui.dtLabel}>{t('Ngày gửi')}</dt>
               <dd className={ui.dtValue}>{formatDateTime(data.created_at)}</dd>
             </div>
             <div className={ui.dtRow}>
-              <dt className={ui.dtLabel}>Cập nhật</dt>
+              <dt className={ui.dtLabel}>{t('Cập nhật')}</dt>
               <dd className={ui.dtValue}>{formatDate(data.updated_at)}</dd>
             </div>
           </dl>
@@ -408,11 +410,11 @@ export default function RequestDetailPage() {
           <section className={cn(ui.card, 'px-5 py-4')}>
             <p className="flex items-center gap-1.5 text-[0.8rem] font-medium text-muted">
               <Ticket size={14} className="text-slate-500" />
-              Mã hồ sơ Portal
+              {t('Mã hồ sơ Portal')}
             </p>
             <p className="mt-1.5 font-mono text-2xl font-bold tracking-wide text-ink">{data.portal_code}</p>
             <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
-              Xuất trình mã này khi đến nhận giấy tại Phòng Công tác Sinh viên (O1.105).
+              {t('Xuất trình mã này khi đến nhận giấy tại Phòng Công tác Sinh viên (O1.105).')}
             </p>
           </section>
         )}
@@ -427,6 +429,7 @@ export default function RequestDetailPage() {
 
 /** Bản mềm PDF bảng điểm rèn luyện — Phòng CTSV tải lên, chỉ hiện khi yêu cầu đã Hoàn thành. */
 function SoftCopyCard({ id, code, file }: { id: number; code: string; file: { filename: string; size: number; sent_at?: string } }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -446,7 +449,7 @@ function SoftCopyCard({ id, code, file }: { id: number; code: string; file: { fi
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
-      setError('Không tải được file. Vui lòng thử lại.');
+      setError(t('Không tải được file. Vui lòng thử lại.'));
     } finally {
       setBusy(false);
     }
@@ -460,20 +463,20 @@ function SoftCopyCard({ id, code, file }: { id: number; code: string; file: { fi
           <FileText size={16} className="text-slate-500" />
         </span>
         <div className="min-w-0">
-          <p className="text-[0.8rem] font-medium text-muted">Bản mềm (PDF)</p>
+          <p className="text-[0.8rem] font-medium text-muted">{t('Bản mềm (PDF)')}</p>
           <p className="mt-0.5 text-[0.88rem] font-medium text-ink break-all">{file.filename}</p>
-          <p className="mt-0.5 text-[0.78rem] text-muted">{size}{file.sent_at && <> · Gửi lúc {file.sent_at}</>}</p>
+          <p className="mt-0.5 text-[0.78rem] text-muted">{size}{file.sent_at && <> {t('· Gửi lúc {sentAt}', { sentAt: file.sent_at })}</>}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => open(false)} disabled={busy} className={ui.btnSecondary}>
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />} Xem
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <FileText size={15} />} {t('Xem')}
         </button>
         <button type="button" onClick={() => open(true)} disabled={busy} className={ui.btnPrimary}>
-          <Download size={15} /> Tải về
+          <Download size={15} /> {t('Tải về')}
         </button>
       </div>
-      {error && <p className="w-full text-[0.8rem] text-danger-text">{error}</p>}
+      {error && <p className="w-full text-[0.8rem] text-danger-text">{t(error)}</p>}
     </section>
   );
 }

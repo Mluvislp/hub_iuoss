@@ -17,11 +17,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, Loader2, ShieldAlert, X } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, notice, noticeIcon } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 
 export function useDocumentPreview(requestType: string) {
+  const t = useT();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,7 +65,7 @@ export function useDocumentPreview(requestType: string) {
         const res = await api.requests.preview({ request_type: requestType, ...data });
         setPages(res.pages);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Chưa tạo được bản xem trước. Vui lòng thử lại.');
+        setError(err instanceof ApiError ? err.message : t('Chưa tạo được bản xem trước. Vui lòng thử lại.'));
       } finally {
         setLoading(false);
       }
@@ -90,7 +92,7 @@ export function useDocumentPreview(requestType: string) {
       )}
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : <Eye size={15} />}
-      Xem trước giấy
+      {t('Xem trước giấy')}
     </button>
   ) : null;
 
@@ -99,8 +101,7 @@ export function useDocumentPreview(requestType: string) {
     <p className="flex items-start gap-2 border-l-2 border-primary bg-primary-soft/60 px-3 py-2 text-[0.82rem] leading-relaxed text-ink">
       <Eye size={15} className="mt-0.5 shrink-0 text-primary" />
       <span>
-        Nên bấm <strong className="font-semibold">Xem trước giấy</strong> để kiểm tra đúng loại giấy cần xin
-        và thông tin sẽ in trước khi gửi yêu cầu.
+        {t.rich('Nên bấm <b>Xem trước giấy</b> để kiểm tra đúng loại giấy cần xin và thông tin sẽ in trước khi gửi yêu cầu.', { b: (c) => <strong className="font-semibold">{c}</strong> })}
       </span>
     </p>
   ) : null;
@@ -116,6 +117,7 @@ function PreviewModal({ loading, pages, error, onClose }: {
   error: string;
   onClose: () => void;
 }) {
+  const t = useT();
   useEffect(() => {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -143,8 +145,8 @@ function PreviewModal({ loading, pages, error, onClose }: {
     >
       <div className="flex max-h-[calc(100dvh-1rem)] w-full min-w-0 flex-col overflow-hidden rounded-t-xl border border-line bg-canvas shadow-card sm:max-h-[calc(100dvh-3rem)] sm:max-w-3xl sm:rounded-lg">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 py-3 sm:px-6">
-          <h2 className="truncate text-base font-semibold text-ink">Xem trước giấy</h2>
-          <button type="button" aria-label="Đóng" className={cn(ui.btnGhost, 'h-9 w-9 shrink-0 px-0')} onClick={onClose}>
+          <h2 className="truncate text-base font-semibold text-ink">{t('Xem trước giấy')}</h2>
+          <button type="button" aria-label={t('Đóng')} className={cn(ui.btnGhost, 'h-9 w-9 shrink-0 px-0')} onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -152,24 +154,23 @@ function PreviewModal({ loading, pages, error, onClose }: {
           <div className={cn(notice.base, notice.warning, 'mb-3 px-3 py-2.5 text-[0.82rem]')}>
             <ShieldAlert className={noticeIcon.warning} />
             <p>
-              Bản xem trước chỉ để kiểm tra thông tin trước khi gửi, có dấu chìm và không có giá trị sử dụng.
-              Giấy chính thức do Phòng Công tác Sinh viên cấp sau khi xử lý yêu cầu.
+              {t('Bản xem trước chỉ để kiểm tra thông tin trước khi gửi, có dấu chìm và không có giá trị sử dụng. Giấy chính thức do Phòng Công tác Sinh viên cấp sau khi xử lý yêu cầu.')}
             </p>
           </div>
           {loading && (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
-              <Loader2 size={16} className="animate-spin" /> Đang tạo bản xem trước…
+              <Loader2 size={16} className="animate-spin" /> {t('Đang tạo bản xem trước…')}
             </div>
           )}
           {!loading && error && (
-            <p className={cn(notice.base, notice.error)}>{error}</p>
+            <p className={cn(notice.base, notice.error)}>{t(error)}</p>
           )}
           <div className="select-none space-y-4" onDragStart={block} onCopy={block}>
             {pages.map((b64, i) => (
               <div
                 key={i}
                 role="img"
-                aria-label={`Trang ${i + 1} của bản xem trước`}
+                aria-label={t('Trang {i} của bản xem trước', { i: i + 1 })}
                 className="relative mx-auto w-full max-w-[640px] border border-line bg-white bg-contain bg-center bg-no-repeat shadow-card"
                 style={{ aspectRatio: '210 / 297', backgroundImage: `url(data:image/jpeg;base64,${b64})` }}
               >

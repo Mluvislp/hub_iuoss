@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn, getInitials } from '@/lib/utils';
 import { BHYT_HOME, clearAuth } from '@/lib/auth';
 import { clearFeatureCache, FEATURE_META, type FeatureKey } from '@/lib/features';
@@ -80,6 +81,7 @@ const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
 ];
 
 export default function Sidebar({ session, features, open, onClose }: SidebarProps) {
+  const t = useT();
   const pathname = usePathname();
   // Học viên cao học (phiên `bhyt_only`): chỉ một mục Bảo hiểm y tế, không gì khác.
   const bhytOnly = session?.bhyt_only === true;
@@ -91,7 +93,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
   // Tính năng chưa mở (cờ FEATURE_* tắt) thì ẨN HẲN khỏi menu — trước 01/10/2026 vẫn
   // hiện kèm chấm "Đang phát triển", sinh viên bấm vào chỉ gặp trang chưa mở.
   const sections: { label: string; items: NavItem[] }[] = bhytOnly
-    ? [{ label: 'Hồ sơ của tôi', items: [{ href: BHYT_HOME, icon: ShieldCheck, label: 'Bảo hiểm y tế' }] }]
+    ? [{ label: t('Hồ sơ của tôi'), items: [{ href: BHYT_HOME, icon: ShieldCheck, label: t('Bảo hiểm y tế') }] }]
     : NAV_SECTIONS
     .map((section) => ({
       ...section,
@@ -141,7 +143,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
           nhận Tab và vẫn bị trình đọc màn hình đọc. visibility được transition
           cùng transform (globals.css) nên hiệu ứng trượt ra vẫn chạy hết. */}
       <aside
-        aria-label="Menu chính"
+        aria-label={t('Menu chính')}
         data-open={open}
         className={cn(
           'fixed top-0 left-0 bottom-0 z-50 w-[260px]',
@@ -162,14 +164,14 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
             </div>
             <div className="leading-tight">
               <div className="text-ink font-semibold text-section">IUOSS Hub</div>
-              <div className="text-muted text-xs">Cổng dịch vụ sinh viên</div>
+              <div className="text-muted text-xs">{t('Cổng dịch vụ sinh viên')}</div>
             </div>
           </Link>
           <button
             ref={closeRef}
             onClick={onClose}
             className="touch-target lg:hidden p-1.5 -mr-1.5 text-muted hover:text-ink"
-            aria-label="Đóng menu"
+            aria-label={t('Đóng menu')}
           >
             <X size={18} />
           </button>
@@ -180,7 +182,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
           {sections.map((section, i) => (
             <div key={section.label} className={cn('px-3', i > 0 && 'mt-5 pt-5 border-t border-line2')}>
               <p className="px-2.5 mb-2 text-xs font-semibold text-muted">
-                {section.label}
+                {t(section.label)}
               </p>
               <div className="space-y-0.5">
                 {section.items.map((item) => {
@@ -191,6 +193,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
                     <Link
                       key={item.href}
                       href={item.href}
+                      prefetch   /* nạp sẵn cả trang: trang dựng theo cookie ngôn ngữ nên Next không tự nạp */
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
@@ -201,12 +204,12 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
                       )}
                     >
                       <Icon size={17} className="flex-shrink-0" />
-                      <span className="flex-1">{item.label}</span>
+                      <span className="flex-1">{t(item.label)}</span>
                       {item.feature === 'support_tickets' && ticketUnread > 0 && (
                         <span
                           className="min-w-[20px] h-5 px-1.5 rounded-full border border-danger-line bg-danger-soft
                                      text-danger-text text-[0.7rem] font-semibold leading-[18px] text-center"
-                          aria-label={`${ticketUnread} ticket có phản hồi mới`}
+                          aria-label={t('{ticketUnread} ticket có phản hồi mới', { ticketUnread })}
                         >
                           {ticketUnread > 9 ? '9+' : ticketUnread}
                         </span>
@@ -241,7 +244,7 @@ export default function Sidebar({ session, features, open, onClose }: SidebarPro
                        text-ink-3 hover:text-danger-text hover:bg-danger-soft transition-colors"
           >
             <LogOut size={16} />
-            Đăng xuất
+            {t('Đăng xuất')}
           </button>
         </div>
       </aside>

@@ -2,14 +2,16 @@
 
 import { useId } from 'react';
 import { Lock, PencilLine, RotateCcw } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
 import { ui } from '@/lib/ui';
 
 /** Ô thông tin chỉ xem, không bao giờ sửa được (họ tên, MSSV, khoa…). */
 export function ReadonlyField({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div>
-      <div className={ui.label}>{label}</div>
+      <div className={ui.label}>{t(label)}</div>
       <div className="mt-1 rounded-lg border border-line bg-surface-subtle px-3 h-10 flex items-center text-sm text-ink">
         {value || '—'}
       </div>
@@ -29,6 +31,7 @@ export function LockedBox({ value }: { value: string }) {
 
 /** Nút mở khóa một ô / một cụm ô. */
 export function RequestEditButton({ onClick, label = 'Yêu cầu chỉnh sửa' }: { onClick: () => void; label?: string }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -36,29 +39,31 @@ export function RequestEditButton({ onClick, label = 'Yêu cầu chỉnh sửa' 
       // py-2 -my-2: vùng chạm ~35px trên điện thoại, giữ nguyên khoảng cách hiển thị.
       className="-mb-2 mt-[-2px] inline-flex items-center gap-1 py-2 text-[0.78rem] font-medium text-primary-text hover:underline"
     >
-      <PencilLine size={12} /> {label}
+      <PencilLine size={12} /> {t(label)}
     </button>
   );
 }
 
 /** Nút trả ô/cụm về giá trị gốc rồi khóa lại. */
 export function CancelEditButton({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={onClick}
       className="touch-target mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink transition-colors"
     >
-      <RotateCcw size={12} /> Hủy chỉnh sửa
+      <RotateCcw size={12} /> {t('Hủy chỉnh sửa')}
     </button>
   );
 }
 
 /** Nhãn "sẽ gửi duyệt" gắn cạnh tên ô khi giá trị khác hồ sơ. */
 export function ChangedTag() {
+  const t = useT();
   return (
     <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs font-normal text-warning-text">
-      <PencilLine size={11} /> sẽ gửi duyệt
+      <PencilLine size={11} /> {t('sẽ gửi duyệt')}
     </span>
   );
 }
@@ -93,6 +98,7 @@ export function EditableField({
   onOpen: () => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const changed = value.trim() !== original.trim();
   const id = useId();
   const msgId = `${id}-msg`;
@@ -105,7 +111,7 @@ export function EditableField({
   return (
     <div>
       <label htmlFor={open ? id : undefined} className={ui.fieldLabel}>
-        {label}
+        {t(label)}
         {changed && <ChangedTag />}
       </label>
 
@@ -129,8 +135,8 @@ export function EditableField({
               onChange={(e) => onChange(e.target.value)}
               className={cn(inputCls, 'bg-white')}
             >
-              {!value && <option value="">— Chọn —</option>}
-              {(options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+              {!value && <option value="">{t('— Chọn —')}</option>}
+              {(options ?? []).map((o) => <option key={o} value={o}>{t(o)}</option>)}
             </select>
           ) : (
             <input
@@ -139,20 +145,20 @@ export function EditableField({
               value={value}
               maxLength={maxLength}
               inputMode={inputMode}
-              placeholder={placeholder}
+              placeholder={t(placeholder)}
               autoFocus={lockable}
               onChange={(e) => onChange(e.target.value)}
               className={inputCls}
             />
           )}
           {error
-            ? <p id={msgId} className="mt-1 text-xs text-danger-text">{error}</p>
-            : hint && <p id={msgId} className="mt-1 text-xs text-warning-text">{hint}</p>}
+            ? <p id={msgId} className="mt-1 text-xs text-danger-text">{t(error)}</p>
+            : hint && <p id={msgId} className="mt-1 text-xs text-warning-text">{t(hint)}</p>}
           {lockable && <CancelEditButton onClick={onCancel} />}
         </>
       ) : (
         <>
-          <LockedBox value={value} />
+          <LockedBox value={kind === 'select' ? t(value) : value} />
           <RequestEditButton onClick={onOpen} />
         </>
       )}

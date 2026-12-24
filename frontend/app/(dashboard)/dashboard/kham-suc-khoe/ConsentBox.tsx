@@ -5,10 +5,12 @@
    SV đã đồng ý kèm thời điểm, nên không được viết lại câu ở frontend. */
 
 import { cn } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
 
 export default function ConsentBox({
   checked, onChange, text, error,
 }: { checked: boolean; onChange: (v: boolean) => void; text: string; error?: string }) {
+  const t = useT();
   return (
     <div>
       <label className={cn(
@@ -18,10 +20,10 @@ export default function ConsentBox({
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
                className="mt-0.5 w-4 h-4 flex-shrink-0 accent-primary" />
         <span className="text-sm text-ink leading-relaxed">
-          {text}<span className="text-danger-text"> *</span>
+          {t(text)}<span className="text-danger-text"> *</span>
         </span>
       </label>
-      {error && <p className="mt-1 text-xs text-danger-text">{error}</p>}
+      {error && <p className="mt-1 text-xs text-danger-text">{t(error)}</p>}
     </div>
   );
 }

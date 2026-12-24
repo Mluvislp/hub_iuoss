@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Download, File, FileSpreadsheet, FileText, ImageIcon, Loader2, Paperclip, X } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
@@ -40,6 +41,7 @@ export function FilePicker({
   disabled?: boolean;
   max?: number;
 }) {
+  const t = useT();
   const input = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,15 +50,15 @@ export function FilePicker({
     const next = [...files];
     for (const file of Array.from(list)) {
       if (next.length >= max) {
-        setError(`Chỉ đính kèm tối đa ${max} file.`);
+        setError(t('Chỉ đính kèm tối đa {max} file.', { max }));
         break;
       }
       if (!looksAllowed(file)) {
-        setError(`“${file.name}” không phải PDF hoặc ảnh.`);
+        setError(t('“{name}” không phải PDF hoặc ảnh.', { name: file.name }));
         continue;
       }
       if (file.size > MAX_BYTES) {
-        setError(`“${file.name}” vượt 5 MB.`);
+        setError(t('“{name}” vượt 5 MB.', { name: file.name }));
         continue;
       }
       setError(null);
@@ -86,7 +88,7 @@ export function FilePicker({
                 type="button"
                 onClick={() => onChange(files.filter((_, j) => j !== i))}
                 className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-ink"
-                aria-label={`Bỏ ${f.name}`}
+                aria-label={t('Bỏ {name}', { name: f.name })}
               >
                 <X size={13} />
               </button>
@@ -105,7 +107,7 @@ export function FilePicker({
             )}
           >
             <Paperclip size={14} />
-            Đính kèm file
+            {t('Đính kèm file')}
           </button>
         )}
         <input
@@ -118,9 +120,9 @@ export function FilePicker({
         />
       </div>
       <p className="mt-1.5 text-[0.75rem] text-muted">
-        Tối đa {max} file PDF hoặc ảnh, mỗi file không quá 5 MB.
+        {t('Tối đa {max} file PDF hoặc ảnh, mỗi file không quá 5 MB.', { max })}
       </p>
-      {error && <p className="mt-1 text-[0.8rem] text-danger-text">{error}</p>}
+      {error && <p className="mt-1 text-[0.8rem] text-danger-text">{t(error)}</p>}
     </div>
   );
 }
@@ -140,6 +142,7 @@ function isSpreadsheet(att: TicketAttachment): boolean {
  * File không xem được trong trình duyệt (Word/Excel) thì tải thẳng về máy.
  */
 export function AttachmentChip({ ticketId, att }: { ticketId: number; att: TicketAttachment }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +167,7 @@ export function AttachmentChip({ ticketId, att }: { ticketId: number; att: Ticke
       }
       setUrl(objectUrl);
     } catch {
-      setError('Không tải được file.');
+      setError(t('Không tải được file.'));
     } finally {
       setBusy(false);
     }
@@ -193,7 +196,7 @@ export function AttachmentChip({ ticketId, att }: { ticketId: number; att: Ticke
       <button
         type="button"
         onClick={open}
-        title={error ?? (previewable(att) ? 'Xem file' : 'Tải xuống')}
+        title={error ?? (previewable(att) ? t('Xem file') : t('Tải xuống'))}
         className={cn(
           'inline-flex max-w-[260px] items-center gap-2 rounded-lg border bg-white px-2.5 py-1.5',
           previewable(att) ? 'cursor-zoom-in' : 'cursor-pointer',
@@ -233,13 +236,13 @@ export function AttachmentChip({ ticketId, att }: { ticketId: number; att: Ticke
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{att.name}</span>
               <a href={url} download={att.name} className={ui.btnSecondary}>
                 <Download size={14} />
-                Tải xuống
+                {t('Tải xuống')}
               </a>
               <button
                 type="button"
                 onClick={close}
                 className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-ink"
-                aria-label="Đóng"
+                aria-label={t('Đóng')}
               >
                 <X size={18} />
               </button>
