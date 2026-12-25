@@ -492,6 +492,11 @@ _AWARD_BASES = (
     ("XÉT RIÊNG", "Trường hợp xét riêng, đặc biệt"),
 )
 
+# Căn cứ của hai phần tiền từ năm học 2025-2026, dùng khi quyết định chưa ghi căn cứ (VD hệ thống vừa
+# tính, chưa có quyết định). Các năm trước theo văn bản khác (NĐ 81, QĐ 668, QĐ 191…) → không đoán.
+_CURRENT_BASIS_FROM = 2025
+_CURRENT_BASES = {"state_basis": "Nghị định 238/2025/NĐ-CP", "school_basis": "Quyết định 181/QĐ-ĐHQT"}
+
 PAYMENT_LABELS = {"paid": "Đã đóng học phí", "unpaid": "Chưa đóng học phí"}
 
 
@@ -505,6 +510,18 @@ def _award_basis(section_title):
     return next((label for key, label in _AWARD_BASES if key in title), "")
 
 
+def _award_decision(decision, basis_field, academic_year):
+    """Quyết định của một phần tiền: số, ngày ký, căn cứ — ô nào chưa có thì rỗng, giao diện không hiện."""
+    default = _CURRENT_BASES[basis_field] if academic_year >= _CURRENT_BASIS_FROM else ""
+    number = (decision.decision_number or "") if decision else ""
+    return {
+        "number": number,
+        # Ngày ký chỉ có nghĩa khi đã có số.
+        "signed_on": decision.signed_on.isoformat() if number and decision.signed_on else None,
+        "basis": (getattr(decision, basis_field) if decision else "") or default,
+    }
+
+
 def awards(student):
     """Kết quả MGHP theo kỳ của SV, kỳ mới nhất trước. STK chỉ hiện 4 số cuối.
 
@@ -512,7 +529,7 @@ def awards(student):
     `fee_vnd` = học phí môn học lần đầu đã chọn sẵn; phần Nhà nước / Trường chi trả và học
     lại trả 0 thay cho ô trống để giao diện luôn hiện đủ hai khoản."""
     rows = (TuitionExemptionAward.objects.filter(student=student)
-            .select_related("academic_term", "category")
+            .select_related("academic_term", "category", "decree_decision", "school_decision")
             .order_by("-academic_term__academic_year", "-academic_term__semester"))
     own_bank = pc.spec("bank.account")["read"](student)
     out = []
@@ -523,8 +540,9 @@ def awards(student):
         # Dòng nạp Excel: tài khoản ghi trong quyết định; dòng hệ thống tính: tài khoản trong hồ sơ.
         account, bank_name = ((own_bank["account_number"], own_bank["bank_name"]) if a.source == "calc"
                               else (a.bank_account_number, a.bank_name))
-        # Đối tượng nhà nước chi trả bị giới hạn bởi mức trần: phần vượt trần do Trường hỗ trợ tiếp.
-        capped = (a.ceiling_vnd is not None and (a.decree_amount_vnd or 0) > 0
+        # Đối tượng nhà nước chi trả bị giới hạn bởi mức trần: phần vượt trần do Trường hỗ trợ tiếp. Trước
+        # 2025-2026 Nhà nước và Trường tính theo hai mức % khác nhau nên câu giải thích này không đúng.
+        capped = (term.academic_year >= _CURRENT_BASIS_FROM and a.ceiling_vnd is not None and (a.decree_amount_vnd or 0) > 0
                   and (a.school_support_vnd or 0) > 0)
         out.append({
             "id": a.pk,
@@ -539,6 +557,8 @@ def awards(student):
             "fee_vnd": fee,
             "decree_amount_vnd": a.decree_amount_vnd or 0,
             "school_support_vnd": a.school_support_vnd or 0,
+            "decree_decision": _award_decision(a.decree_decision, "state_basis", term.academic_year),
+            "school_decision": _award_decision(a.school_decision, "school_basis", term.academic_year),
             "received_vnd": a.received_vnd,
             "payable_vnd": payable,
             "ceiling_vnd": a.ceiling_vnd,

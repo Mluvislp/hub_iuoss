@@ -608,6 +608,22 @@ class StudentTuitionFee(models.Model):
         db_table = "student_tuition_fees"
 
 
+class TuitionExemptionDecision(models.Model):
+    """Quyết định của Hiệu trưởng ban hành danh sách miễn giảm (VD 1102/QĐ-ĐHQT) — Dashboard ghi, Hub
+    chỉ đọc. `state_basis` / `school_basis` là căn cứ pháp lý của từng phần tiền, không phải số quyết
+    định. Schema: dashboard_iuoss/docs/sql/20261223b_mghp_decisions.sql."""
+
+    id = models.BigAutoField(primary_key=True)
+    decision_number = models.CharField(max_length=64, null=True)
+    signed_on = models.DateField(null=True)
+    state_basis = models.CharField(max_length=255, null=True)
+    school_basis = models.CharField(max_length=255, null=True)
+
+    class Meta:
+        managed = False
+        db_table = "tuition_exemption_decisions"
+
+
 class TuitionExemptionAward(models.Model):
     """Kết quả MGHP một SV một kỳ — Dashboard nạp từ Excel danh sách kèm quyết định
     (`award_import_service.py`) hoặc tự tính từ đợt (`round_calc.py`) — cột `source`: import | calc.
@@ -630,6 +646,11 @@ class TuitionExemptionAward(models.Model):
     decree_amount_vnd = models.BigIntegerField(null=True)
     school_support_vnd = models.BigIntegerField(null=True)
     received_vnd = models.BigIntegerField()
+    # Quyết định của phần Nhà nước / phần Trường; NULL = không có khoản đó hoặc chưa gắn.
+    decree_decision = models.ForeignKey(TuitionExemptionDecision, on_delete=models.DO_NOTHING, null=True,
+                                        related_name="+")
+    school_decision = models.ForeignKey(TuitionExemptionDecision, on_delete=models.DO_NOTHING, null=True,
+                                        related_name="+")
     payment_status = models.CharField(max_length=16, null=True)
     note = models.CharField(max_length=500, null=True)
     # Tài khoản trong file quyết định (dòng import); dòng calc để trống → đọc từ hồ sơ SV.

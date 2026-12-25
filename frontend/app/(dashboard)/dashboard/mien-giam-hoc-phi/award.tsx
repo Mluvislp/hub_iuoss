@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { accentIcon, badge, subtle, ui } from '@/lib/ui';
-import { cn } from '@/lib/utils';
-import type { TuitionExemptionAward } from '@/lib/types';
+import { cn, formatDate } from '@/lib/utils';
+import type { TuitionAwardDecision, TuitionExemptionAward } from '@/lib/types';
 
 /**
  * Kết quả miễn giảm học phí theo kỳ — số liệu Phòng CTSV nạp từ danh sách kèm quyết định
@@ -38,7 +38,7 @@ export function AmountWithPercent({ award, className }: { award: TuitionExemptio
 }
 
 /** Một con số trong khối tóm tắt: nhãn · số · ghi chú xếp dọc (nhãn dài không chen ngang con số). */
-function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: React.ReactNode }) {
   return (
     <div>
       <div className={ui.label}>{label}</div>
@@ -48,10 +48,23 @@ function Figure({ label, children, note }: { label: string; children: React.Reac
   );
 }
 
+/** Quyết định và căn cứ dưới một phần tiền; chưa có số quyết định thì chỉ hiện căn cứ, không để chữ thừa. */
+function DecisionNote({ decision }: { decision: TuitionAwardDecision }) {
+  return (
+    <>
+      {decision.number && (
+        <div>Quyết định số {decision.number}{decision.signed_on && <> ngày <span className="whitespace-nowrap">{formatDate(decision.signed_on)}</span></>}</div>
+      )}
+      {decision.basis && <div>Theo {decision.basis}</div>}
+    </>
+  );
+}
+
 /**
  * Kết quả của MỘT kỳ: diện, ba con số (học phí môn học lần đầu · được giảm kèm % · còn phải đóng), căn cứ.
  * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí môn học lần đầu"
- * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước (NĐ 238) / Trường (QĐ 181) chi trả.
+ * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước / Trường chi trả,
+ * kèm số quyết định của từng phần.
  */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
   const num = 'text-lg font-semibold tabular-nums';
@@ -82,10 +95,10 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
         <div className="border-t border-line2 pt-3">
           <div className="mb-2 text-xs font-medium text-muted">Phần được giảm gồm</div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Figure label="Nhà nước chi trả" note="Theo Nghị định 238/2025/NĐ-CP">
+            <Figure label="Nhà nước chi trả" note={<DecisionNote decision={award.decree_decision} />}>
               <span className={cn(part, 'text-ink')}>{fmtVnd(award.decree_amount_vnd)}</span>
             </Figure>
-            <Figure label="Trường ĐHQT hỗ trợ" note="Theo Quyết định 181/QĐ-ĐHQT">
+            <Figure label="Trường ĐHQT hỗ trợ" note={<DecisionNote decision={award.school_decision} />}>
               <span className={cn(part, 'text-ink')}>{fmtVnd(award.school_support_vnd)}</span>
             </Figure>
           </div>

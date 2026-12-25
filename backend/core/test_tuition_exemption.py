@@ -18,9 +18,11 @@ from students.models import (
     StudentCodeHistory,
     StudentContactPoint,
     StudentIdentityDocument,
+    TuitionExemptionAward,
     TuitionExemptionCategory,
     TuitionExemptionBeneficiary,
     TuitionExemptionCategoryRate,
+    TuitionExemptionDecision,
     TuitionExemptionRound,
     TuitionRareEthnicity,
 )
@@ -260,3 +262,37 @@ class SiblingSubmitTests(TestCase):
 
     def test_elder_sibling_cannot_be_the_applicant(self):
         self.assertIn("người em nộp đơn", self._errors(ace_birth_date="2006-01-01")["detail_ace_birth_date"][0])
+
+
+class AwardDecisionTests(TestCase):
+    """Số quyết định cạnh từng phần tiền — chưa có thì trả rỗng để giao diện không hiện chữ thừa."""
+
+    def setUp(self):
+        self.student = Student.objects.create(current_student_code="AAAAIU24001", full_name="A")
+
+    def award(self, year, **kw):
+        term = AcademicTerm.objects.create(term_code=f"{year}1", academic_year=year, semester=1)
+        TuitionExemptionAward.objects.create(student=self.student, academic_term=term, updated_at=timezone.now(), **{
+            "decree_amount_vnd": 8, "school_support_vnd": 2, "received_vnd": 10, "ceiling_vnd": 8, **kw})
+        return svc.awards(self.student)[0]
+
+    def test_each_part_has_its_own_decision(self):
+        state = TuitionExemptionDecision.objects.create(decision_number="384/QĐ-ĐHQT", signed_on=date(2025, 6, 19),
+                                                        state_basis="Nghị định 81/2021/NĐ-CP")
+        school = TuitionExemptionDecision.objects.create(decision_number="1570/QĐ-ĐHQT", signed_on=date(2025, 12, 16),
+                                                         school_basis="Quyết định 668/QĐ-ĐHQT")
+        a = self.award(2024, decree_decision=state, school_decision=school)
+        self.assertEqual(a["decree_decision"], {"number": "384/QĐ-ĐHQT", "signed_on": "2025-06-19", "basis": "Nghị định 81/2021/NĐ-CP"})
+        self.assertEqual(a["school_decision"], {"number": "1570/QĐ-ĐHQT", "signed_on": "2025-12-16", "basis": "Quyết định 668/QĐ-ĐHQT"})
+        self.assertFalse(a["capped_by_ceiling"])
+
+    def test_without_number_only_known_basis_is_returned(self):
+        blank = {"number": "", "signed_on": None, "basis": ""}
+        self.assertEqual(self.award(2021)["decree_decision"], blank)      # kỳ cũ: không đoán NĐ 238 / QĐ 181
+        unnumbered = TuitionExemptionDecision.objects.create(signed_on=date(2023, 6, 19), school_basis="Quyết định 191/QĐ-ĐHQT-CTSV")
+        self.assertEqual(self.award(2022, school_decision=unnumbered)["school_decision"],
+                         {**blank, "basis": "Quyết định 191/QĐ-ĐHQT-CTSV"})
+        a = self.award(2026)
+        self.assertEqual((a["decree_decision"], a["school_decision"]), (
+            {**blank, "basis": "Nghị định 238/2025/NĐ-CP"}, {**blank, "basis": "Quyết định 181/QĐ-ĐHQT"}))
+        self.assertTrue(a["capped_by_ceiling"])
