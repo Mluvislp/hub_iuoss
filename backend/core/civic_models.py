@@ -80,7 +80,7 @@ class CivicParticipant(models.Model):
 
 
 class CivicQuizSubmission(models.Model):
-    """Bài làm một bài quiz của một SV (nộp một lần) — Hub tạo khi SV nộp, Dashboard chấm. Tóm tắt (trạng thái,
+    """Bài làm một bài kiểm tra của một SV (nộp một lần) — Hub tạo khi SV nộp, Dashboard chấm. Tóm tắt (trạng thái,
     điểm) nằm ở `CivicParticipant.progress["quizzes"]`, ghi cùng giao dịch (`civic_completion.quiz_summary`)."""
 
     id = models.BigAutoField(primary_key=True)

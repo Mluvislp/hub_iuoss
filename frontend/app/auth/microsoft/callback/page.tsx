@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, GraduationCap, Loader2 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { setToken, safeNext } from '@/lib/auth';
 import { MS_PURPOSE_KEY, gradApi, gradHomePath } from '@/lib/graduation';
@@ -14,6 +15,7 @@ import { MS_PURPOSE_KEY, gradApi, gradHomePath } from '@/lib/graduation';
 // Django (core/microsoft_auth.py).
 
 function CallbackHandler() {
+  const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState('');
@@ -32,7 +34,7 @@ function CallbackHandler() {
     if (oauthError) {
       setError(
         params.get('error_description') ||
-          'Đăng nhập Microsoft không hoàn tất. Vui lòng thử lại.',
+          t('Đăng nhập Microsoft không hoàn tất. Vui lòng thử lại.'),
       );
       return;
     }
@@ -40,7 +42,7 @@ function CallbackHandler() {
     const code = params.get('code');
     const state = params.get('state');
     if (!code || !state) {
-      setError('Thiếu thông tin trả về từ Microsoft. Vui lòng đăng nhập lại.');
+      setError(t('Thiếu thông tin trả về từ Microsoft. Vui lòng đăng nhập lại.'));
       return;
     }
 
@@ -52,7 +54,7 @@ function CallbackHandler() {
       gradApi
         .verifyMicrosoft(code, state)
         .then(() => window.location.replace(gradHomePath() + '#dang-ky'))
-        .catch((err) => setError(err?.message || 'Không kết nối được máy chủ. Vui lòng thử lại.'));
+        .catch((err) => setError(err?.message || t('Không kết nối được máy chủ. Vui lòng thử lại.')));
       return;
     }
 
@@ -68,7 +70,7 @@ function CallbackHandler() {
         setError(
           err instanceof ApiError
             ? err.message
-            : 'Không kết nối được máy chủ. Vui lòng thử lại.',
+            : t('Không kết nối được máy chủ. Vui lòng thử lại.'),
         );
       });
   }, [params, router]);
@@ -90,7 +92,7 @@ function CallbackHandler() {
                          border border-danger-line text-danger-text text-sm text-left"
             >
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <span>{t(error)}</span>
             </div>
             <Link
               href={fromGraduation ? gradHomePath() : '/login'}
@@ -98,13 +100,13 @@ function CallbackHandler() {
                          bg-white border border-line-strong hover:border-line-hover
                          hover:bg-surface-subtle text-ink-2 transition-colors"
             >
-              {fromGraduation ? 'Quay lại trang Lễ tốt nghiệp' : 'Quay lại trang đăng nhập'}
+              {fromGraduation ? t('Quay lại trang Lễ tốt nghiệp') : t('Quay lại trang đăng nhập')}
             </Link>
           </>
         ) : (
           <div className="flex items-center justify-center gap-2.5 text-sm text-muted">
             <Loader2 size={16} className="animate-spin" />
-            Đang xác thực tài khoản Microsoft…
+            {t('Đang xác thực tài khoản Microsoft…')}
           </div>
         )}
       </div>

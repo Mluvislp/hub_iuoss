@@ -155,7 +155,7 @@ export interface CivicCompletionItem {
   label: string;
   state: string;
   state_label: string;
-  /** Quiz / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
+  /** Bài kiểm tra / minh chứng: SV chưa được điểm danh Có mặt ⇒ chưa làm / nộp được (điểm danh bắt buộc). */
   locked?: boolean;
   window?: 'unset' | 'upcoming' | 'open' | 'closed';
   ready?: boolean;
@@ -173,7 +173,7 @@ export interface CivicCompletionItem {
   note?: string;
   passed?: number;
   total?: number;
-  /** Số bài quiz Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
+  /** Số bài kiểm tra Phòng CTSV chưa công khai (vẫn tính vào điều kiện hoàn thành). */
   /** Minh chứng: false = chưa công khai nơi nộp. */
   published?: boolean;
   quizzes?: CivicQuizSummary[];
@@ -290,7 +290,7 @@ export interface CivicSessionSummary {
   locked_note: string;
 }
 
-/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, quiz, minh chứng, số đã đăng ký. */
+/** Trang công khai của đợt (link / QR chia sẻ) — không có kết quả, bài kiểm tra, minh chứng, số đã đăng ký. */
 export interface CivicSessionPublic {
   id: number;
   title: string;
@@ -1497,7 +1497,7 @@ export interface VolunteerRegistration {
   cancel_request?: VolunteerCancelRequest | null;
   /** Điểm danh — chỉ có khi SV Được chọn (hoặc đã có lượt điểm danh). */
   attendance?: VolunteerAttendance | null;
-  /** Ghi nhận hoàn thành (Điểm danh và / hoặc Bài thu hoạch) — null khi sự kiện không xét. */
+  /** Ghi nhận hoàn thành (Điểm danh / Bài thu hoạch / Ảnh minh chứng) — null khi sự kiện không xét. */
   completion?: VolunteerCompletion | null;
 }
 
@@ -1511,12 +1511,37 @@ export interface VolunteerCancelRequest {
 }
 
 export interface VolunteerCompletion {
-  methods: ('attendance' | 'report')[];
+  methods: ('attendance' | 'report' | 'proof')[];
   done: boolean;
   /** Phòng CTSV đã chốt kết quả ⇒ `done` theo danh sách đã chốt, không làm bài / quét thêm. */
   finalized?: boolean;
   attendance_done: boolean | null;
   report: VolunteerReport | null;
+  proof?: VolunteerProof | null;
+}
+
+/** Ảnh minh chứng — staff đặt nội dung (hiện tại khung tải ảnh), nhắc nhở (popup mỗi lần bấm chọn ảnh), giờ mở / đóng,
+ * giới hạn số ảnh. */
+export interface VolunteerProof {
+  content: string;
+  reminder: string;
+  opens_at: string | null;
+  closes_at: string | null;
+  max_files: number;
+  max_file_bytes: number;
+  /** Vì sao chưa nộp / sửa được (null = được). */
+  blocker: string | null;
+  can_submit: boolean;
+  submission: {
+    state: 'submitted' | 'rejected' | 'passed';
+    state_label: string;
+    /** Lý do từ chối (chỉ khi bị từ chối). */
+    note: string;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+    rounds: number;
+    files: { idx: number; name: string; size: number; mime: string; url: string | null }[];
+  } | null;
 }
 
 export interface VolunteerReport {

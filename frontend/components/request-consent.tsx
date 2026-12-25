@@ -1,5 +1,7 @@
 'use client';
 
+import { useT } from '@/lib/i18n';
+
 /**
  * Ô cam đoan dùng chung cho MỌI form yêu cầu giấy xác nhận.
  *
@@ -17,6 +19,7 @@ export function RequestConsent({
   /** Số thông tin SV yêu cầu chỉnh sửa so với hồ sơ — 0 thì không hiện dòng nhắc. */
   editCount?: number;
 }) {
+  const t = useT();
   return (
     <div className="rounded-lg border border-line bg-surface-subtle px-4 py-3.5">
       <label className="flex items-start gap-2.5 cursor-pointer">
@@ -27,16 +30,12 @@ export function RequestConsent({
           className="mt-0.5 h-4 w-4 flex-shrink-0 cursor-pointer rounded border-line text-primary focus:ring-2 focus:ring-primary/30"
         />
         <span className="text-sm leading-relaxed text-ink-2">
-          Tôi cam đoan đã kiểm tra kỹ toàn bộ thông tin trong đơn này và xác nhận các thông tin
-          là đúng sự thật, kể cả những nội dung tôi yêu cầu chỉnh sửa. Tôi hoàn toàn chịu trách
-          nhiệm trước Nhà trường và trước pháp luật về tính chính xác của các thông tin đã khai;
-          nếu khai không đúng, tôi chấp nhận việc giấy xác nhận đã cấp không còn giá trị và chịu
-          xử lý theo quy định của Nhà trường.
+          {t('Tôi cam đoan đã kiểm tra kỹ toàn bộ thông tin trong đơn này và xác nhận các thông tin là đúng sự thật, kể cả những nội dung tôi yêu cầu chỉnh sửa. Tôi hoàn toàn chịu trách nhiệm trước Nhà trường và trước pháp luật về tính chính xác của các thông tin đã khai; nếu khai không đúng, tôi chấp nhận việc giấy xác nhận đã cấp không còn giá trị và chịu xử lý theo quy định của Nhà trường.')}
         </span>
       </label>
       {editCount > 0 && (
         <p className="mt-2 pl-[26px] text-xs text-warning-text">
-          Đơn này có {editCount} thông tin được yêu cầu chỉnh sửa so với hồ sơ.
+          {t('Đơn này có {editCount} thông tin được yêu cầu chỉnh sửa so với hồ sơ.', { editCount })}
         </p>
       )}
     </div>
@@ -74,6 +73,7 @@ export function SubmissionConsent({ checked, onChange, editCount = 0, error }: {
   editCount?: number;
   error?: boolean;
 }) {
+  const t = useT();
   return (
     <div className={`rounded-lg border px-4 py-3.5 ${error ? 'border-danger-line bg-danger-soft' : 'border-line bg-slate-50'}`}>
       <label className="flex items-start gap-2.5 cursor-pointer">
@@ -84,16 +84,12 @@ export function SubmissionConsent({ checked, onChange, editCount = 0, error }: {
           className="mt-0.5 h-4 w-4 flex-shrink-0 cursor-pointer rounded border-line text-primary focus:ring-2 focus:ring-primary/30"
         />
         <span className="text-[0.85rem] leading-relaxed text-slate-700">
-          Tôi cam đoan các thông tin đã khai trên hệ thống và toàn bộ nội dung trên giấy tờ bản giấy
-          (bản gốc, ảnh chụp, bản scan) nộp cho Phòng Công tác Sinh viên là đúng sự thật, không tẩy xoá,
-          chỉnh sửa. Tôi hoàn toàn chịu trách nhiệm trước Nhà trường và trước pháp luật về tính chính xác
-          của các thông tin và giấy tờ này; nếu khai không đúng, tôi chấp nhận việc xác nhận đã cấp không
-          còn giá trị và chịu xử lý theo quy định của Nhà trường.
+          {t('Tôi cam đoan các thông tin đã khai trên hệ thống và toàn bộ nội dung trên giấy tờ bản giấy (bản gốc, ảnh chụp, bản scan) nộp cho Phòng Công tác Sinh viên là đúng sự thật, không tẩy xoá, chỉnh sửa. Tôi hoàn toàn chịu trách nhiệm trước Nhà trường và trước pháp luật về tính chính xác của các thông tin và giấy tờ này; nếu khai không đúng, tôi chấp nhận việc xác nhận đã cấp không còn giá trị và chịu xử lý theo quy định của Nhà trường.')}
         </span>
       </label>
       {editCount > 0 && (
         <p className="mt-2 pl-[26px] text-[0.78rem] text-amber-700">
-          Đơn này có {editCount} thông tin được yêu cầu chỉnh sửa so với hồ sơ.
+          {t('Đơn này có {editCount} thông tin được yêu cầu chỉnh sửa so với hồ sơ.', { editCount })}
         </p>
       )}
     </div>

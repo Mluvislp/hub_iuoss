@@ -1,5 +1,8 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import { AlertTriangle, MessageSquareText } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 /**
@@ -16,6 +19,7 @@ export function RejectionNotice({ rejected = true, title, note, noteLabel = 'Ph�
   children?: ReactNode;
   className?: string;
 }) {
+  const t = useT();
   if (!rejected && !note) return null;
   return (
     <section className={cn('overflow-hidden rounded-lg border bg-white', rejected ? 'border-danger-line' : 'border-line', className)}>
@@ -23,8 +27,8 @@ export function RejectionNotice({ rejected = true, title, note, noteLabel = 'Ph�
         <div className="flex items-start gap-3 border-b border-danger-line bg-danger-soft px-4 py-3 text-danger-text">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide opacity-80">{eyebrow}</p>
-            <p className="font-semibold leading-snug">{title || 'Vui lòng xem phản hồi bên dưới'}</p>
+            <p className="text-xs font-medium uppercase tracking-wide opacity-80">{t(eyebrow)}</p>
+            <p className="font-semibold leading-snug">{t(title || 'Vui lòng xem phản hồi bên dưới')}</p>
           </div>
         </div>
       )}
@@ -32,7 +36,7 @@ export function RejectionNotice({ rejected = true, title, note, noteLabel = 'Ph�
         {note && (
           <div>
             <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-              {!rejected && <MessageSquareText className="h-3.5 w-3.5" />}{noteLabel}
+              {!rejected && <MessageSquareText className="h-3.5 w-3.5" />}{t(noteLabel)}
             </p>
             <blockquote className={cn(
               'whitespace-pre-wrap break-words rounded-lg border bg-surface-subtle px-3.5 py-3 text-sm leading-6 text-ink',

@@ -320,11 +320,12 @@ def attendance_done(schema, answers):
 # Bài làm `answers["_report"]`:
 #     {"answers": {qid: …}, "submitted_at": iso, "state": "submitted|revise|passed|failed", "rounds": 1,
 #      "scores": {qid: điểm}, "score": tổng, "note": "…", "reviewed_by": id, "reviewed_at": iso}
+# Cách thứ ba "proof" (Ảnh minh chứng) — xem khối "Ảnh minh chứng" bên dưới.
 # SV hoàn thành = đạt MỌI cách đã chọn. Cả hai cách ⇒ phải xong điểm danh mới làm bài (và trong giờ mở bài staff đặt).
 # Nộp là khoá; staff trả "Cần sửa" ⇒ SV nộp lại. Chấm điểm: câu có `correct` TỰ chấm (đúng hết = đủ điểm, sai = 0),
 # câu còn lại chấm tay; chấm đủ ⇒ Đạt khi tổng ≥ pass_score. TÍNH khi đọc ⇒ đổi cấu hình không phải sửa dữ liệu.
-M_ATTENDANCE, M_REPORT = "attendance", "report"
-COMPLETION_METHODS = {M_ATTENDANCE: "Điểm danh", M_REPORT: "Bài thu hoạch"}
+M_ATTENDANCE, M_REPORT, M_PROOF = "attendance", "report", "proof"
+COMPLETION_METHODS = {M_ATTENDANCE: "Điểm danh", M_REPORT: "Bài thu hoạch", M_PROOF: "Ảnh minh chứng"}
 REPORT_KEY = "_report"
 R_REVIEW, R_SCORE = "review", "score"
 REPORT_MODES = {R_REVIEW: "Duyệt Đạt / Không đạt", R_SCORE: "Chấm điểm"}
@@ -365,7 +366,16 @@ CR_PENDING, CR_APPROVED, CR_REJECTED, CR_WITHDRAWN = "pending", "approved", "rej
 CANCEL_REQ_STATES = {CR_PENDING: "Chờ xét hủy", CR_APPROVED: "Đã chấp thuận hủy", CR_REJECTED: "Không chấp thuận hủy",
                      CR_WITHDRAWN: "Sinh viên đã rút yêu cầu"}
 CANCEL_REASON_MAX = 500
-SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY)      # khoá "_" của hệ thống trong answers
+PROOF_KEY = "_proof"
+# Staff thêm tay vào danh sách (ca ngoài — SV không tự gửi form; chốt 23/12/2026): {"by": <user id>, "at": iso, "reason"}.
+# Lý do là ghi chú NỘI BỘ — Hub không trả ra (nằm trong SYSTEM_KEYS).
+MANUAL_KEY = "_added"
+SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY, PROOF_KEY, MANUAL_KEY)
+
+
+def manual_of(answers):
+    m = (answers or {}).get(MANUAL_KEY)
+    return m if isinstance(m, dict) else {}      # khoá "_" của hệ thống trong answers
 
 
 def cancel_req_of(answers):
@@ -556,6 +566,104 @@ def report_window(schema, now):
     return "open"
 
 
+# ── Ảnh minh chứng (chốt 23/12/2026) ──
+# Cấu hình `form_schema.completion.proof`:
+#     {"content": "nội dung — Hub hiện ngay tại khung tải ảnh", "reminder": "nhắc nhở — Hub hiện popup MỖI lần SV bấm
+#      chọn ảnh", "opens_at": iso, "closes_at": iso, "max_files": 3 (giới hạn số ảnh 1–10)}
+# (Bản đầu 23/12 chỉ có "note" = nhắc nhở; `proof_reminder` vẫn đọc khoá cũ.)
+# Bài nộp `answers["_proof"]`:
+#     {"files": [{"key", "name", "size", "mime"}], "submitted_at": iso, "state": "submitted|rejected|passed",
+#      "rounds": 1, "note": "lý do từ chối", "reviewed_by": id, "reviewed_at": iso}
+# SV Được chọn nộp ảnh trong giờ staff đặt (thiếu giờ mở / đóng ⇒ chưa mở). Trong giờ: còn Chờ duyệt thì thay ảnh
+# được; bị Từ chối (lý do bắt buộc, gửi mail báo SV) thì nộp lại; Đạt là khoá. Hết giờ ⇒ đóng hẳn, kể cả bài bị từ
+# chối. Không phụ thuộc điểm danh / bài thu hoạch.
+PS_SUBMITTED, PS_REJECTED, PS_PASSED = "submitted", "rejected", "passed"
+PROOF_STATES = {PS_SUBMITTED: "Chờ duyệt", PS_REJECTED: "Bị từ chối", PS_PASSED: "Đạt"}
+PROOF_MAX_FILES, PROOF_DEFAULT_FILES = 10, 3
+
+
+def proof_of(schema):
+    p = completion_of(schema).get("proof")
+    return p if isinstance(p, dict) else {}
+
+
+def proof_sub(answers):
+    sub = (answers or {}).get(PROOF_KEY)
+    return sub if isinstance(sub, dict) else {}
+
+
+def proof_state(answers):
+    """Trạng thái minh chứng của SV (None = chưa nộp)."""
+    sub = proof_sub(answers)
+    if not sub.get("submitted_at"):
+        return None
+    return sub.get("state") if sub.get("state") in PROOF_STATES else PS_SUBMITTED
+
+
+def proof_state_label(state):
+    return PROOF_STATES.get(state, "Chưa nộp")
+
+
+def proof_content(schema):
+    return str(proof_of(schema).get("content") or "")
+
+
+def proof_reminder(schema):
+    cfg = proof_of(schema)
+    return str(cfg.get("reminder") or cfg.get("note") or "")
+
+
+def proof_max_files(schema):
+    return _int(proof_of(schema).get("max_files"), 1, PROOF_MAX_FILES, PROOF_DEFAULT_FILES)
+
+
+def clean_proof(raw):
+    """Cài đặt ảnh minh chứng từ Dashboard → (cấu hình, [lỗi]). Bắt buộc giờ mở + giờ đóng."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {"content": str(raw.get("content") or "").strip()[:MAX_NOTE],
+           "reminder": str(raw.get("reminder") or "").strip()[:MAX_NOTE],
+           "opens_at": raw.get("opens_at") or None, "closes_at": raw.get("closes_at") or None,
+           "max_files": _int(raw.get("max_files"), 1, PROOF_MAX_FILES, PROOF_DEFAULT_FILES)}
+    errors = []
+    a, b = _dt(out["opens_at"]), _dt(out["closes_at"])
+    if not a or not b:
+        errors.append("Nhập đủ giờ mở và giờ đóng nộp minh chứng.")
+    elif b <= a:
+        errors.append("Giờ đóng nộp minh chứng phải sau giờ mở.")
+    return out, errors
+
+
+def proof_window(schema, now):
+    """→ "unset" | "upcoming" | "open" | "closed" theo giờ staff đặt."""
+    cfg = proof_of(schema)
+    a, b = _dt(cfg.get("opens_at")), _dt(cfg.get("closes_at"))
+    if not a or not b:
+        return "unset"
+    if now < a:
+        return "upcoming"
+    if now >= b:
+        return "closed"
+    return "open"
+
+
+def proof_blocker(schema, answers, now):
+    """Vì sao SV chưa nộp / sửa minh chứng được (None = được). Gọi cho SV Được chọn."""
+    if M_PROOF not in methods_of(schema):
+        return "Sự kiện không xét ảnh minh chứng."
+    if finalized_of(schema):
+        return "Kết quả hoàn thành của sự kiện đã chốt."
+    if proof_state(answers) == PS_PASSED:
+        return "Minh chứng đã được duyệt."
+    win = proof_window(schema, now)
+    if win == "unset":
+        return "Chưa mở nộp minh chứng."
+    if win == "upcoming":
+        return "Chưa tới giờ nộp minh chứng."
+    if win == "closed":
+        return "Đã hết thời gian nộp minh chứng."
+    return None
+
+
 def finalized_of(schema):
     """Kết quả đã CHỐT? → {"at": iso, "by": id, "done_ids": [id đăng ký hoàn thành]} hoặc None.
     Đã chốt ⇒ danh sách hoàn thành lấy từ ảnh chụp này (đổi cài đặt / dữ liệu không làm đổi), và mọi thao tác làm đổi
@@ -565,17 +673,20 @@ def finalized_of(schema):
 
 
 def completion_status(schema, answers, approved=True, reg_id=None):
-    """Kết luận một SV: {"methods", "attendance": bool | None, "report": trạng thái | None, "done": bool, "final": bool}.
+    """Kết luận một SV: {"methods", "attendance": bool | None, "report" / "proof": trạng thái | None, "done", "final"}.
     `approved` = đăng ký đang Được chọn — bị hủy / loại sau đó thì không còn tính hoàn thành (dữ liệu vẫn giữ).
     Đã chốt (và biết `reg_id`) ⇒ `done` theo danh sách đã chốt."""
     methods = methods_of(schema)
     att = attendance_done(schema, answers) if M_ATTENDANCE in methods else None
     rep = report_outcome(schema, report_sub(answers))[0] if M_REPORT in methods else None
-    done = approved and bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
+    proof = proof_state(answers) if M_PROOF in methods else None
+    done = (approved and bool(methods) and (att is not False) and (M_REPORT not in methods or rep == RS_PASSED)
+            and (M_PROOF not in methods or proof == PS_PASSED))
     final = finalized_of(schema)
     if final is not None and reg_id is not None:
         done = reg_id in set(final["done_ids"])
-    return {"methods": methods, "attendance": att, "report": rep, "done": done, "final": final is not None}
+    return {"methods": methods, "attendance": att, "report": rep, "proof": proof, "done": done,
+            "final": final is not None}
 
 
 def report_blocker(schema, answers, now):

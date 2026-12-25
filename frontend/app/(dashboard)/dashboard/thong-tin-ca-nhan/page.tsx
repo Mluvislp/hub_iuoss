@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Check, ChevronRight, Clock, Loader2, Lock, PencilLine, RotateCcw, UserRound } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge } from '@/lib/ui';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
@@ -63,10 +64,11 @@ function fmtDateTime(iso: string | null | undefined): string {
 function Field({ label, required, children, className }: {
   label: string; required?: boolean; children: ReactNode; className?: string;
 }) {
+  const t = useT();
   return (
     <div className={className}>
       <label className={ui.fieldLabel}>
-        {label}{required && <span className="text-danger-text"> *</span>}
+        {t(label)}{required && <span className="text-danger-text"> *</span>}
       </label>
       {children}
     </div>
@@ -77,8 +79,9 @@ function TextInput({ value, onChange, maxLength = 255, placeholder, inputMode, l
   value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string;
   inputMode?: 'numeric' | 'text' | 'email' | 'tel'; list?: string;
 }) {
+  const t = useT();
   return (
-    <input type="text" value={value} maxLength={maxLength} placeholder={placeholder}
+    <input type="text" value={value} maxLength={maxLength} placeholder={t(placeholder)}
            inputMode={inputMode} list={list} onChange={(e) => onChange(e.target.value)}
            className={ui.input} />
   );
@@ -93,13 +96,14 @@ function DateInput({ value, onChange }: { value: string; onChange: (v: string) =
 
 /** Một dòng giá trị đang khóa. */
 function LockedRow({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     // min-w-0: ô lưới không bị chữ dài (vd. "Nơi cấp" CCCD) kéo giãn → tràn ngang trên điện thoại.
     <div className="min-w-0">
-      <div className={ui.label}>{label}</div>
+      <div className={ui.label}>{t(label)}</div>
       <div className="mt-1 flex min-w-0 items-center gap-2 h-10 px-3 rounded-lg border border-line bg-slate-50 text-sm text-ink">
         <Lock size={13} className="text-slate-400 flex-shrink-0" />
-        <span className={cn('truncate', !value && 'text-slate-400 italic')} title={value || undefined}>{value || 'Chưa có thông tin'}</span>
+        <span className={cn('truncate', !value && 'text-slate-400 italic')} title={value || undefined}>{value || t('Chưa có thông tin')}</span>
       </div>
     </div>
   );
@@ -108,17 +112,18 @@ function LockedRow({ label, value }: { label: string; value: string }) {
 // ── Hiển thị khi khóa ────────────────────────────────────────────────────────
 
 function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue }) {
+  const t = useT();
   switch (k) {
     case 'personal_email':
     case 'mobile_phone':
-      return <LockedRow label={k === 'personal_email' ? 'Email cá nhân' : 'Số điện thoại'} value={value as string} />;
+      return <LockedRow label={k === 'personal_email' ? t('Email cá nhân') : t('Số điện thoại')} value={value as string} />;
     case 'citizen_id': {
       const v = value as CitizenIdValue;
       return (
-        <div className="grid sm:grid-cols-3 gap-3">
-          <LockedRow label="Số CCCD" value={v.number} />
-          <LockedRow label="Ngày cấp" value={v.issue_date} />
-          <LockedRow label="Nơi cấp" value={v.issue_place} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <LockedRow label={t('Số CCCD')} value={v.number} />
+          <LockedRow label={t('Ngày cấp')} value={v.issue_date} />
+          <LockedRow label={t('Nơi cấp')} value={t(v.issue_place)} />
         </div>
       );
     }
@@ -126,9 +131,9 @@ function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue
       const v = value as BankAccountValue;
       return (
         <div className="grid sm:grid-cols-2 gap-3">
-          <LockedRow label="Ngân hàng" value={v.bank_name} />
-          <LockedRow label="Số tài khoản" value={v.account_number} />
-          <div className="sm:col-span-2"><LockedRow label="Chi nhánh" value={v.branch_address} /></div>
+          <LockedRow label={t('Ngân hàng')} value={v.bank_name} />
+          <LockedRow label={t('Số tài khoản')} value={v.account_number} />
+          <div className="sm:col-span-2"><LockedRow label={t('Chi nhánh')} value={v.branch_address} /></div>
         </div>
       );
     }
@@ -140,13 +145,13 @@ function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue
         <div className="grid sm:grid-cols-2 gap-3">
           {status && (
             <div className="sm:col-span-2">
-              <span className={cn(badge.base, badge.neutral)}>{PARENT_STATUS_LABEL[status]}</span>
+              <span className={cn(badge.base, badge.neutral)}>{t(PARENT_STATUS_LABEL[status])}</span>
             </div>
           )}
-          {status !== 'NONE' && <LockedRow label="Họ tên" value={v.full_name} />}
-          {!status && <LockedRow label="Số điện thoại" value={v.phone} />}
-          {!status && <LockedRow label="Nghề nghiệp" value={v.occupation} />}
-          {!status && <LockedRow label="Email" value={v.email} />}
+          {status !== 'NONE' && <LockedRow label={t('Họ tên')} value={v.full_name} />}
+          {!status && <LockedRow label={t('Số điện thoại')} value={v.phone} />}
+          {!status && <LockedRow label={t('Nghề nghiệp')} value={v.occupation} />}
+          {!status && <LockedRow label={t('Email')} value={v.email} />}
         </div>
       );
     }
@@ -154,8 +159,8 @@ function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue
       const v = value as HighSchoolValue;
       return (
         <div className="grid sm:grid-cols-2 gap-3">
-          <LockedRow label="Tỉnh/thành" value={v.province} />
-          <LockedRow label="Tên trường" value={v.school_name} />
+          <LockedRow label={t('Tỉnh/thành')} value={v.province} />
+          <LockedRow label={t('Tên trường')} value={v.school_name} />
         </div>
       );
     }
@@ -171,16 +176,17 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
   provinces: Province[];
   bankSuggestions: string[];
 }) {
+  const t = useT();
   switch (k) {
     case 'personal_email':
       return (
-        <Field label="Email cá nhân" required>
+        <Field label={t('Email cá nhân')} required>
           <TextInput value={value as string} onChange={onChange} inputMode="email" placeholder="ten@gmail.com" />
         </Field>
       );
     case 'mobile_phone':
       return (
-        <Field label="Số điện thoại" required>
+        <Field label={t('Số điện thoại')} required>
           <TextInput value={value as string} onChange={onChange} inputMode="tel" maxLength={15} placeholder="09xxxxxxxx" />
         </Field>
       );
@@ -188,16 +194,16 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
       const v = value as CitizenIdValue;
       const set = (p: Partial<CitizenIdValue>) => onChange({ ...v, ...p });
       return (
-        <div className="grid sm:grid-cols-3 gap-3">
-          <Field label="Số CCCD" required>
-            <TextInput value={v.number} onChange={(x) => set({ number: x })} inputMode="numeric" maxLength={12} placeholder="12 chữ số" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label={t('Số CCCD')} required>
+            <TextInput value={v.number} onChange={(x) => set({ number: x })} inputMode="numeric" maxLength={12} placeholder={t('12 chữ số')} />
           </Field>
-          <Field label="Ngày cấp" required>
+          <Field label={t('Ngày cấp')} required>
             <DateInput value={v.issue_date} onChange={(x) => set({ issue_date: x })} />
           </Field>
-          <Field label="Nơi cấp" required>
+          <Field label={t('Nơi cấp')} required>
             <TextInput value={v.issue_place} onChange={(x) => set({ issue_place: x })}
-                       placeholder="Cục Cảnh sát QLHC về TTXH" />
+                       placeholder={t('Cục Cảnh sát QLHC về TTXH')} />
           </Field>
         </div>
       );
@@ -207,17 +213,17 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
       const set = (p: Partial<BankAccountValue>) => onChange({ ...v, ...p });
       return (
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label="Ngân hàng" required>
+          <Field label={t('Ngân hàng')} required>
             <TextInput value={v.bank_name} onChange={(x) => set({ bank_name: x })} list="pi-banks"
-                       placeholder="Chọn hoặc nhập tên ngân hàng" />
+                       placeholder={t('Chọn hoặc nhập tên ngân hàng')} />
             <datalist id="pi-banks">{bankSuggestions.map((b) => <option key={b} value={b} />)}</datalist>
           </Field>
-          <Field label="Số tài khoản" required>
+          <Field label={t('Số tài khoản')} required>
             <TextInput value={v.account_number} onChange={(x) => set({ account_number: x })} inputMode="numeric" maxLength={24} />
           </Field>
-          <Field label="Chi nhánh" className="sm:col-span-2">
+          <Field label={t('Chi nhánh')} className="sm:col-span-2">
             <TextInput value={v.branch_address} onChange={(x) => set({ branch_address: x })} maxLength={500}
-                       placeholder="Ví dụ: Chi nhánh Thủ Đức" />
+                       placeholder={t('Ví dụ: Chi nhánh Thủ Đức')} />
           </Field>
         </div>
       );
@@ -226,12 +232,12 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
     case 'mother': {
       const v = value as ParentValue;
       const set = (p: Partial<ParentValue>) => onChange({ ...v, ...p });
-      const who = k === 'father' ? 'cha' : 'mẹ';
+      const who = k === 'father' ? t('cha') : t('mẹ');
       const status = (v.status ?? '') as ParentStatus;
       return (
         <div className="space-y-3">
           <div>
-            <div className={ui.fieldLabel}>Tình trạng</div>
+            <div className={ui.fieldLabel}>{t('Tình trạng')}</div>
             <div className="flex flex-wrap gap-2">
               {PARENT_STATUS_OPTIONS.map((o) => (
                 <button key={o.value} type="button" aria-pressed={status === o.value}
@@ -240,24 +246,24 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
                           'inline-flex items-center h-9 px-3 rounded-lg border text-sm select-none transition-colors',
                           status === o.value ? 'border-primary bg-primary-soft text-primary-text' : 'border-line text-ink hover:bg-slate-50',
                         )}>
-                  {o.label}
+                  {t(o.label)}
                 </button>
               ))}
             </div>
           </div>
           {status !== 'NONE' && <div className="grid sm:grid-cols-2 gap-3">
-            <Field label={`Họ tên ${who}`} required={!status}>
+            <Field label={t('Họ tên {who}', { who })} required={!status}>
               <TextInput value={v.full_name} onChange={(x) => set({ full_name: x })} />
             </Field>
             {!status && (
               <>
-                <Field label="Số điện thoại" required>
+                <Field label={t('Số điện thoại')} required>
                   <TextInput value={v.phone} onChange={(x) => set({ phone: x })} inputMode="tel" maxLength={15} />
                 </Field>
-                <Field label="Nghề nghiệp" required>
+                <Field label={t('Nghề nghiệp')} required>
                   <TextInput value={v.occupation} onChange={(x) => set({ occupation: x })} />
                 </Field>
-                <Field label="Email">
+                <Field label={t('Email')}>
                   <TextInput value={v.email} onChange={(x) => set({ email: x })} inputMode="email" />
                 </Field>
               </>
@@ -275,12 +281,12 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
       }
       return (
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label="Tỉnh/thành" required>
+          <Field label={t('Tỉnh/thành')} required>
             <SearchableSelect value={v.province} onChange={(x) => set({ province: x })} options={options}
-                              placeholder="Chọn tỉnh/thành" searchPlaceholder="Tìm tỉnh/thành…" />
+                              placeholder={t('Chọn tỉnh/thành')} searchPlaceholder={t('Tìm tỉnh/thành…')} />
           </Field>
-          <Field label="Tên trường" required>
-            <TextInput value={v.school_name} onChange={(x) => set({ school_name: x })} placeholder="THPT …" />
+          <Field label={t('Tên trường')} required>
+            <TextInput value={v.school_name} onChange={(x) => set({ school_name: x })} placeholder={t('THPT …')} />
           </Field>
         </div>
       );
@@ -300,6 +306,7 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
   provinces: Province[];
   bankSuggestions: string[];
 }) {
+  const t = useT();
   const open = draft !== undefined;
   const changed = open && !same(draft, group.value);
   // Hồ sơ trống ⇒ không có giá trị gốc để quay về, cụm luôn mở.
@@ -309,21 +316,21 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
     <div className="py-4 first:pt-0 last:pb-0 border-b border-line2 last:border-0">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <span className="text-[0.9rem] font-semibold text-ink">{group.label}</span>
-          {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> Chờ duyệt</span>}
-          {changed && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> Sẽ gửi duyệt</span>}
+          <span className="text-[0.9rem] font-semibold text-ink">{t(group.label)}</span>
+          {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>}
+          {changed && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
         </div>
         {!group.pending && (open
           ? canCancel && (
             <button type="button" onClick={onCancel}
                     className="inline-flex items-center gap-1 text-[0.78rem] font-medium text-muted hover:text-ink">
-              <RotateCcw size={12} /> Hủy chỉnh sửa
+              <RotateCcw size={12} /> {t('Hủy chỉnh sửa')}
             </button>
           )
           : (
             <button type="button" onClick={onOpen}
                     className="inline-flex items-center gap-1 text-[0.78rem] font-medium text-primary-text hover:underline">
-              <PencilLine size={12} /> Yêu cầu chỉnh sửa
+              <PencilLine size={12} /> {t('Yêu cầu chỉnh sửa')}
             </button>
           ))}
       </div>
@@ -332,7 +339,7 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
         <>
           <LockedView k={group.key} value={group.pending.value} />
           <p className="mt-2 text-[0.75rem] text-muted">
-            Đã gửi {fmtDateTime(group.pending.submitted_at)}, đang chờ Phòng Công tác Sinh viên duyệt.
+            {t('Đã gửi {submittedAt}, đang chờ Phòng Công tác Sinh viên duyệt.', { submittedAt: fmtDateTime(group.pending.submitted_at) })}
           </p>
         </>
       ) : open ? (
@@ -343,7 +350,7 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
 
       {error && (
         <p className="mt-2 flex items-center gap-1.5 text-[0.78rem] text-danger-text">
-          <AlertCircle size={13} />{error}
+          <AlertCircle size={13} />{t(error)}
         </p>
       )}
     </div>
@@ -351,9 +358,10 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const t = useT();
   return (
     <section className={ui.card}>
-      <div className={ui.cardHeader}><h2 className={ui.sectionTitle}>{title}</h2></div>
+      <div className={ui.cardHeader}><h2 className={ui.sectionTitle}>{t(title)}</h2></div>
       <div className="px-5 py-4">{children}</div>
     </section>
   );
@@ -369,6 +377,7 @@ const SECTIONS: { title: string; keys: PersonalInfoKey[] }[] = [
 ];
 
 export default function PersonalInfoPage() {
+  const t = useT();
   const [data, setData] = useState<PersonalInfoData | null>(null);
   const [drafts, setDrafts] = useState<Drafts>({});
   const [errors, setErrors] = useState<Partial<Record<PersonalInfoKey, string>>>({});
@@ -386,7 +395,7 @@ export default function PersonalInfoPage() {
 
   useEffect(() => {
     api.personalInfo.get().then(load)
-      .catch((e) => setLoadError(e instanceof ApiError ? e.message : 'Không tải được dữ liệu.'));
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : t('Không tải được dữ liệu.')));
     api.locations.provinces().then(setProvinces).catch(() => {});
   }, []);
 
@@ -409,7 +418,7 @@ export default function PersonalInfoPage() {
     return (
       <div className="max-w-[860px]">
         <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{loadError}
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(loadError)}
         </div>
       </div>
     );
@@ -417,7 +426,7 @@ export default function PersonalInfoPage() {
   if (!data) {
     return (
       <div className="flex items-center justify-center py-20 text-muted">
-        <Loader2 size={22} className="animate-spin mr-2" /> Đang tải…
+        <Loader2 size={22} className="animate-spin mr-2" /> {t('Đang tải…')}
       </div>
     );
   }
@@ -439,14 +448,14 @@ export default function PersonalInfoPage() {
     try {
       const next = await api.personalInfo.submit(changes);
       load(next);
-      setNotice(`Đã gửi ${next.sent ?? changeCount} mục chờ Phòng Công tác Sinh viên duyệt.`);
+      setNotice(t('Đã gửi {sent} mục chờ Phòng Công tác Sinh viên duyệt.', { sent: next.sent ?? changeCount }));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       if (e instanceof ApiError) {
         setErrors((e.data['errors'] as Partial<Record<PersonalInfoKey, string>>) ?? {});
         setFormError(e.message);
       } else {
-        setFormError('Không gửi được yêu cầu. Vui lòng thử lại.');
+        setFormError(t('Không gửi được yêu cầu. Vui lòng thử lại.'));
       }
     } finally {
       setSaving(false);
@@ -458,36 +467,36 @@ export default function PersonalInfoPage() {
   return (
     <div className="max-w-[860px] space-y-4 pb-24">
       <nav className="flex items-center gap-1.5 text-[0.82rem] text-muted">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-slate-400" />
-        <span className="text-ink font-medium">Thông tin cá nhân</span>
+        <span className="text-ink font-medium">{t('Thông tin cá nhân')}</span>
       </nav>
 
       {notice && (
         <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg bg-success-soft border border-success-line text-success-text text-sm">
-          <Check size={16} className="flex-shrink-0 mt-0.5" />{notice}
+          <Check size={16} className="flex-shrink-0 mt-0.5" />{t(notice)}
         </div>
       )}
 
       <section className={ui.card}>
         <div className={ui.cardHeader}>
-          <h1 className={ui.sectionTitle}><UserRound size={17} className="text-slate-500" /> Thông tin cá nhân</h1>
+          <h1 className={ui.sectionTitle}><UserRound size={17} className="text-slate-500" /> {t('Thông tin cá nhân')}</h1>
         </div>
         <div className="px-5 py-4 grid sm:grid-cols-2 gap-3">
-          <ReadonlyField label="Họ tên" value={r.full_name} />
-          <ReadonlyField label="Mã số sinh viên" value={r.student_code} />
-          <ReadonlyField label="Giới tính" value={r.sex} />
-          <ReadonlyField label="Ngày sinh" value={r.date_of_birth} />
-          <ReadonlyField label="Khoa/Bộ môn" value={r.department} />
-          <ReadonlyField label="Email trường" value={r.university_email} />
+          <ReadonlyField label={t('Họ tên')} value={r.full_name} />
+          <ReadonlyField label={t('Mã số sinh viên')} value={r.student_code} />
+          <ReadonlyField label={t('Giới tính')} value={t(r.sex)} />
+          <ReadonlyField label={t('Ngày sinh')} value={r.date_of_birth} />
+          <ReadonlyField label={t('Khoa/Bộ môn')} value={t(r.department)} />
+          <ReadonlyField label={t('Email trường')} value={r.university_email} />
         </div>
         <p className="px-5 pb-4 -mt-1 text-[0.75rem] text-muted">
-          Thông tin trên không chỉnh sửa được tại đây. Các mục bên dưới gửi Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.
+          {t('Thông tin trên không chỉnh sửa được tại đây. Các mục bên dưới gửi Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')}
         </p>
       </section>
 
       {SECTIONS.map((s) => (
-        <Section key={s.title} title={s.title}>
+        <Section key={s.title} title={t(s.title)}>
           {s.keys.map((k) => byKey[k] && (
             <GroupBlock
               key={k}
@@ -509,12 +518,12 @@ export default function PersonalInfoPage() {
         <div className={cn(ui.card, 'px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3')}>
           <div className="text-sm">
             {formError
-              ? <span className="text-danger-text">{formError}</span>
-              : <span className="text-muted">{changeCount ? `${changeCount} mục sẽ gửi duyệt` : 'Chưa có thay đổi.'}</span>}
+              ? <span className="text-danger-text">{t(formError)}</span>
+              : <span className="text-muted">{changeCount ? t('{changeCount} mục sẽ gửi duyệt', { changeCount }) : t('Chưa có thay đổi.')}</span>}
           </div>
           <button type="button" className={ui.btnPrimary} disabled={!changeCount || saving} onClick={submit}>
             {saving && <Loader2 size={15} className="animate-spin" />}
-            Gửi yêu cầu cập nhật
+            {t('Gửi yêu cầu cập nhật')}
           </button>
         </div>
       </div>

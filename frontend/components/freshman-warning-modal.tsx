@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { useDialog } from '@/lib/use-dialog';
@@ -17,6 +18,7 @@ export function FreshmanWarningModal({ message, onConfirm, confirmLabel = 'Tôi 
   onConfirm: () => void;
   confirmLabel?: string;
 }) {
+  const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   useDialog(boxRef, confirmRef);
@@ -32,18 +34,18 @@ export function FreshmanWarningModal({ message, onConfirm, confirmLabel = 'Tôi 
         <div className="flex shrink-0 items-start gap-3 border-b border-danger-line bg-danger-soft px-4 py-3 text-danger-text">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide opacity-80">Lưu ý</p>
-            <h2 id="freshman-warning-title" className="font-semibold leading-snug">Dành cho tân sinh viên</h2>
+            <p className="text-xs font-medium uppercase tracking-wide opacity-80">{t('Lưu ý')}</p>
+            <h2 id="freshman-warning-title" className="font-semibold leading-snug">{t('Dành cho tân sinh viên')}</h2>
           </div>
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-4">
           <blockquote className="whitespace-pre-wrap break-words rounded-lg border border-danger-line bg-surface-subtle px-3.5 py-3 text-sm leading-6 text-ink">
-            {message}
+            {t(message)}
           </blockquote>
         </div>
         <div className={cn('shrink-0 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]')}>
           <button ref={confirmRef} type="button" className={cn(ui.btnPrimary, 'w-full')} onClick={onConfirm}>
-            {confirmLabel}
+            {t(confirmLabel)}
           </button>
         </div>
       </div>

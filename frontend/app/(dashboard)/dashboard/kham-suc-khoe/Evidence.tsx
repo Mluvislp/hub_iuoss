@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FileImage, ImagePlus, X } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { HealthCheckResponse } from '@/lib/types';
@@ -19,6 +20,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
  *  2. Ngoại tỉnh: chụp giấy chứng nhận kết quả khám sức khỏe của năm.
  *  Khối đúng diện của SV (theo địa chỉ đã khai ở bước 1) được làm nổi. */
 export function EvidenceGuide({ hcmc, year }: { hcmc: boolean; year: string }) {
+  const t = useT();
   const link = 'inline-flex items-center gap-1 font-medium text-primary-text hover:underline';
   const box = (active: boolean) => cn(
     'rounded-lg border px-4 py-3 text-[0.84rem] text-ink',
@@ -26,36 +28,32 @@ export function EvidenceGuide({ hcmc, year }: { hcmc: boolean; year: string }) {
   );
   return (
     <div className="space-y-2.5">
-      <div className="text-meta font-semibold text-ink">Hướng dẫn chuẩn bị ảnh minh chứng</div>
+      <div className="text-meta font-semibold text-ink">{t('Hướng dẫn chuẩn bị ảnh minh chứng')}</div>
 
       <div className={box(hcmc)}>
         <div className="font-semibold mb-1.5">
-          1. Sinh viên có thường trú hoặc tạm trú tại Thành phố Hồ Chí Minh
+          {t('1. Sinh viên có thường trú hoặc tạm trú tại Thành phố Hồ Chí Minh')}
         </div>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            Sinh viên kiểm tra thông tin kết quả khám sức khỏe theo Chương trình khám sức khỏe
-            toàn dân của Thành phố trên ứng dụng Công dân số Thành phố theo hướng dẫn của Sở Y tế
-            Thành phố Hồ Chí Minh:{' '}
+            {t('Sinh viên kiểm tra thông tin kết quả khám sức khỏe theo Chương trình khám sức khỏe toàn dân của Thành phố trên ứng dụng Công dân số Thành phố theo hướng dẫn của Sở Y tế Thành phố Hồ Chí Minh:')}{' '}
             <a href={GUIDE_APP_URL} target="_blank" rel="noopener noreferrer" className={link}>
-              Xem hướng dẫn tại đây <ExternalLink size={12} />
+              {t('Xem hướng dẫn tại đây')} <ExternalLink size={12} />
             </a>
           </li>
           <li>
-            Đối với sinh viên đã khám nhưng kết quả chưa hiển thị trên ứng dụng Công dân số, sinh
-            viên thực hiện cập nhật kết quả đã khám theo video hướng dẫn:{' '}
+            {t('Đối với sinh viên đã khám nhưng kết quả chưa hiển thị trên ứng dụng Công dân số, sinh viên thực hiện cập nhật kết quả đã khám theo video hướng dẫn:')}{' '}
             <a href={GUIDE_VIDEO_URL} target="_blank" rel="noopener noreferrer" className={link}>
-              Xem video hướng dẫn <ExternalLink size={12} />
+              {t('Xem video hướng dẫn')} <ExternalLink size={12} />
             </a>
           </li>
         </ul>
       </div>
 
       <div className={box(!hcmc)}>
-        <div className="font-semibold mb-1.5">2. Sinh viên ngoại tỉnh</div>
+        <div className="font-semibold mb-1.5">{t('2. Sinh viên ngoại tỉnh')}</div>
         <p>
-          Sinh viên có thể chụp ảnh <b>Giấy chứng nhận kết quả khám sức khỏe năm {year}</b> để tải
-          lên làm minh chứng. Ảnh cần rõ nét, đủ các trang có kết quả khám và kết luận.
+          {t.rich('Sinh viên có thể chụp ảnh <b>Giấy chứng nhận kết quả khám sức khỏe năm {year}</b> để tải lên làm minh chứng. Ảnh cần rõ nét, đủ các trang có kết quả khám và kết luận.', { year, b: (c) => <b>{c}</b> })}
         </p>
       </div>
     </div>
@@ -66,6 +64,7 @@ export function EvidenceGuide({ hcmc, year }: { hcmc: boolean; year: string }) {
 export function EvidencePicker({
   files, onChange, max, error,
 }: { files: File[]; onChange: (f: File[]) => void; max: number; error?: string }) {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
   const [localError, setLocalError] = useState('');
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -76,8 +75,8 @@ export function EvidencePicker({
     setLocalError('');
     const next = [...files];
     for (const f of Array.from(list)) {
-      if (f.size > MAX_BYTES) { setLocalError(`“${f.name}” vượt quá 5 MB.`); continue; }
-      if (next.length >= max) { setLocalError(`Tối đa ${max} ảnh.`); break; }
+      if (f.size > MAX_BYTES) { setLocalError(t('“{name}” vượt quá 5 MB.', { name: f.name })); continue; }
+      if (next.length >= max) { setLocalError(t('Tối đa {max} ảnh.', { max })); break; }
       next.push(f);
     }
     onChange(next);
@@ -91,7 +90,7 @@ export function EvidencePicker({
           <div key={previews[i]} className="relative rounded-lg border border-line overflow-hidden bg-surface-subtle aspect-[3/4]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={previews[i]} alt={f.name} className="w-full h-full object-cover" />
-            <button type="button" aria-label="Bỏ ảnh"
+            <button type="button" aria-label={t('Bỏ ảnh')}
                     onClick={() => onChange(files.filter((_, j) => j !== i))}
                     className="touch-target absolute top-1.5 right-1.5 w-7 h-7 coarse:w-9 coarse:h-9 rounded-md bg-white/95 border border-line flex items-center justify-center text-muted hover:text-danger-text">
               <X size={14} />
@@ -108,7 +107,7 @@ export function EvidencePicker({
                     error || localError ? 'border-danger-line' : 'border-line-strong',
                   )}>
             <ImagePlus size={22} />
-            <span className="text-meta font-medium">Thêm ảnh</span>
+            <span className="text-meta font-medium">{t('Thêm ảnh')}</span>
             <span className="text-xs">{files.length}/{max}</span>
           </button>
         )}
@@ -116,11 +115,10 @@ export function EvidencePicker({
       <input ref={input} type="file" accept={ACCEPT} multiple className="hidden"
              onChange={(e) => add(e.target.files)} />
       <p className="mt-2 text-xs text-muted">
-        Ảnh chụp phiếu kết quả hoặc màn hình kết quả trên ứng dụng Công dân số. JPG, PNG, WebP
-        hoặc HEIC; tối đa {max} ảnh, mỗi ảnh không quá 5 MB.
+        {t('Ảnh chụp phiếu kết quả hoặc màn hình kết quả trên ứng dụng Công dân số. JPG, PNG, WebP hoặc HEIC; tối đa {max} ảnh, mỗi ảnh không quá 5 MB.', { max })}
       </p>
       {(error || localError) && (
-        <p className="mt-1 text-xs text-danger-text">{error || localError}</p>
+        <p className="mt-1 text-xs text-danger-text">{t(error || localError)}</p>
       )}
     </div>
   );

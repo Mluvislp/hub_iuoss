@@ -107,7 +107,7 @@ class CivicCancelView(CivicRequiredMixin, APIView):
 
 
 class CivicQuizView(CivicRequiredMixin, APIView):
-    """GET đề một bài quiz (không đáp án) · POST {answers, auto} nộp bài một lần (`auto` = tự nộp lúc hết giờ)."""
+    """GET đề một bài kiểm tra (không đáp án) · POST {answers, auto} nộp bài một lần (`auto` = tự nộp lúc hết giờ)."""
 
     throttle_scope = 'create_request'
 
@@ -169,7 +169,7 @@ class CivicEvidenceView(CivicRequiredMixin, APIView):
 
 
 class CivicMediaView(CivicRequiredMixin, APIView):
-    """Ảnh minh hoạ ghi chú câu quiz — chỉ của đợt SV được thấy."""
+    """Ảnh minh hoạ ghi chú câu hỏi kiểm tra — chỉ của đợt SV được thấy."""
 
     def get(self, request, pk):
         import mimetypes

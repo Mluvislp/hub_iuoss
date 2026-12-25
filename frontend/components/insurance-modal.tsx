@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
 import { useDialog } from '@/lib/use-dialog';
@@ -19,6 +20,7 @@ export function InsuranceModal({ title, eyebrow, onClose, closeDisabled = false,
   size?: 'sm' | 'lg';
   children: ReactNode;
 }) {
+  const t = useT();
   const boxRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialog(boxRef);
@@ -41,7 +43,7 @@ export function InsuranceModal({ title, eyebrow, onClose, closeDisabled = false,
             {eyebrow && <p className="text-xs font-medium text-primary-text">{eyebrow}</p>}
             <h2 id={titleId} className="truncate text-base font-semibold text-ink sm:text-lg">{title}</h2>
           </div>
-          <button type="button" aria-label="Đóng" className={cn(ui.btnGhost, 'h-9 w-9 coarse:h-11 coarse:w-11 shrink-0 px-0')} disabled={closeDisabled} onClick={onClose}>
+          <button type="button" aria-label={t('Đóng')} className={cn(ui.btnGhost, 'h-9 w-9 coarse:h-11 coarse:w-11 shrink-0 px-0')} disabled={closeDisabled} onClick={onClose}>
             <X size={18} />
           </button>
         </div>

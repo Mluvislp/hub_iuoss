@@ -66,7 +66,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `requests` · `/new` · `/[id]` · `/{other,deferment,thuong-binh,bank-loan,english,conduct-score}` | yêu cầu giấy tờ (`FEATURE_DOCUMENT_REQUESTS`) |
 | `nap-giay-to` · `/new` · `/[id]` | nạp giấy tờ trực tiếp (`FEATURE_DIRECT_SUBMISSIONS`) |
 | `su-kien` · `/[id]` | sự kiện phòng CTSV — xem, đăng ký, sửa, hủy (`FEATURE_VOLUNTEER_EVENTS`) |
-| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm quiz, nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
+| `sinh-hoat-cong-dan` · `/[id]` · `/[id]/quiz/[zid]` | sinh hoạt công dân — tiến độ, đăng ký / đổi buổi / hủy, làm bài kiểm tra (câu chữ có thể tự chấm theo quy tắc ngay lúc nộp), nộp minh chứng (`FEATURE_CIVIC_ACTIVITIES`) |
 
 ## Tra tài liệu
 
@@ -78,6 +78,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | Giấy tờ · nạp giấy · địa chỉ & cá nhân · khám sức khỏe · bằng THPT · lễ tốt nghiệp · hỏi đáp | `dashboard_iuoss/docs/{DOCUMENT_REQUESTS,DIRECT_SUBMISSIONS,OFFCAMPUS,HEALTH_CHECK,DIPLOMA,GRADUATION,SUPPORT_TICKETS}.md` |
 | Quy ước chung (`is_current`, email, phân quyền) · hệ sinh thái · sandbox | `dashboard_iuoss/docs/{ARCHITECTURE,ECOSYSTEM,SANDBOX}.md` |
 | Setup local · cài server | `docs/README.md` · `docs/SERVER_SETUP.md` |
+| Song ngữ Việt – Anh: thêm chữ, thuật ngữ, cái gì giữ tiếng Việt | `docs/I18N.md` |
 | Schema `hub_*` | `docs/schema.sql` |
 
 ## Chạy local
@@ -100,5 +101,7 @@ CLIENT_SECRET` (+ `MS_EXTRA_REDIRECT_URIS`) · `FEATURE_*` · `DASHBOARD_PUBLIC_
 
 - Trang: `frontend/app/(dashboard)/dashboard/<x>/` → mục `components/layout/sidebar.tsx` → `PAGE_TITLES`
   (`app/(dashboard)/layout.tsx`).
+- Chữ hiện ra: bọc `t()`, thêm bản dịch vào `frontend/lib/i18n/en/` (câu lỗi / nhãn của backend: `en/server.ts`), chạy
+  `npm run i18n:check`. Giá trị gửi lên server giữ tiếng Việt.
 - API: serializer + view + URL ở `core/api/` → `lib/types.ts` → `lib/api.ts`.
 - Bảng: SQL → `docs/schema.sql` → chạy tay trước deploy → model `managed=False`.

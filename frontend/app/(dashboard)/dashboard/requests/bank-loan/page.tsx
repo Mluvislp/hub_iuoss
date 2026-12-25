@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ArrowLeft, Check, AlertCircle, Loader2, Info, FileText } from 'lucide-react';
+import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ReadonlyField, EditableField } from '@/components/editable-field';
@@ -29,6 +30,7 @@ const EMPTY: Record<FieldKey, string> = {
 type FErr = Partial<Record<FieldKey | 'fee_exemption' | 'orphan', string>>;
 
 export default function BankLoanRequestPage() {
+  const t = useT();
   const [form, setForm] = useState<BankLoanFormData | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -92,7 +94,7 @@ export default function BankLoanRequestPage() {
           citizen_id_issue_place: !pf.citizen_id_issue_place,
         });
       })
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Không tải được thông tin sinh viên.'));
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : t('Không tải được thông tin sinh viên.')));
   }, []);
 
   function setValue(key: FieldKey, v: string) {
@@ -124,11 +126,11 @@ export default function BankLoanRequestPage() {
     if (cidChanged || issueChanged || !isValidIssueDate(pf.citizen_id_issue_date)) {
       const ie = validateIssueDate(values.citizen_id_issue_date); if (ie) errs.citizen_id_issue_date = ie;
     }
-    if (!values.citizen_id_issue_place) errs.citizen_id_issue_place = 'Vui lòng chọn nơi cấp CCCD.';
-    if (!feeExemption) errs.fee_exemption = 'Vui lòng chọn Thuộc diện.';
-    if (!orphan) errs.orphan = 'Vui lòng chọn Thuộc đối tượng.';
+    if (!values.citizen_id_issue_place) errs.citizen_id_issue_place = t('Vui lòng chọn nơi cấp CCCD.');
+    if (!feeExemption) errs.fee_exemption = t('Vui lòng chọn Thuộc diện.');
+    if (!orphan) errs.orphan = t('Vui lòng chọn Thuộc đối tượng.');
     setFieldErrors(errs);
-    if (Object.keys(errs).length) { setError('Vui lòng kiểm tra lại các trường được đánh dấu.'); return; }
+    if (Object.keys(errs).length) { setError(t('Vui lòng kiểm tra lại các trường được đánh dấu.')); return; }
     setError('');
     const data = {
       dob: values.dob.trim(),
@@ -146,7 +148,7 @@ export default function BankLoanRequestPage() {
       await submitOrUpdate(edit, 'bank_loan', api.requests.createBankLoan, data);
       setSuccess(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gửi yêu cầu thất bại. Vui lòng thử lại.');
+      setError(err instanceof ApiError ? err.message : t('Gửi yêu cầu thất bại. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -156,13 +158,13 @@ export default function BankLoanRequestPage() {
     return (
       <div className="max-w-[760px]">
         <div className="flex items-start gap-2.5 px-4 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{loadError}
+          <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(loadError)}
         </div>
       </div>
     );
   }
   if (!form) {
-    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> Đang tải…</div>;
+    return <div className="flex items-center justify-center py-20 text-muted"><Loader2 size={22} className="animate-spin mr-2" /> {t('Đang tải…')}</div>;
   }
 
   if (success) {
@@ -172,9 +174,9 @@ export default function BankLoanRequestPage() {
           <div className="w-11 h-11 rounded-full bg-success-soft border border-success-line flex items-center justify-center mx-auto mb-4">
             <Check size={22} className="text-success-text" />
           </div>
-          <h2 className="text-title font-semibold text-ink">{isEdit ? 'Đã cập nhật yêu cầu' : 'Đã gửi yêu cầu'}</h2>
-          <p className="text-sm text-muted mt-2">Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.</p>
-          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? 'Xem yêu cầu' : 'Về Bảng thông tin'}</Link></div>
+          <h2 className="text-title font-semibold text-ink">{isEdit ? t('Đã cập nhật yêu cầu') : t('Đã gửi yêu cầu')}</h2>
+          <p className="text-sm text-muted mt-2">{t('Phòng CTSV sẽ phản hồi trong thời gian sớm nhất.')}</p>
+          <div className="mt-6"><Link href={isEdit ? `/dashboard/requests/${edit.id}` : '/dashboard'} className={ui.btnPrimary}>{isEdit ? t('Xem yêu cầu') : t('Về Bảng thông tin')}</Link></div>
         </div>
       </div>
     );
@@ -204,11 +206,11 @@ export default function BankLoanRequestPage() {
   return (
     <div className="max-w-[760px] space-y-4">
       <nav className="flex items-center gap-1.5 text-meta text-muted">
-        <Link href="/dashboard" className="hover:text-ink">Bảng thông tin</Link>
+        <Link href="/dashboard" className="hover:text-ink">{t('Bảng thông tin')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <Link href="/dashboard/requests/new" className="hover:text-ink">Yêu cầu giấy tờ</Link>
+        <Link href="/dashboard/requests/new" className="hover:text-ink">{t('Yêu cầu giấy tờ')}</Link>
         <ChevronRight size={14} className="text-faint" />
-        <span className="text-ink font-medium">Vay vốn ngân hàng</span>
+        <span className="text-ink font-medium">{t('Vay vốn ngân hàng')}</span>
       </nav>
 
       <EditRequestBanner edit={edit} />
@@ -217,46 +219,46 @@ export default function BankLoanRequestPage() {
         <div className="px-6 py-5 border-b border-line">
           <h1 className="flex items-center gap-2 text-[1.05rem] font-semibold text-ink">
             <FileText size={17} className="text-slate-500" />
-            Giấy xác nhận sinh viên — Vay vốn ngân hàng
+            {t('Giấy xác nhận sinh viên — Vay vốn ngân hàng')}
           </h1>
-          <p className="text-sm text-muted mt-1">Thông tin lấy từ hồ sơ. Kiểm tra, yêu cầu chỉnh sửa mã lớp / CCCD nếu sai rồi gửi.</p>
+          <p className="text-sm text-muted mt-1">{t('Thông tin lấy từ hồ sơ. Kiểm tra, yêu cầu chỉnh sửa mã lớp / CCCD nếu sai rồi gửi.')}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
           <QuotaGuard type="bank_loan" bypass={isEdit}>
           {error && (
             <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
-              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(error)}
             </div>
           )}
 
           {/* Thông tin chỉ xem */}
           <div>
-            <h2 className="text-meta font-semibold text-muted mb-2.5">Thông tin sinh viên</h2>
+            <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Thông tin sinh viên')}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <ReadonlyField label="Họ và tên" value={p.student_name} />
-              <ReadonlyField label="Mã số sinh viên" value={p.student_id} />
-              <ReadonlyField label="Giới tính" value={p.sex} />
-              <ReadonlyField label="Khoa" value={p.department} />
-              <ReadonlyField label="Mã ngành" value={p.major_code} />
-              <ReadonlyField label="Trạng thái" value={p.cur_status_vi} />
-              <ReadonlyField label="Niên khóa" value={p.course_year} />
-              <ReadonlyField label="Học kỳ hiện tại" value={p.current_semester} />
-              <ReadonlyField label="Thời gian nhập học" value={p.start_label} />
-              <ReadonlyField label="Ra trường đúng tiến độ" value={p.graduation_label} />
-              <ReadonlyField label="Số năm / tháng đào tạo" value={durationText(p.course_month_number, p.course_year_number)} />
-              <ReadonlyField label="Tối đa (năm / tháng)" value={durationText(p.max_month_number, p.max_year_number)} />
+              <ReadonlyField label={t('Họ và tên')} value={p.student_name} />
+              <ReadonlyField label={t('Mã số sinh viên')} value={p.student_id} />
+              <ReadonlyField label={t('Giới tính')} value={t(p.sex)} />
+              <ReadonlyField label={t('Khoa')} value={t(p.department)} />
+              <ReadonlyField label={t('Mã ngành')} value={p.major_code} />
+              <ReadonlyField label={t('Trạng thái')} value={t(p.cur_status_vi)} />
+              <ReadonlyField label={t('Niên khóa')} value={p.course_year} />
+              <ReadonlyField label={t('Học kỳ hiện tại')} value={p.current_semester} />
+              <ReadonlyField label={t('Thời gian nhập học')} value={t(p.start_label)} />
+              <ReadonlyField label={t('Ra trường đúng tiến độ')} value={t(p.graduation_label)} />
+              <ReadonlyField label={t('Số năm / tháng đào tạo')} value={durationText(p.course_month_number, p.course_year_number, t)} />
+              <ReadonlyField label={t('Tối đa (năm / tháng)')} value={durationText(p.max_month_number, p.max_year_number, t)} />
             </div>
           </div>
 
           {/* Mã lớp — ô xin sửa, chuyên viên duyệt */}
           <div className="sm:max-w-[320px]">
             <EditableField
-              label="Mã lớp hiện tại"
+              label={t('Mã lớp hiện tại')}
               value={values.class_code} original={originals.class_code}
               open={openFields.class_code} lockable={lockable.class_code}
               error={fieldErrors.class_code} maxLength={64}
-              placeholder="Ví dụ: ITITIU20A1"
+              placeholder={t('Ví dụ: ITITIU20A1')}
               onChange={(v) => setValue('class_code', v)}
               onOpen={() => openField('class_code')}
               onCancel={() => cancelField('class_code', originals)}
@@ -266,7 +268,7 @@ export default function BankLoanRequestPage() {
           {/* Ngày sinh */}
           <div className="sm:max-w-[260px]">
             <EditableField
-              label="Ngày sinh" kind="date"
+              label={t('Ngày sinh')} kind="date"
               value={values.dob} original={originals.dob}
               open={openFields.dob} lockable={lockable.dob}
               error={fieldErrors.dob} maxLength={10}
@@ -278,20 +280,20 @@ export default function BankLoanRequestPage() {
 
           {/* CCCD — ô xin sửa, chuyên viên duyệt */}
           <div>
-            <h2 className="text-meta font-semibold text-muted mb-2.5">Căn cước công dân</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+            <h2 className="text-meta font-semibold text-muted mb-2.5">{t('Căn cước công dân')}</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
               <EditableField
-                label="Số CCCD"
+                label={t('Số CCCD')}
                 value={values.citizen_id} original={originals.citizen_id}
                 open={openFields.citizen_id} lockable={lockable.citizen_id}
                 error={fieldErrors.citizen_id}
-                maxLength={12} inputMode="numeric" placeholder="12 chữ số"
+                maxLength={12} inputMode="numeric" placeholder={t('12 chữ số')}
                 onChange={(v) => setValue('citizen_id', v)}
                 onOpen={() => openField('citizen_id')}
                 onCancel={() => cancelField('citizen_id', originals)}
               />
               <EditableField
-                label="Ngày cấp"
+                label={t('Ngày cấp')}
                 kind="date"
                 value={values.citizen_id_issue_date} original={originals.citizen_id_issue_date}
                 open={openFields.citizen_id_issue_date} lockable={lockable.citizen_id_issue_date}
@@ -303,7 +305,7 @@ export default function BankLoanRequestPage() {
               />
               <div className="sm:col-span-2">
                 <EditableField
-                  label="Nơi cấp"
+                  label={t('Nơi cấp')}
                   kind="select" options={form.issue_place_choices}
                   value={values.citizen_id_issue_place} original={originals.citizen_id_issue_place}
                   open={openFields.citizen_id_issue_place} lockable={lockable.citizen_id_issue_place}
@@ -317,29 +319,29 @@ export default function BankLoanRequestPage() {
             </div>
             <p className="mt-2 text-xs text-muted">
               {p.cccd_valid
-                ? 'Mã lớp và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'
-                : 'Hồ sơ chưa có CCCD hợp lệ (đang trống hoặc CMND cũ) — vui lòng nhập; thông tin được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.'}
+                ? t('Mã lớp và thông tin CCCD mới được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')
+                : t('Hồ sơ chưa có CCCD hợp lệ (đang trống hoặc CMND cũ) — vui lòng nhập; thông tin được Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')}
             </p>
           </div>
 
           {/* Ghi chú — component dùng chung cho 5 form */}
           {/* Thuộc diện / Thuộc đối tượng — hai nhóm ô tích trên giấy */}
           <div>
-            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">Diện ưu đãi</h2>
-            <div className="grid sm:grid-cols-2 gap-x-3 gap-y-4">
+            <h2 className="text-[0.82rem] font-semibold text-muted mb-2.5">{t('Diện ưu đãi')}</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
               <ChoiceGroup
-                label="Thuộc diện" name="fee_exemption"
+                label={t('Thuộc diện')} name="fee_exemption"
                 choices={form.fee_exemption_choices} value={feeExemption} error={fieldErrors.fee_exemption}
                 onChange={(v) => { setFeeExemption(v); setFieldErrors((f) => ({ ...f, fee_exemption: undefined })); }}
               />
               <ChoiceGroup
-                label="Thuộc đối tượng" name="orphan"
+                label={t('Thuộc đối tượng')} name="orphan"
                 choices={form.orphan_choices} value={orphan} error={fieldErrors.orphan}
                 onChange={(v) => { setOrphan(v); setFieldErrors((f) => ({ ...f, orphan: undefined })); }}
               />
             </div>
             <p className="mt-3 text-[0.78rem] text-muted leading-relaxed">
-              Phòng CTSV đối chiếu và có thể điều chỉnh lựa chọn trước khi in lên giấy.
+              {t('Phòng CTSV đối chiếu và có thể điều chỉnh lựa chọn trước khi in lên giấy.')}
             </p>
           </div>
 
@@ -357,14 +359,14 @@ export default function BankLoanRequestPage() {
 
           <div className={ui.formFooter}>
             <Link href="/dashboard/requests/new" className={cn(ui.btnGhost, ui.formFooterBtn)}>
-              <ArrowLeft size={15} /> Quay lại
+              <ArrowLeft size={15} /> {t('Quay lại')}
             </Link>
             {preview.button}
             {preview.modal}
             <ConsentGate checked={confirmed} className={ui.formFooterBtn}>
               <button type="submit" disabled={loading || (isEdit && !edit.request)} className={cn(ui.btnPrimary, ui.formFooterBtn)}>
                 {loading && <Loader2 size={15} className="animate-spin" />}
-                {loading ? 'Đang gửi…' : isEdit ? 'Cập nhật yêu cầu' : 'Gửi yêu cầu'}
+                {loading ? t('Đang gửi…') : isEdit ? t('Cập nhật yêu cầu') : t('Gửi yêu cầu')}
               </button>
             </ConsentGate>
           </div>
@@ -375,7 +377,7 @@ export default function BankLoanRequestPage() {
       <div className="flex items-start gap-3 px-4 py-3 rounded-lg border border-line bg-surface-subtle">
         <Info size={16} className="text-primary flex-shrink-0 mt-0.5" />
         <p className="text-sm text-ink-3 leading-relaxed">
-          Thời gian xử lý: <strong className="text-ink font-medium">2–3 ngày làm việc</strong>.
+          {t.rich('Thời gian xử lý: <b>2–3 ngày làm việc</b>.', { b: (c) => <strong className="text-ink font-medium">{c}</strong> })}
         </p>
       </div>
     </div>
@@ -392,9 +394,10 @@ function ChoiceGroup({ label, name, choices, value, error, onChange }: {
   error?: string;
   onChange: (v: string) => void;
 }) {
+  const t = useT();
   return (
     <fieldset>
-      <legend className={ui.fieldLabel}>{label} <span className="text-red-500">*</span></legend>
+      <legend className={ui.fieldLabel}>{t(label)} <span className="text-red-500">*</span></legend>
       <div className="space-y-1.5">
         {choices.map((c) => (
           <label
@@ -410,11 +413,11 @@ function ChoiceGroup({ label, name, choices, value, error, onChange }: {
               onChange={() => onChange(c.code)}
               className="accent-primary"
             />
-            {c.label}
+            {t(c.label)}
           </label>
         ))}
       </div>
-      {error && <p className="mt-1 text-[0.75rem] text-danger-text">{error}</p>}
+      {error && <p className="mt-1 text-[0.75rem] text-danger-text">{t(error)}</p>}
     </fieldset>
   );
 }
@@ -423,12 +426,12 @@ function ChoiceGroup({ label, name, choices, value, error, onChange }: {
 /** Số tháng → "4 năm 6 tháng (53 tháng)" — khớp giấy vay vốn (Dashboard registry.duration_label).
  *  Không tròn năm thì cộng bù 1 tháng, cùng luật mốc ra trường: 53 tháng = 4 năm 6 tháng,
  *  80 tháng = 6 năm 9 tháng. */
-function durationText(months: string, years: string): string {
+function durationText(months: string, years: string, t: TFunction): string {
   const raw = parseInt(months, 10);
-  if (!raw || raw <= 0) return years ? `${years} năm` : '—';
+  if (!raw || raw <= 0) return years ? t('{y} năm', { y: years }) : '—';
   const m = raw % 12 ? raw + 1 : raw;
   const y = Math.floor(m / 12);
   const rest = m % 12;
-  const label = !y ? `${rest} tháng` : rest ? `${y} năm ${rest} tháng` : `${y} năm`;
-  return `${label} (${raw} tháng)`;
+  const label = !y ? t('{m} tháng', { m: rest }) : rest ? t('{y} năm {m} tháng', { y, m: rest }) : t('{y} năm', { y });
+  return `${label} (${t('{m} tháng', { m: raw })})`;
 }

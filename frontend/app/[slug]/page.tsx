@@ -12,11 +12,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Link2Off, Loader2 } from 'lucide-react';
+import { useT } from '@/lib/i18n';
 import { ui } from '@/lib/ui';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 
 export default function ShortLinkPage() {
+  const t = useT();
   const { slug } = useParams<{ slug: string }>();
   const [state, setState] = useState<{ kind: 'loading' | 'gone' | 'missing' | 'error'; target?: string }>({ kind: 'loading' });
 
@@ -43,10 +45,10 @@ export default function ShortLinkPage() {
         {state.kind === 'loading' ? (
           <>
             <Loader2 size={22} className="mx-auto mb-3 animate-spin text-primary" />
-            <p className="text-sm font-medium text-ink">Đang chuyển trang…</p>
+            <p className="text-sm font-medium text-ink">{t('Đang chuyển trang…')}</p>
             {state.target && (
               <p className="mt-2 text-[0.78rem] text-muted">
-                Trường hợp trang không tự chuyển, mở{' '}
+                {t('Trường hợp trang không tự chuyển, mở')}{' '}
                 <a href={state.target} className="break-all text-primary-text underline">{state.target}</a>
               </p>
             )}
@@ -55,11 +57,11 @@ export default function ShortLinkPage() {
           <>
             <Link2Off size={22} className="mx-auto mb-3 text-slate-400" />
             <p className="text-sm font-medium text-ink">
-              {state.kind === 'gone' ? 'Link này không còn hoạt động.'
-                : state.kind === 'missing' ? 'Không tìm thấy link.'
-                  : 'Không mở được link. Kiểm tra kết nối rồi thử lại.'}
+              {state.kind === 'gone' ? t('Link này không còn hoạt động.')
+                : state.kind === 'missing' ? t('Không tìm thấy link.')
+                  : t('Không mở được link. Kiểm tra kết nối rồi thử lại.')}
             </p>
-            <Link href="/dashboard" className={`${ui.btnSecondary} mt-4`}>Vào IUOSS Hub</Link>
+            <Link href="/dashboard" className={`${ui.btnSecondary} mt-4`}>{t('Vào IUOSS Hub')}</Link>
           </>
         )}
       </div>
