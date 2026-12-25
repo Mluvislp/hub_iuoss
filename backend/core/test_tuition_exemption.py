@@ -2,7 +2,7 @@
 
 Chạy: python manage.py test core.test_tuition_exemption --settings=config.insurance_test_settings
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.test import TestCase
 from django.utils import timezone
@@ -15,11 +15,14 @@ from students.models import (
     ProfileChangeRequest,
     Student,
     StudentBankAccount,
+    StudentCodeHistory,
     StudentContactPoint,
     StudentIdentityDocument,
+    TuitionExemptionAward,
     TuitionExemptionCategory,
     TuitionExemptionBeneficiary,
     TuitionExemptionCategoryRate,
+    TuitionExemptionDecision,
     TuitionExemptionRound,
     TuitionRareEthnicity,
 )
@@ -208,3 +211,88 @@ class TuitionRenewalKindTests(TestCase):
         self.assertEqual(contract.submission_kind_for(None), "first_time")
         self.assertEqual(contract.submission_kind_for("confirm"), "previously_reviewed")
         self.assertEqual(contract.submission_kind_for("supplement"), "previously_reviewed")
+
+
+class SiblingSubmitTests(TestCase):
+    """Diện ACE: người em nộp, khai MSSV anh/chị. Mã sai thì báo ở ô; lệch hồ sơ thì KHÔNG chặn."""
+
+    @classmethod
+    def setUpTestData(cls):
+        term = AcademicTerm.objects.create(term_code="20261", academic_year=2026, semester=1)
+        now = timezone.now()
+        TuitionExemptionRound.objects.create(
+            academic_term=term, is_active=True,
+            opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1))
+        # Không khai giấy bắt buộc để test chỉ xoay quanh thông tin anh/chị.
+        TuitionExemptionCategory.objects.create(
+            code="ACE", name_vi="ACE", resubmit_policy="every_term", is_active=True,
+            required_documents=[{"doc_type": "don", "label": "Đơn", "required": False, "has_expiry": False}])
+        cls.student = Student.objects.create(current_student_code="ITITIU22001", full_name="Nguyễn Văn Em",
+                                             date_of_birth=date(2004, 5, 1))
+        cls.elder = Student.objects.create(current_student_code="ITITIU20001", full_name="Nguyễn Văn Anh",
+                                           date_of_birth=date(2002, 5, 1))
+        StudentCodeHistory.objects.create(student=cls.elder, student_code="BABAIU20009", code_role="OLD")
+
+    DETAILS = {"ace_full_name": "Tên khác hẳn hồ sơ", "ace_student_code": "ITITIU20001", "ace_phone": "0901234567",
+               "ace_citizen_id": "079202000001", "ace_birth_date": "2002-05-01"}
+    FIELDS = {"citizen_id": "079204000001", "citizen_id_issued_on": date(2021, 5, 1), "phone_number": "0901234568",
+              "bank_account_number": "12345678", "bank_name": "VCB"}
+
+    def _submit(self, **details):
+        return svc.submit(self.student, {**self.FIELDS, "category_codes": ["ACE"],
+                                         "category_details": {**self.DETAILS, **details}}, {}, request_key="k" * 20)
+
+    def _errors(self, **details):
+        with self.assertRaises(svc.TuitionExemptionError) as ctx:
+            self._submit(**details)
+        return ctx.exception.errors
+
+    def test_mismatch_with_profile_does_not_block_and_is_not_told_to_student(self):
+        app = self._submit(ace_student_code=" ititiu 20001 ")
+        self.assertEqual(app.category_details["ace_student_code"], "ITITIU20001")
+        shown = str(svc.serialize_application(app, with_details=True))
+        self.assertNotIn("Nguyễn Văn Anh", shown)   # tên trong hồ sơ của anh/chị không lộ ra Hub
+
+    def test_old_student_code_is_accepted(self):
+        self.assertEqual(self._submit(ace_student_code="BABAIU20009").status, "processing")
+
+    def test_unknown_or_own_code_is_field_error(self):
+        self.assertIn("Không tìm thấy", self._errors(ace_student_code="ITITIU99999")["detail_ace_student_code"][0])
+        self.assertIn("MSSV của bạn", self._errors(ace_student_code="ITITIU22001")["detail_ace_student_code"][0])
+
+    def test_elder_sibling_cannot_be_the_applicant(self):
+        self.assertIn("người em nộp đơn", self._errors(ace_birth_date="2006-01-01")["detail_ace_birth_date"][0])
+
+
+class AwardDecisionTests(TestCase):
+    """Số quyết định cạnh từng phần tiền — chưa có thì trả rỗng để giao diện không hiện chữ thừa."""
+
+    def setUp(self):
+        self.student = Student.objects.create(current_student_code="AAAAIU24001", full_name="A")
+
+    def award(self, year, **kw):
+        term = AcademicTerm.objects.create(term_code=f"{year}1", academic_year=year, semester=1)
+        TuitionExemptionAward.objects.create(student=self.student, academic_term=term, updated_at=timezone.now(), **{
+            "decree_amount_vnd": 8, "school_support_vnd": 2, "received_vnd": 10, "ceiling_vnd": 8, **kw})
+        return svc.awards(self.student)[0]
+
+    def test_each_part_has_its_own_decision(self):
+        state = TuitionExemptionDecision.objects.create(decision_number="384/QĐ-ĐHQT", signed_on=date(2025, 6, 19),
+                                                        state_basis="Nghị định 81/2021/NĐ-CP")
+        school = TuitionExemptionDecision.objects.create(decision_number="1570/QĐ-ĐHQT", signed_on=date(2025, 12, 16),
+                                                         school_basis="Quyết định 668/QĐ-ĐHQT")
+        a = self.award(2024, decree_decision=state, school_decision=school)
+        self.assertEqual(a["decree_decision"], {"number": "384/QĐ-ĐHQT", "signed_on": "2025-06-19", "basis": "Nghị định 81/2021/NĐ-CP"})
+        self.assertEqual(a["school_decision"], {"number": "1570/QĐ-ĐHQT", "signed_on": "2025-12-16", "basis": "Quyết định 668/QĐ-ĐHQT"})
+        self.assertFalse(a["capped_by_ceiling"])
+
+    def test_without_number_only_known_basis_is_returned(self):
+        blank = {"number": "", "signed_on": None, "basis": ""}
+        self.assertEqual(self.award(2021)["decree_decision"], blank)      # kỳ cũ: không đoán NĐ 238 / QĐ 181
+        unnumbered = TuitionExemptionDecision.objects.create(signed_on=date(2023, 6, 19), school_basis="Quyết định 191/QĐ-ĐHQT-CTSV")
+        self.assertEqual(self.award(2022, school_decision=unnumbered)["school_decision"],
+                         {**blank, "basis": "Quyết định 191/QĐ-ĐHQT-CTSV"})
+        a = self.award(2026)
+        self.assertEqual((a["decree_decision"], a["school_decision"]), (
+            {**blank, "basis": "Nghị định 238/2025/NĐ-CP"}, {**blank, "basis": "Quyết định 181/QĐ-ĐHQT"}))
+        self.assertTrue(a["capped_by_ceiling"])

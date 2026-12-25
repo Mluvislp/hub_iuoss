@@ -1183,6 +1183,16 @@ export interface TuitionExemptionPrefill {
   category_details: { code: string; values: Record<string, string | boolean> } | null;
 }
 
+/** Quyết định ban hành danh sách miễn giảm của một phần tiền — ô chưa có là rỗng / null, không hiện. */
+export interface TuitionAwardDecision {
+  /** VD "1102/QĐ-ĐHQT". */
+  number: string;
+  /** yyyy-mm-dd. */
+  signed_on: string | null;
+  /** Căn cứ pháp lý, VD "Nghị định 238/2025/NĐ-CP". */
+  basis: string;
+}
+
 /** Kết quả MGHP một kỳ — Phòng CTSV nạp từ danh sách kèm quyết định. Số tiền: VND. */
 export interface TuitionExemptionAward {
   id: number;
@@ -1200,9 +1210,11 @@ export interface TuitionExemptionAward {
   base_fee_vnd: number | null;
   /** Học phí môn học lần đầu hiển thị cho SV — backend đã chọn (xét MG, không có thì lần đầu). */
   fee_vnd: number | null;
-  /** Nhà nước chi trả (NĐ 238) / Trường ĐHQT hỗ trợ (QĐ 181) — 0 khi không có. */
+  /** Nhà nước chi trả / Trường ĐHQT hỗ trợ — 0 khi không có. */
   decree_amount_vnd: number;
   school_support_vnd: number;
+  decree_decision: TuitionAwardDecision;
+  school_decision: TuitionAwardDecision;
   received_vnd: number;
   /** Học phí còn phải đóng sau miễn giảm (HP − được giảm); null khi không rõ học phí. */
   payable_vnd: number | null;

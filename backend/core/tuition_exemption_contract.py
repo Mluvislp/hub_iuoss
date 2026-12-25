@@ -246,17 +246,22 @@ CATEGORY_FIELDS = {
         {'name': 'mc1_deceased_parent', 'type': 'select', 'required': True, 'options': PARENT_OPTIONS,
          'label': 'Cha hoặc mẹ đã mất'},
     ],
+    # Từ 23/12/2026: NGƯỜI EM nộp đơn và khai anh/chị ruột; cả hai phải cùng phát sinh học phí
+    # trong kỳ, tiền tính trên học phí người em (Dashboard `sibling_check` + `round_calc`).
     'ACE': [
         {'name': 'ace_full_name', 'type': 'text', 'required': True, 'max': 255,
-         'label': 'Họ và tên anh, chị, em ruột đang học tại trường'},
+         'label': 'Họ và tên anh/chị ruột đang học tại trường',
+         'help': 'Diện này do người em nộp đơn. Cả hai anh chị em phải cùng phát sinh học phí trong '
+                 'học kỳ; mức hỗ trợ tính trên học phí của người em.'},
         {'name': 'ace_student_code', 'type': 'text', 'required': True, 'max': 20,
-         'label': 'MSSV của anh, chị, em'},
+         'label': 'MSSV của anh/chị ruột',
+         'help': 'Phòng CTSV dùng MSSV này để đối chiếu hồ sơ của hai anh chị em.'},
         {'name': 'ace_phone', 'type': 'text', 'required': True, 'format': 'phone',
-         'label': 'Số điện thoại của anh, chị, em'},
+         'label': 'Số điện thoại của anh/chị ruột'},
         {'name': 'ace_citizen_id', 'type': 'text', 'required': True, 'format': 'citizen_id',
-         'label': 'Số CCCD của anh, chị, em'},
+         'label': 'Số CCCD của anh/chị ruột'},
         {'name': 'ace_birth_date', 'type': 'date', 'required': True,
-         'label': 'Ngày tháng năm sinh của anh, chị, em'},
+         'label': 'Ngày tháng năm sinh của anh/chị ruột'},
     ],
     'CVC': [
         {'name': 'cvc_parent_name', 'type': 'text', 'required': True, 'max': 255,
@@ -302,6 +307,8 @@ SPECIAL_AREA_CATEGORIES = {'TSKK'}
 # Đối tượng dân tộc thiểu số RẤT ÍT NGƯỜI: dân tộc trong hồ sơ SV phải nằm trong danh sách do
 # cán bộ nhập (tuition_rare_ethnicities, khóa là mã dân tộc 2 ký tự).
 RARE_ETHNIC_CATEGORIES = {'TSIN'}
+# Đối tượng có anh/chị ruột cùng học: người em nộp đơn, khai MSSV của anh/chị (ace_student_code).
+SIBLING_CATEGORIES = {'ACE'}
 KINH_CODE = '01'
 
 # Con CBVC: mức hỗ trợ theo thời gian công tác của cha/mẹ tại trường.
@@ -368,6 +375,11 @@ def is_ethnic_minority(ethnicity):
     return code != KINH_CODE
 
 
+def normalize_student_code(value):
+    """' ititiu 21001 ' → 'ITITIU21001' (MSSV SV gõ tay hoặc đọc từ Excel)."""
+    return ''.join(str(value or '').split()).upper()
+
+
 def _truthy(value):
     return value in (True, 1, '1', 'true', 'True', 'on', 'yes')
 
@@ -392,7 +404,8 @@ def special_area_reason(in_list, ward_label):
     return None
 
 
-def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='', rare_ethnic=None, today=None):
+def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='', rare_ethnic=None, today=None,
+                           birth_date=None):
     """Kiểm thông tin riêng của đối tượng `code`.
 
     `special_area` / `ward_label`: xã thường trú của SV (bảng student_addresses) có trong
@@ -400,6 +413,8 @@ def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='
     Chỉ dùng cho đối tượng thuộc SPECIAL_AREA_CATEGORIES.
     `rare_ethnic`: dân tộc trong hồ sơ có nằm trong danh sách dân tộc rất ít người không
     (chỉ dùng cho RARE_ETHNIC_CATEGORIES). `today`: ngày tính thời gian công tác của CVC.
+    `birth_date`: ngày sinh của SV nộp đơn (SIBLING_CATEGORIES — người nộp phải là người em);
+    không truyền thì bỏ qua phép so này.
 
     Trả (details, errors, ineligible):
       details    — dict đã chuẩn hóa để lưu (rỗng nếu đối tượng không có trường riêng)
@@ -443,6 +458,14 @@ def clean_category_details(code, raw, ethnicity, special_area=None, ward_label='
             else:
                 value = parsed.isoformat()
         details[name] = value
+
+    if code in SIBLING_CATEGORIES:
+        details['ace_student_code'] = normalize_student_code(details.get('ace_student_code'))
+        sibling_birth = parse_date(details.get('ace_birth_date'))
+        if (birth_date and sibling_birth and 'ace_birth_date' not in errors
+                and sibling_birth > birth_date):
+            errors['ace_birth_date'] = ['Ngày sinh này sau ngày sinh của bạn. Diện này do người em nộp đơn '
+                                        'và khai thông tin của anh/chị.']
 
     if code in ETHNIC_MINORITY_CATEGORIES:
         minority = is_ethnic_minority(ethnicity)

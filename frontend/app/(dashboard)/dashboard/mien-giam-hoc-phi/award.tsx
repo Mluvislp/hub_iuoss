@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { accentIcon, badge, subtle, ui } from '@/lib/ui';
-import { cn } from '@/lib/utils';
-import type { TuitionExemptionAward } from '@/lib/types';
+import { cn, formatDate } from '@/lib/utils';
+import type { TuitionAwardDecision, TuitionExemptionAward } from '@/lib/types';
 
 /**
  * Kết quả miễn giảm học phí theo kỳ — số liệu Phòng CTSV nạp từ danh sách kèm quyết định
@@ -41,7 +41,7 @@ export function AmountWithPercent({ award, className }: { award: TuitionExemptio
 }
 
 /** Một con số trong khối tóm tắt: nhãn · số · ghi chú xếp dọc (nhãn dài không chen ngang con số). */
-function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: string }) {
+function Figure({ label, children, note }: { label: string; children: React.ReactNode; note?: React.ReactNode }) {
   const t = useT();
   return (
     <div>
@@ -52,10 +52,32 @@ function Figure({ label, children, note }: { label: string; children: React.Reac
   );
 }
 
+/** Quyết định và căn cứ dưới một phần tiền; chưa có số quyết định thì chỉ hiện căn cứ, không để chữ thừa. */
+function DecisionNote({ decision }: { decision: TuitionAwardDecision }) {
+  const t = useT();
+  return (
+    <>
+      {decision.number && (
+        <div>
+          {decision.signed_on
+            ? t.rich('Quyết định số {number} ngày <span>{signedOn}</span>', {
+              number: decision.number,
+              signedOn: formatDate(decision.signed_on),
+              span: (c) => <span className="whitespace-nowrap">{c}</span>,
+            })
+            : t('Quyết định số {number}', { number: decision.number })}
+        </div>
+      )}
+      {decision.basis && <div>{t('Theo {basis}', { basis: t(decision.basis) })}</div>}
+    </>
+  );
+}
+
 /**
  * Kết quả của MỘT kỳ: diện, ba con số (học phí môn học lần đầu · được giảm kèm % · còn phải đóng), căn cứ.
  * Mỗi số chỉ hiện một lần: % nằm cạnh số được giảm; học phí xét MG chính là "học phí môn học lần đầu"
- * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước (NĐ 238) / Trường (QĐ 181) chi trả.
+ * (học lại / cải thiện ghi chú ngay dưới). Luôn tách phần Nhà nước / Trường chi trả,
+ * kèm số quyết định của từng phần.
  */
 export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
   const t = useT();
@@ -87,10 +109,10 @@ export function AwardDetails({ award }: { award: TuitionExemptionAward }) {
         <div className="border-t border-line2 pt-3">
           <div className="mb-2 text-xs font-medium text-muted">{t('Phần được giảm gồm')}</div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Figure label={t('Nhà nước chi trả')} note={t('Theo Nghị định 238/2025/NĐ-CP')}>
+            <Figure label={t('Nhà nước chi trả')} note={<DecisionNote decision={award.decree_decision} />}>
               <span className={cn(part, 'text-ink')}>{fmtVnd(award.decree_amount_vnd, t)}</span>
             </Figure>
-            <Figure label={t('Trường ĐHQT hỗ trợ')} note={t('Theo Quyết định 181/QĐ-ĐHQT')}>
+            <Figure label={t('Trường ĐHQT hỗ trợ')} note={<DecisionNote decision={award.school_decision} />}>
               <span className={cn(part, 'text-ink')}>{fmtVnd(award.school_support_vnd, t)}</span>
             </Figure>
           </div>
