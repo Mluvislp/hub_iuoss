@@ -1264,10 +1264,11 @@ export interface ParentValue {
 export interface HighSchoolValue { province: string; school_name: string }
 
 export type PersonalInfoKey =
+  | 'ethnicity' | 'nationality' | 'place_of_birth'
   | 'personal_email' | 'mobile_phone' | 'citizen_id' | 'bank_account'
   | 'father' | 'mother' | 'high_school';
 
-/** Chuỗi với ô đơn (email, SĐT), object với cụm nhiều ô. */
+/** Chuỗi với ô đơn (dân tộc, quốc tịch, nơi sinh, email, SĐT), object với cụm nhiều ô. */
 export type PersonalInfoValue = string | CitizenIdValue | BankAccountValue | ParentValue | HighSchoolValue;
 
 export interface PersonalInfoGroup {
@@ -1288,6 +1289,8 @@ export interface PersonalInfoData {
   };
   groups: PersonalInfoGroup[];
   bank_suggestions: string[];
+  /** Giá trị chọn được của ba mục bắt buộc; gửi lên đúng `name`. */
+  options: { ethnicity: string[]; nationality: { code: string; name: string }[]; place_of_birth: string[] };
   sent?: number;
 }
 

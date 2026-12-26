@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Check, ChevronRight, Clock, Loader2, Lock, PencilLine, RotateCcw, UserRound } from 'lucide-react';
-import { useT } from '@/lib/i18n';
+import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge } from '@/lib/ui';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
 import { ReadonlyField } from '@/components/editable-field';
-import SearchableSelect from '@/components/searchable-select';
+import SearchableSelect, { type SelectOption } from '@/components/searchable-select';
 import type {
   BankAccountValue, CitizenIdValue, HighSchoolValue, ParentStatus, ParentValue, PersonalInfoData,
   PersonalInfoGroup, PersonalInfoKey, PersonalInfoValue, Province,
@@ -16,11 +16,15 @@ import type {
 
 /* Mọi cụm sửa được đều gửi Phòng Công tác Sinh viên duyệt (kể cả khai lần đầu).
    Cụm đang chờ duyệt bị khóa; cụm bị từ chối mở sẵn với giá trị đã gửi để sửa lại.
-   Chỉ gửi những cụm khác hồ sơ. */
+   Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh là bắt buộc: còn trống thì backend
+   không nhận lần gửi nào. */
 
 type Drafts = Partial<Record<PersonalInfoKey, PersonalInfoValue>>;
 
 const EMPTY: Record<PersonalInfoKey, PersonalInfoValue> = {
+  ethnicity: '',
+  nationality: '',
+  place_of_birth: '',
   personal_email: '',
   mobile_phone: '',
   citizen_id: { number: '', issue_place: '', issue_date: '' },
@@ -57,6 +61,36 @@ const PARENT_STATUS_LABEL: Record<ParentStatus, string> = { '': 'Còn sống', D
 
 function fmtDateTime(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '';
+}
+
+// ── Ba mục chọn từ danh mục ──────────────────────────────────────────────────
+
+type ChoiceKey = 'ethnicity' | 'nationality' | 'place_of_birth';
+
+const CHOICE_TEXT: Record<ChoiceKey, { label: string; placeholder: string; search: string; hint?: string }> = {
+  ethnicity: { label: 'Dân tộc', placeholder: 'Chọn dân tộc', search: 'Tìm dân tộc…' },
+  nationality: { label: 'Quốc tịch', placeholder: 'Chọn quốc tịch', search: 'Tìm quốc gia…' },
+  place_of_birth: {
+    label: 'Nơi sinh', placeholder: 'Chọn tỉnh/thành', search: 'Tìm tỉnh/thành…',
+    hint: 'Tỉnh/thành đã sáp nhập: chọn theo tên hiện hành.',
+  },
+};
+
+const NOT_PROPER_NAMES = ['Người nước ngoài', 'Nước ngoài'];
+
+/** `value` là tên trong danh mục (gửi lên, lưu vào hồ sơ); `label` là chữ hiện ra theo ngôn ngữ đang chọn. */
+function choiceOptions(options: PersonalInfoData['options'], t: TFunction): Record<ChoiceKey, SelectOption[]> {
+  // Tên dân tộc, tỉnh/thành là tên riêng: giữ tiếng Việt ở cả hai ngôn ngữ.
+  const plain = (names: string[]) => names.map((n) => ({ value: n, label: NOT_PROPER_NAMES.includes(n) ? t(n) : n }));
+  // Danh mục quốc tịch chỉ có tên tiếng Anh in hoa; mã lạ hoặc trình duyệt cũ thì hiện tên đó.
+  let regions: Intl.DisplayNames | null = null;
+  try {
+    regions = new Intl.DisplayNames([t.locale], { type: 'region', fallback: 'none' });
+  } catch { /* trình duyệt không hỗ trợ */ }
+  const nationality = options.nationality
+    .map((n) => ({ value: n.name, label: regions?.of(n.code) ?? n.name, hint: n.code }))
+    .sort((a, b) => Number(b.hint === 'VN') - Number(a.hint === 'VN') || a.label.localeCompare(b.label, t.locale));
+  return { ethnicity: plain(options.ethnicity), nationality, place_of_birth: plain(options.place_of_birth) };
 }
 
 // ── Ô nhập dùng chung ────────────────────────────────────────────────────────
@@ -111,9 +145,18 @@ function LockedRow({ label, value }: { label: string; value: string }) {
 
 // ── Hiển thị khi khóa ────────────────────────────────────────────────────────
 
-function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue }) {
+function LockedView({ k, value, choices }: {
+  k: PersonalInfoKey; value: PersonalInfoValue; choices: Record<ChoiceKey, SelectOption[]>;
+}) {
   const t = useT();
   switch (k) {
+    case 'ethnicity':
+    case 'nationality':
+    case 'place_of_birth':
+      return (
+        <LockedRow label={t(CHOICE_TEXT[k].label)}
+                   value={choices[k].find((o) => o.value === value)?.label ?? value as string} />
+      );
     case 'personal_email':
     case 'mobile_phone':
       return <LockedRow label={k === 'personal_email' ? t('Email cá nhân') : t('Số điện thoại')} value={value as string} />;
@@ -169,15 +212,34 @@ function LockedView({ k, value }: { k: PersonalInfoKey; value: PersonalInfoValue
 
 // ── Ô nhập khi mở ────────────────────────────────────────────────────────────
 
-function EditView({ k, value, onChange, provinces, bankSuggestions }: {
+function EditView({ k, value, current, onChange, choices, provinces, bankSuggestions }: {
   k: PersonalInfoKey;
   value: PersonalInfoValue;
+  /** Giá trị đang có trong hồ sơ. */
+  current: PersonalInfoValue;
   onChange: (v: PersonalInfoValue) => void;
+  choices: Record<ChoiceKey, SelectOption[]>;
   provinces: Province[];
   bankSuggestions: string[];
 }) {
   const t = useT();
   switch (k) {
+    case 'ethnicity':
+    case 'nationality':
+    case 'place_of_birth': {
+      const text = CHOICE_TEXT[k];
+      const old = current as string;
+      // Hồ sơ cũ có tên ngoài danh mục (tỉnh trước sáp nhập): vẫn chọn lại được.
+      const options = old && !choices[k].some((o) => o.value === old)
+        ? [{ value: old, label: old }, ...choices[k]] : choices[k];
+      return (
+        <Field label={t(text.label)} required>
+          <SearchableSelect value={value as string} onChange={onChange} options={options}
+                            placeholder={t(text.placeholder)} searchPlaceholder={t(text.search)} />
+          {text.hint && <p className="mt-1.5 text-[0.75rem] text-muted">{t(text.hint)}</p>}
+        </Field>
+      );
+    }
     case 'personal_email':
       return (
         <Field label={t('Email cá nhân')} required>
@@ -296,13 +358,14 @@ function EditView({ k, value, onChange, provinces, bankSuggestions }: {
 
 // ── Một cụm ──────────────────────────────────────────────────────────────────
 
-function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces, bankSuggestions }: {
+function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, choices, provinces, bankSuggestions }: {
   group: PersonalInfoGroup;
   draft: PersonalInfoValue | undefined;
   error?: string;
   onOpen: () => void;
   onCancel: () => void;
   onChange: (v: PersonalInfoValue) => void;
+  choices: Record<ChoiceKey, SelectOption[]>;
   provinces: Province[];
   bankSuggestions: string[];
 }) {
@@ -313,7 +376,7 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
   const canCancel = open && !group.is_blank;
 
   return (
-    <div className="py-4 first:pt-0 last:pb-0 border-b border-line2 last:border-0">
+    <div id={`pi-${group.key}`} className="py-4 first:pt-0 last:pb-0 border-b border-line2 last:border-0">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
           <span className="text-[0.9rem] font-semibold text-ink">{t(group.label)}</span>
@@ -337,15 +400,16 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, provinces
 
       {group.pending ? (
         <>
-          <LockedView k={group.key} value={group.pending.value} />
+          <LockedView k={group.key} value={group.pending.value} choices={choices} />
           <p className="mt-2 text-[0.75rem] text-muted">
             {t('Đã gửi {submittedAt}, đang chờ Phòng Công tác Sinh viên duyệt.', { submittedAt: fmtDateTime(group.pending.submitted_at) })}
           </p>
         </>
       ) : open ? (
-        <EditView k={group.key} value={draft} onChange={onChange} provinces={provinces} bankSuggestions={bankSuggestions} />
+        <EditView k={group.key} value={draft} current={group.value} onChange={onChange} choices={choices}
+                  provinces={provinces} bankSuggestions={bankSuggestions} />
       ) : (
-        <LockedView k={group.key} value={group.value} />
+        <LockedView k={group.key} value={group.value} choices={choices} />
       )}
 
       {error && (
@@ -370,6 +434,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 // ── Trang ────────────────────────────────────────────────────────────────────
 
 const SECTIONS: { title: string; keys: PersonalInfoKey[] }[] = [
+  { title: 'Lý lịch', keys: ['ethnicity', 'nationality', 'place_of_birth'] },
   { title: 'Liên hệ và giấy tờ', keys: ['personal_email', 'mobile_phone', 'citizen_id'] },
   { title: 'Tài khoản ngân hàng', keys: ['bank_account'] },
   { title: 'Gia đình', keys: ['father', 'mother'] },
@@ -404,6 +469,8 @@ export default function PersonalInfoPage() {
     [data],
   );
 
+  const choices = useMemo(() => (data ? choiceOptions(data.options, t) : null), [data, t]);
+
   const changes = useMemo(() => {
     const out: Drafts = {};
     for (const [k, v] of Object.entries(drafts) as [PersonalInfoKey, PersonalInfoValue][]) {
@@ -423,7 +490,7 @@ export default function PersonalInfoPage() {
       </div>
     );
   }
-  if (!data) {
+  if (!data || !choices) {
     return (
       <div className="flex items-center justify-center py-20 text-muted">
         <Loader2 size={22} className="animate-spin mr-2" /> {t('Đang tải…')}
@@ -452,8 +519,11 @@ export default function PersonalInfoPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       if (e instanceof ApiError) {
-        setErrors((e.data['errors'] as Partial<Record<PersonalInfoKey, string>>) ?? {});
+        const found = (e.data['errors'] as Partial<Record<PersonalInfoKey, string>>) ?? {};
+        setErrors(found);
         setFormError(e.message);
+        const first = SECTIONS.flatMap((s) => s.keys).find((k) => found[k]);
+        if (first) document.getElementById(`pi-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } else {
         setFormError(t('Không gửi được yêu cầu. Vui lòng thử lại.'));
       }
@@ -506,6 +576,7 @@ export default function PersonalInfoPage() {
               onOpen={() => setDraft(k, byKey[k].value)}
               onCancel={() => setDraft(k, undefined)}
               onChange={(v) => setDraft(k, v)}
+              choices={choices}
               provinces={provinces}
               bankSuggestions={data.bank_suggestions}
             />

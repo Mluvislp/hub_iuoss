@@ -8,8 +8,10 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core.api.authentication import StudentPrincipal
+from core import profile_changes as pc
 from students.models import (
-    ProfileChangeRequest, Student, StudentContactPoint, StudentFamilyMember,
+    Nationality, ProfileChangeRequest, Student, StudentContactPoint, StudentFamilyMember,
+    VnEthnicity, VnProvince,
 )
 
 FATHER = {"status": "", "full_name": "Nguyễn Văn Ba", "phone": "0901234567",
@@ -20,9 +22,17 @@ FATHER = {"status": "", "full_name": "Nguyễn Văn Ba", "phone": "0901234567",
 class PersonalInfoApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        for code, name in (("01", "Kinh"), ("04", "Hoa"), ("99", "Người nước ngoài")):
+            VnEthnicity.objects.create(code=code, name=name)
+        for code, name in (("VN", "VIỆT NAM"), ("FR", "FRANCE")):
+            Nationality.objects.create(code=code, name=name)
+        VnProvince.objects.create(code="52", name="Tỉnh Gia Lai", unit_type="Tỉnh")
         cls.student = Student.objects.create(
             current_student_code="ITITIU20001", full_name="Nguyễn Văn A", sex="Nam",
             date_of_birth=date(2002, 5, 1),
+            # Đúng kiểu dữ liệu cũ: chữ thô khác danh mục, tỉnh trước sáp nhập.
+            ethnicity="01_Kinh", nationality="Viet nam", nationality_code="VN",
+            place_of_birth="Tỉnh Bình Định",
         )
         StudentContactPoint.objects.create(
             student=cls.student, contact_type=StudentContactPoint.TYPE_MOBILE_PHONE,
@@ -103,6 +113,78 @@ class PersonalInfoApiTests(TestCase):
         resp = self.post({"mobile_phone": "0911111111"})
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(ProfileChangeRequest.objects.exists())
+
+    # ── Dân tộc, quốc tịch, nơi sinh ──
+
+    def blank(self, **fields):
+        Student.objects.filter(pk=self.student.pk).update(
+            **(fields or {"ethnicity": None, "nationality": None, "nationality_code": None,
+                          "place_of_birth": None}))
+
+    def test_values_follow_catalog_and_options_listed(self):
+        data = self.client.get("/api/personal-info/").json()
+        self.assertEqual(self.group(data, "ethnicity")["value"], "Kinh")
+        self.assertEqual(self.group(data, "nationality")["value"], "VIỆT NAM")
+        self.assertEqual(self.group(data, "place_of_birth")["value"], "Tỉnh Bình Định")
+        self.assertEqual(data["options"]["ethnicity"], ["Kinh", "Hoa", "Người nước ngoài"])
+        self.assertIn({"code": "VN", "name": "VIỆT NAM"}, data["options"]["nationality"])
+        self.assertEqual(data["options"]["place_of_birth"], ["Tỉnh Gia Lai", "Nước ngoài"])
+
+    def test_required_items_block_other_changes_while_blank(self):
+        self.blank()
+        resp = self.post({"personal_email": "a@gmail.com", "ethnicity": "Hoa"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["errors"], {"nationality": "Chưa chọn quốc tịch.",
+                                                 "place_of_birth": "Chưa chọn nơi sinh."})
+        self.assertEqual(resp.json()["detail"], "Mục bắt buộc còn trống: Quốc tịch, Nơi sinh.")
+        self.assertFalse(ProfileChangeRequest.objects.exists())
+
+    def test_required_items_sent_then_pending_unblocks(self):
+        self.blank()
+        resp = self.post({"ethnicity": "Hoa", "nationality": "VIỆT NAM", "place_of_birth": "Nước ngoài"})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(dict(ProfileChangeRequest.objects.values_list("target", "new_value")), {
+            "student.ethnicity": "Hoa", "student.nationality": "VIỆT NAM",
+            "student.place_of_birth": "Nước ngoài"})
+        self.student.refresh_from_db()
+        self.assertIsNone(self.student.ethnicity)
+        self.assertEqual(self.post({"personal_email": "a@gmail.com"}).status_code, 200)
+
+    def test_empty_or_unknown_value_refused(self):
+        for value in ("", None, "  ", ["Kinh"], {"a": 1}):
+            self.assertEqual(self.post({"ethnicity": value}).json()["errors"],
+                             {"ethnicity": "Chưa chọn dân tộc."})
+        for key, value in (("ethnicity", "Abc"), ("nationality", "ABC"), ("place_of_birth", "Tỉnh Bình Dương")):
+            self.assertIn("không có trong danh mục", self.post({key: value}).json()["errors"][key])
+
+    def test_same_value_in_another_spelling_is_not_a_change(self):
+        resp = self.post({"ethnicity": "Kinh", "nationality": "VIỆT NAM", "place_of_birth": "Tỉnh Bình Định"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(ProfileChangeRequest.objects.exists())
+
+    def test_excel_placeholder_counts_as_blank(self):
+        for raw in ("#N/A", "(Không)", ""):
+            self.blank(place_of_birth=raw)
+            self.assertTrue(self.group(self.client.get("/api/personal-info/").json(), "place_of_birth")["is_blank"])
+
+    def test_foreigner_ethnicity_needs_foreign_nationality(self):
+        self.assertIn("ethnicity", self.post({"ethnicity": "Người nước ngoài"}).json()["errors"])
+        # Quốc tịch gửi cùng lúc, hoặc đang chờ duyệt, thì tính theo giá trị đó.
+        self.assertEqual(self.post({"nationality": "FRANCE"}).status_code, 200)
+        self.assertEqual(self.post({"ethnicity": "Người nước ngoài"}).status_code, 200)
+
+    def test_foreign_nationality_with_kinh_is_valid(self):
+        self.assertEqual(self.post({"nationality": "FRANCE", "ethnicity": "Hoa"}).status_code, 200)
+
+    def test_old_mismatch_does_not_block_other_items(self):
+        self.blank(ethnicity="99_Người nước ngoài")
+        self.assertEqual(self.post({"personal_email": "a@gmail.com"}).status_code, 200)
+
+    def test_ethnicity_name_prefers_name_over_code(self):
+        VnEthnicity.objects.create(code="55", name="Ca dong")
+        self.assertEqual(pc.ethnicity_name("55_Người nước ngoài"), "Người nước ngoài")
+        self.assertEqual(pc.ethnicity_name("04_Hoa (Hán)"), "Hoa")
+        self.assertEqual(pc.ethnicity_name(None), "")
 
     @override_settings(FEATURE_PERSONAL_INFO=False)
     def test_flag_off_404(self):

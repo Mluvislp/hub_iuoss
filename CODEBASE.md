@@ -58,7 +58,7 @@ insurance-periods,vietqr,graduation,…}.ts` · `ecosystem.config.js` = PM2 **c�
 | `bao-hiem-y-te` · `/dang-ky` · `/khai-noi-khac` · `/doi-noi-kcb` | thẻ BHYT · đăng ký · khai nơi khác · đổi nơi KCB |
 | `khai-bao-dia-chi` | khai báo địa chỉ toàn trường (form `khai-bao-ngoai-tru/DeclarationForm.tsx`, variant `address`) |
 | `khai-bao-ngoai-tru` | **tạm đóng** (`FEATURE_OFFCAMPUS`) |
-| `thong-tin-ca-nhan` | thông tin cá nhân — 7 cụm gửi duyệt (`FEATURE_PERSONAL_INFO`) |
+| `thong-tin-ca-nhan` | thông tin cá nhân — 10 cụm gửi duyệt; dân tộc, quốc tịch, nơi sinh bắt buộc (`FEATURE_PERSONAL_INFO`) |
 | `kham-suc-khoe` | khám sức khỏe định kỳ |
 | `mien-giam-hoc-phi` · `/nop-ho-so` · `/ho-so/[id]` | miễn giảm học phí: đợt, đơn, kết quả theo kỳ (`FEATURE_TUITION_WAIVER`) |
 | `bang-tot-nghiep` | nộp bằng THPT (`FEATURE_DIPLOMA`) |
