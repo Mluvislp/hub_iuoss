@@ -61,8 +61,8 @@ function LockedMini({ label, value }: { label: string; value: string }) {
 
 /** Tile chọn một phương án — theo khuôn option tile của DESIGN.md. */
 export function ChoiceTile({
-  active, title, desc, onClick, disabled,
-}: { active: boolean; title: string; desc: string; onClick: () => void; disabled?: boolean }) {
+  active, title, desc, onClick, disabled, invalid,
+}: { active: boolean; title: string; desc: string; onClick: () => void; disabled?: boolean; invalid?: boolean }) {
   const t = useT();
   return (
     <button
@@ -75,7 +75,7 @@ export function ChoiceTile({
         'disabled:opacity-60 disabled:cursor-not-allowed',
         active
           ? 'border-primary bg-primary-soft ring-2 ring-primary-line'
-          : 'border-line bg-white hover:bg-surface-subtle',
+          : cn('bg-white hover:bg-surface-subtle', invalid ? 'border-danger' : 'border-line'),
       )}
     >
       <span className={cn(

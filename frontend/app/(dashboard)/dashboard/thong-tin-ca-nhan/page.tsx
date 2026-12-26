@@ -13,7 +13,9 @@ import type {
   BankAccountValue, CitizenIdValue, HighSchoolValue, ParentStatus, ParentValue, PersonalAddressValue,
   PersonalInfoData, PersonalInfoGroup, PersonalInfoKey, PersonalInfoValue, Province,
 } from '@/lib/types';
-import AddressEdit, { addressSignature, blankAddressDraft, EMPTY_ADDRESS, isAddressKey } from './AddressEdit';
+import AddressEdit, {
+  addressGaps, addressSignature, blankAddressDraft, EMPTY_ADDRESS, isAddressKey, type AddressErrors,
+} from './AddressEdit';
 
 /* Mọi cụm sửa được đều gửi Phòng Công tác Sinh viên duyệt (kể cả khai lần đầu).
    Cụm đang chờ duyệt bị khóa; cụm bị từ chối mở sẵn với giá trị đã gửi để sửa lại.
@@ -82,6 +84,22 @@ const CHOICE_TEXT: Record<ChoiceKey, { label: string; placeholder: string; searc
     hint: 'Tỉnh/thành đã sáp nhập: chọn theo tên hiện hành.',
   },
 };
+
+const CHOICE_MISSING: Record<ChoiceKey, string> = {
+  ethnicity: 'Chưa chọn dân tộc.',
+  nationality: 'Chưa chọn quốc tịch.',
+  place_of_birth: 'Chưa chọn nơi sinh.',
+};
+
+/** Lỗi theo từng ô của một mục bắt buộc; `value` = ô chọn duy nhất của ba mục lý lịch. */
+type Gaps = AddressErrors & { value?: string };
+
+/** Mục bắt buộc nhập còn thiếu ô nào; null = đã đủ. */
+function requiredGaps(k: PersonalInfoKey, v: PersonalInfoValue): Gaps | null {
+  if (isAddressKey(k)) return addressGaps(v as PersonalAddressValue);
+  if (k in CHOICE_MISSING) return v ? null : { value: CHOICE_MISSING[k as ChoiceKey] };
+  return null;
+}
 
 const NOT_PROPER_NAMES = ['Người nước ngoài', 'Nước ngoài'];
 
@@ -239,7 +257,7 @@ function LockedView({ k, value, choices }: {
 
 // ── Ô nhập khi mở ────────────────────────────────────────────────────────────
 
-function EditView({ k, value, current, onChange, choices, provinces, bankSuggestions, hcmcCode }: {
+function EditView({ k, value, current, onChange, choices, provinces, bankSuggestions, hcmcCode, gaps }: {
   k: PersonalInfoKey;
   value: PersonalInfoValue;
   /** Giá trị đang có trong hồ sơ. */
@@ -249,13 +267,14 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
   provinces: Province[];
   bankSuggestions: string[];
   hcmcCode: string;
+  gaps?: Gaps;
 }) {
   const t = useT();
   switch (k) {
     case 'permanent_address':
     case 'temporary_address':
       return (
-        <AddressEdit k={k} value={value as PersonalAddressValue} onChange={onChange} provinces={provinces}
+        <AddressEdit k={k} value={value as PersonalAddressValue} onChange={onChange} provinces={provinces} errors={gaps}
                      legacy={(current as PersonalAddressValue).legacy} hcmcCode={hcmcCode}
                      countries={choices.nationality.filter((o) => o.hint !== 'VN')} />
       );
@@ -265,8 +284,9 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
       const text = CHOICE_TEXT[k];
       return (
         <Field label={t(text.label)} required>
-          <SearchableSelect value={value as string} onChange={onChange} options={choices[k]}
+          <SearchableSelect value={value as string} onChange={onChange} options={choices[k]} invalid={!!gaps?.value}
                             placeholder={t(text.placeholder)} searchPlaceholder={t(text.search)} />
+          {gaps?.value && <p className="mt-1.5 text-xs text-danger-text">{t(gaps.value)}</p>}
           {text.hint && <p className="mt-1.5 text-[0.75rem] text-muted">{t(text.hint)}</p>}
         </Field>
       );
@@ -390,11 +410,14 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
 // ── Một cụm ──────────────────────────────────────────────────────────────────
 
 function GroupBlock({
-  group, draft, error, onOpen, onCancel, onChange, choices, provinces, bankSuggestions, hcmcCode,
+  group, draft, error, gaps, onOpen, onCancel, onChange, choices, provinces, bankSuggestions, hcmcCode,
 }: {
   group: PersonalInfoGroup;
   draft: PersonalInfoValue | undefined;
+  /** Lỗi server trả cho cả mục. */
   error?: string;
+  /** Ô còn thiếu của mục bắt buộc, chỉ có sau khi bấm gửi. */
+  gaps?: Gaps;
   onOpen: () => void;
   onCancel: () => void;
   onChange: (v: PersonalInfoValue) => void;
@@ -415,8 +438,9 @@ function GroupBlock({
         <div className="flex items-center gap-2">
           <span className="text-[0.9rem] font-semibold text-ink">{t(group.label)}</span>
           {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>}
-          {changed && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
-          {group.required && group.is_blank && !group.pending && !changed && (
+          {gaps && <span className={cn(badge.base, badge.danger)}>{t('Còn thiếu')}</span>}
+          {changed && !gaps && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
+          {group.required && group.is_blank && !group.pending && !changed && !gaps && (
             <span className={cn(badge.base, badge.neutral)}>{t('Bắt buộc')}</span>
           )}
         </div>
@@ -452,7 +476,7 @@ function GroupBlock({
             </p>
           )}
           <EditView k={group.key} value={draft} current={group.value} onChange={onChange} choices={choices}
-                    provinces={provinces} bankSuggestions={bankSuggestions} hcmcCode={hcmcCode} />
+                    provinces={provinces} bankSuggestions={bankSuggestions} hcmcCode={hcmcCode} gaps={gaps} />
         </>
       ) : (
         <LockedView k={group.key} value={group.value} choices={choices} />
@@ -467,11 +491,19 @@ function GroupBlock({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `bad` = số mục trong cụm chưa gửi được ⇒ cả cụm viền đỏ. */
+function Section({ title, bad, children }: { title: string; bad: number; children: ReactNode }) {
   const t = useT();
   return (
-    <section className={ui.card}>
-      <div className={ui.cardHeader}><h2 className={ui.sectionTitle}>{t(title)}</h2></div>
+    <section className={cn(ui.card, bad > 0 && 'border-danger')}>
+      <div className={ui.cardHeader}>
+        <h2 className={ui.sectionTitle}>{t(title)}</h2>
+        {bad > 0 && (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-danger-text">
+            <AlertCircle size={14} />{t('{count} mục cần bổ sung', { count: bad })}
+          </span>
+        )}
+      </div>
       <div className="px-5 py-4">{children}</div>
     </section>
   );
@@ -488,6 +520,12 @@ const SECTIONS: { title: string; keys: PersonalInfoKey[] }[] = [
   { title: 'Trường THPT', keys: ['high_school'] },
 ];
 
+function jumpTo(k: PersonalInfoKey) {
+  const el = document.getElementById(`pi-${k}`);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus({ preventScroll: true });
+}
+
 export default function PersonalInfoPage() {
   const t = useT();
   const [data, setData] = useState<PersonalInfoData | null>(null);
@@ -498,11 +536,15 @@ export default function PersonalInfoPage() {
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  // Đã bấm gửi khi còn thiếu ⇒ tô đỏ mục thiếu, giữ tới khi nhập đủ.
+  const [attempted, setAttempted] = useState(false);
 
   const load = (next: PersonalInfoData) => {
     setData(next);
     setDrafts(initialDrafts(next.groups));
     setErrors({});
+    setFormError('');
+    setAttempted(false);
   };
 
   useEffect(() => {
@@ -528,6 +570,17 @@ export default function PersonalInfoPage() {
   }, [drafts, byKey]);
   const changeCount = Object.keys(changes).length;
 
+  const gaps = useMemo(() => {
+    const out: Partial<Record<PersonalInfoKey, Gaps>> = {};
+    for (const [k, v] of Object.entries(drafts) as [PersonalInfoKey, PersonalInfoValue][]) {
+      const g = byKey[k];
+      if (!g?.required || g.pending || !(g.is_blank || k in changes)) continue;
+      const missing = requiredGaps(k, v);
+      if (missing) out[k] = missing;
+    }
+    return out;
+  }, [drafts, byKey, changes]);
+
   if (loadError) {
     return (
       <div className="max-w-[860px]">
@@ -552,10 +605,21 @@ export default function PersonalInfoPage() {
       return n;
     });
     setErrors((e) => ({ ...e, [k]: undefined }));
+    setFormError('');
     setNotice('');
   };
 
+  const ORDER = SECTIONS.flatMap((s) => s.keys);
+  const isBad = (k: PersonalInfoKey) => !!errors[k] || (attempted && !!gaps[k]);
+  const badKeys = ORDER.filter(isBad);
+
   const submit = async () => {
+    const firstGap = ORDER.find((k) => gaps[k]);
+    setAttempted(true);
+    if (firstGap) {
+      requestAnimationFrame(() => jumpTo(firstGap));
+      return;
+    }
     setSaving(true);
     setFormError('');
     setNotice('');
@@ -569,8 +633,8 @@ export default function PersonalInfoPage() {
         const found = (e.data['errors'] as Partial<Record<PersonalInfoKey, string>>) ?? {};
         setErrors(found);
         setFormError(e.message);
-        const first = SECTIONS.flatMap((s) => s.keys).find((k) => found[k]);
-        if (first) document.getElementById(`pi-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const first = ORDER.find((k) => found[k]);
+        if (first) requestAnimationFrame(() => jumpTo(first));
       } else {
         setFormError(t('Không gửi được yêu cầu. Vui lòng thử lại.'));
       }
@@ -625,13 +689,14 @@ export default function PersonalInfoPage() {
       )}
 
       {SECTIONS.map((s) => (
-        <Section key={s.title} title={t(s.title)}>
+        <Section key={s.title} title={t(s.title)} bad={s.keys.filter(isBad).length}>
           {s.keys.map((k) => byKey[k] && (
             <GroupBlock
               key={k}
               group={byKey[k]}
               draft={drafts[k]}
               error={errors[k]}
+              gaps={attempted ? gaps[k] : undefined}
               onOpen={() => setDraft(k, byKey[k].value)}
               onCancel={() => setDraft(k, undefined)}
               onChange={(v) => setDraft(k, v)}
@@ -646,12 +711,37 @@ export default function PersonalInfoPage() {
 
       {/* Thanh gửi dính đáy. Điện thoại: chừa 4rem bên phải cho nút hỗ trợ nổi để không che nút Gửi. */}
       <div className="sticky bottom-0 z-20 -mx-1 px-1 pt-2 pb-3 pr-16 sm:pr-1 bg-canvas">
-        <div className={cn(ui.card, 'px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3')}>
-          <div className="text-sm">
-            {formError
-              ? <span className="text-danger-text">{t(formError)}</span>
-              : <span className="text-muted">{changeCount ? t('{changeCount} mục sẽ gửi duyệt', { changeCount }) : t('Chưa có thay đổi.')}</span>}
-          </div>
+        <div className={cn(
+          ui.card, 'px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3',
+          (badKeys.length > 0 || formError) && 'border-l-[3px] border-l-danger-text',
+        )}>
+          {badKeys.length > 0 ? (
+            <div role="alert" className="flex min-w-0 flex-1 basis-full items-start gap-2.5 sm:basis-0">
+              <AlertCircle className={noticeIcon.error} />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">
+                  {t('Chưa gửi được, {count} mục cần bổ sung', { count: badKeys.length })}
+                </p>
+                {/* Bấm tên mục để tới đúng ô; điện thoại cuộn ngang để thanh không cao quá. */}
+                <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+                  {badKeys.map((k) => (
+                    <button key={k} type="button" onClick={() => jumpTo(k)}
+                            className="inline-flex h-7 shrink-0 items-center rounded-md border border-danger-line bg-white px-2.5 text-xs font-medium text-danger-text transition-colors hover:bg-danger-soft">
+                      {t(byKey[k].label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : formError ? (
+            <p role="alert" className="flex min-w-0 flex-1 items-start gap-2.5 text-sm font-medium text-ink">
+              <AlertCircle className={noticeIcon.error} />{t(formError)}
+            </p>
+          ) : (
+            <p className="text-sm text-muted">
+              {changeCount ? t('{changeCount} mục sẽ gửi duyệt', { changeCount }) : t('Chưa có thay đổi.')}
+            </p>
+          )}
           <button type="button" className={ui.btnPrimary} disabled={!changeCount || saving} onClick={submit}>
             {saving && <Loader2 size={15} className="animate-spin" />}
             {t('Gửi yêu cầu cập nhật')}
