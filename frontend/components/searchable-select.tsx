@@ -64,6 +64,7 @@ export default function SearchableSelect({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   const selected = options.find((o) => o.value === value) ?? null;
@@ -93,7 +94,8 @@ export default function SearchableSelect({
     if (!open) return;
     setQuery('');
     setActive(0);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
+    panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [open]);
 
   // Giữ dòng đang trỏ trong tầm nhìn khi đi bằng phím.
@@ -148,7 +150,8 @@ export default function SearchableSelect({
       </button>
 
       {open && !disabled && (
-        <div className="absolute z-20 mt-1 w-full rounded-lg border border-line bg-white shadow-card">
+        // scroll-mb: chừa chỗ cho thanh gửi dính đáy trang.
+        <div ref={panelRef} className="absolute z-20 mt-1 w-full scroll-mb-32 rounded-lg border border-line bg-white shadow-card">
           <div className="flex items-center gap-2 border-b border-line2 px-3">
             <Search size={14} className="shrink-0 text-faint" />
             <input

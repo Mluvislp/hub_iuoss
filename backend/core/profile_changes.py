@@ -22,8 +22,8 @@ from django.utils import timezone
 
 from core import cccd_rules
 from students.models import (
-    ProfileChangeRequest, StudentBankAccount, StudentContactPoint,
-    StudentFamilyMember, StudentHighSchool, StudentIdentityDocument,
+    Nationality, ProfileChangeRequest, StudentBankAccount, StudentContactPoint,
+    StudentFamilyMember, StudentHighSchool, StudentIdentityDocument, VnEthnicity, VnProvince,
 )
 
 CCCD_RE = re.compile(r"^\d{12}$")
@@ -295,7 +295,7 @@ CHANGE_TARGETS = {
 # Mọi cụm trên trang này đều CHỜ DUYỆT, kể cả khai lần đầu (người dùng chốt
 # 06/10/2026) — trang gọi `submit_change(..., require_approval=True)`. Ba target
 # ở CHANGE_TARGETS dùng chung với luồng ngoại trú / khám sức khỏe / giấy tờ, các
-# luồng đó vẫn ghi thẳng như cũ. Bốn target dưới đây CHỈ trang này gửi.
+# luồng đó vẫn ghi thẳng như cũ. Các target dưới đây CHỈ trang này gửi.
 #
 # ⚠️ Bản song sinh của Dashboard (students/profile_changes.py) — read/clean phải
 # giống hệt. Bên này KHÔNG có apply: Hub chỉ gửi, nhân viên duyệt bên Dashboard.
@@ -432,6 +432,76 @@ def _clean_high_school(value, student):
     return {"province": province, "school_name": school}
 
 
+# ── Dân tộc, quốc tịch, nơi sinh ─────────────────────────────────────────────
+# Giá trị gửi / so sánh là TÊN theo danh mục, không phải chữ thô trong hồ sơ (`01_Kinh`,
+# `Viet nam`): cùng một dân tộc / quốc tịch viết khác kiểu thì không tính là thay đổi.
+
+FOREIGN_PLACE = "Nước ngoài"            # `vn_provinces` chỉ có tỉnh/thành trong nước
+PLACEHOLDERS = ("#N/A", "(Không)")      # ô rỗng của file Excel cũ, coi như chưa có
+
+
+def _profile_text(value):
+    text = " ".join((value or "").split())
+    return "" if text in PLACEHOLDERS else text
+
+
+def catalog_row(model, *, name="", code=""):
+    """Tra theo TÊN trước, mã chỉ là dự phòng: từng có dòng mang mã sai (`55_Người nước
+    ngoài` trong khi 55 là "Ca dong"), tra theo mã trước sẽ đổi nhầm dân tộc."""
+    rows = model.objects.filter(is_active=True)
+    return ((rows.filter(name=name).first() if name else None)
+            or (rows.filter(code=code).first() if code else None))
+
+
+def ethnicity_name(raw):
+    """`students.ethnicity` (`01_Kinh`) → tên trong danh mục `vn_ethnicities` (`Kinh`)."""
+    raw = _profile_text(raw)
+    head, _, tail = raw.partition("_")
+    row = catalog_row(VnEthnicity, name=tail or raw, code=head if head.isdigit() else "")
+    return row.name if row else (tail or raw)
+
+
+def _current_ethnicity(student):
+    return ethnicity_name(student.ethnicity)
+
+
+def _current_nationality(student):
+    raw = _profile_text(student.nationality)
+    row = catalog_row(Nationality, name=raw, code=student.nationality_code or "") if raw else None
+    return row.name if row else raw
+
+
+def _current_place_of_birth(student):
+    """Giữ nguyên tên tỉnh trước sáp nhập (`Tỉnh Bình Định`) — đúng với giấy khai sinh."""
+    return _profile_text(student.place_of_birth)
+
+
+def _clean_choice(value, current, model, label):
+    name = " ".join(value.split()) if isinstance(value, str) else ""
+    if not name:
+        raise ChangeError(f"Chưa chọn {label}.")
+    if name == current:
+        return name
+    row = catalog_row(model, name=name)
+    if row is None:
+        raise ChangeError(f"{label.capitalize()} không có trong danh mục.")
+    return row.name
+
+
+def _clean_ethnicity(value, student):
+    return _clean_choice(value, _current_ethnicity(student), VnEthnicity, "dân tộc")
+
+
+def _clean_nationality(value, student):
+    return _clean_choice(value, _current_nationality(student), Nationality, "quốc tịch")
+
+
+def _clean_place_of_birth(value, student):
+    if isinstance(value, str) and value.strip() == FOREIGN_PLACE:
+        return FOREIGN_PLACE
+    return _clean_choice(value, _current_place_of_birth(student), VnProvince, "nơi sinh")
+
+
 
 
 
@@ -475,6 +545,31 @@ def _parent_target(relationship, label):
 
 
 PERSONAL_TARGETS = {
+    # Ba cụm bắt buộc trên trang (`personal_info.REQUIRED_KEYS`).
+    "student.ethnicity": {
+        "label": "Dân tộc",
+        "shape": "scalar",
+        "approval": True,
+        "read": _current_ethnicity,
+        "clean": _clean_ethnicity,
+        "is_blank": lambda current: not current,
+    },
+    "student.nationality": {
+        "label": "Quốc tịch",
+        "shape": "scalar",
+        "approval": True,
+        "read": _current_nationality,
+        "clean": _clean_nationality,
+        "is_blank": lambda current: not current,
+    },
+    "student.place_of_birth": {
+        "label": "Nơi sinh",
+        "shape": "scalar",
+        "approval": True,
+        "read": _current_place_of_birth,
+        "clean": _clean_place_of_birth,
+        "is_blank": lambda current: not current,
+    },
     "bank.account": {
         "label": "Tài khoản ngân hàng",
         "shape": "json",       # {bank_name, account_number, branch_address}

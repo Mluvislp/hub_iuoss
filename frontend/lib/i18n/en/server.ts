@@ -424,6 +424,16 @@ const server: Dictionary = {
   'Chưa nhập nơi cấp CCCD.': 'The citizen ID issuing authority is missing.',
   'Chưa có thông tin nào để gửi.': 'There is nothing to send yet.',
   'Mục không hợp lệ.': 'Invalid item.',
+  // Danh mục dân tộc, nơi sinh: chỉ dịch hai giá trị không phải tên riêng.
+  'Người nước ngoài': 'Foreigner',
+  'Nước ngoài': 'Outside Vietnam',
+  'Chưa chọn dân tộc.': 'No ethnicity chosen yet.',
+  'Chưa chọn quốc tịch.': 'No nationality chosen yet.',
+  'Chưa chọn nơi sinh.': 'No place of birth chosen yet.',
+  'Dân tộc không có trong danh mục.': 'This ethnicity is not on the list.',
+  'Quốc tịch không có trong danh mục.': 'This nationality is not on the list.',
+  'Nơi sinh không có trong danh mục.': 'This place of birth is not on the list.',
+  'Dân tộc “Người nước ngoài” không dùng cho quốc tịch Việt Nam.': 'The ethnicity “Foreigner” cannot be used with Vietnamese nationality.',
   'Mục này đang chờ duyệt.': 'This item is waiting for approval.',
   'Thông tin không thay đổi so với hồ sơ.': 'The information is the same as on your record.',
   'Số CCCD này đã tồn tại trong hệ thống. Vui lòng kiểm tra lại hoặc liên hệ phòng CTSV.': 'This citizen ID number already exists in the system. Please check it or contact OSS.',
@@ -662,6 +672,7 @@ const server: Dictionary = {
  *   {n1}  CHỈ khớp số, dùng cho mẫu ngắn để không dịch nhầm tiêu đề cán bộ tự đặt
  */
 export const serverPatterns: Dictionary = {
+  'Mục bắt buộc còn trống: {p1}.': 'Required items still empty: {p1}.',
   'Đợt không trong thời gian nhận đăng ký.': 'The session is not open for registration.',
   'Đợt không trong thời gian nhận đăng ký của {p1}.': 'The session is not open for registration for {p1}.',
   'Bạn đã khai báo ngày {p1}. Mỗi sinh viên chỉ khai một lần — cần sửa vui lòng liên hệ phòng CTSV để được mở lại.': 'You already declared on {p1}. Each student declares only once — to make changes, please contact OSS to have the form reopened.',

@@ -51,6 +51,7 @@ from core.documents import (
     CONDUCT_DELIVERY_CHOICES,
 )
 from core import offcampus
+from core.profile_changes import ethnicity_name
 from students.models import (
     Student, HealthInsuranceCard, Hospital, VnProvince, VnWard, VnEthnicity,
     StudentContactPoint, StudentIdentityDocument, StudentAddress,
@@ -89,33 +90,6 @@ def feature_flags() -> dict:
         # app registration hay chưa, để không bao giờ hiện nút dẫn tới endpoint chết.
         "microsoft_login": settings.MS_LOGIN_ENABLED,
     }
-
-
-def ethnicity_name(raw) -> str:
-    """`students.ethnicity` lưu dạng `NN_tên` (`01_Kinh`), còn form chọn theo TÊN
-    trong danh mục `vn_ethnicities`. Trả về tên chuẩn của danh mục để hai bên
-    khớp nhau.
-
-    Tra theo TÊN trước, mã chỉ là phương án dự phòng: đã từng có dòng mang mã
-    sai (`55_Người nước ngoài` trong khi 55 là "Ca dong"), tra theo mã sẽ đổi
-    nhầm dân tộc của sinh viên.
-    """
-    if not raw:
-        return ""
-    code, _, name = str(raw).partition("_")
-    if name:
-        hit = (VnEthnicity.objects
-               .filter(name=name, is_active=True)
-               .values_list("name", flat=True).first())
-        if hit:
-            return hit
-    if code.isdigit():
-        hit = (VnEthnicity.objects
-               .filter(code=code, is_active=True)
-               .values_list("name", flat=True).first())
-        if hit:
-            return hit
-    return name or str(raw)
 
 
 def hospital_names(cards) -> dict:

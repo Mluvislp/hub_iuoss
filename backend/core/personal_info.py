@@ -9,12 +9,17 @@ from django.db import transaction
 from django.db.models import Count
 
 from core import profile_changes as pc
-from students.models import ProfileChangeRequest, StudentBankAccount
+from students.models import (
+    Nationality, ProfileChangeRequest, StudentBankAccount, VnEthnicity, VnProvince,
+)
 
 SOURCE = ProfileChangeRequest.SOURCE_PERSONAL_INFO
 
 # key gửi lên từ frontend → target trong registry. Thứ tự = thứ tự trên trang.
 GROUPS = [
+    ("ethnicity", "student.ethnicity"),
+    ("nationality", "student.nationality"),
+    ("place_of_birth", "student.place_of_birth"),
     ("personal_email", "contact.personal_email"),
     ("mobile_phone", "contact.mobile_phone"),
     ("citizen_id", "student.citizen_id"),
@@ -24,6 +29,12 @@ GROUPS = [
     ("high_school", "school.high_school"),
 ]
 GROUP_TARGETS = dict(GROUPS)
+
+# Phải có trong hồ sơ hoặc trong lần gửi: còn trống thì không gửi được mục nào khác.
+REQUIRED_KEYS = ("ethnicity", "nationality", "place_of_birth")
+
+VIETNAM_CODE = "VN"
+FOREIGNER_ETHNICITY_CODE = "99"
 
 SEX_LABELS = {"M": "Nam", "MALE": "Nam", "NAM": "Nam", "F": "Nữ", "FEMALE": "Nữ", "NU": "Nữ", "NỮ": "Nữ"}
 
@@ -58,6 +69,10 @@ def _latest_rows(student):
     return latest
 
 
+def _is_pending(row):
+    return row is not None and row.status == ProfileChangeRequest.STATUS_PENDING
+
+
 def bank_suggestions(limit=40):
     """Tên ngân hàng đã có trong hồ sơ, phổ biến trước — gợi ý để SV gõ đúng một kiểu."""
     return list(
@@ -68,6 +83,18 @@ def bank_suggestions(limit=40):
     )
 
 
+def options():
+    """Giá trị chọn được của ba mục bắt buộc — cùng nguồn với phần kiểm tra lúc gửi."""
+    return {
+        "ethnicity": list(VnEthnicity.objects.filter(is_active=True)
+                          .order_by("code").values_list("name", flat=True)),
+        "nationality": list(Nationality.objects.filter(is_active=True)
+                            .order_by("name").values("code", "name")),
+        "place_of_birth": [*VnProvince.objects.filter(is_active=True)
+                           .order_by("name").values_list("name", flat=True), pc.FOREIGN_PLACE],
+    }
+
+
 def build(student):
     latest = _latest_rows(student)
     groups = []
@@ -76,7 +103,7 @@ def build(student):
         current = conf["read"](student)
         row = latest.get(target)
         pending = rejection = None
-        if row is not None and row.status == ProfileChangeRequest.STATUS_PENDING:
+        if _is_pending(row):
             pending = {"value": pc.load_value(conf, row.new_value),
                        "submitted_at": _iso(row.created_at)}
         elif row is not None and row.status == ProfileChangeRequest.STATUS_REJECTED:
@@ -104,6 +131,7 @@ def build(student):
         },
         "groups": groups,
         "bank_suggestions": bank_suggestions(),
+        "options": options(),
     }
 
 
@@ -116,6 +144,39 @@ def _check_extra(key, cleaned):
             raise pc.ChangeError("Chưa nhập nơi cấp CCCD.")
 
 
+def _missing_required(student, groups, latest):
+    """Các mục bắt buộc còn trống trong hồ sơ mà lần gửi này không có và cũng không đang chờ duyệt."""
+    missing = []
+    for key in REQUIRED_KEYS:
+        conf = pc.spec(GROUP_TARGETS[key])
+        if (key not in groups and not _is_pending(latest.get(GROUP_TARGETS[key]))
+                and conf["is_blank"](conf["read"](student))):
+            missing.append(key)
+    return missing
+
+
+def _check_ethnicity_nationality(student, cleaned, latest):
+    """Dân tộc "Người nước ngoài" không đi với quốc tịch Việt Nam. Chiều ngược lại hợp lệ: người gốc
+    Việt mang quốc tịch nước ngoài vẫn khai dân tộc Kinh. Trả về {group_key: lỗi}."""
+    sent = [key for key in ("ethnicity", "nationality") if key in cleaned]
+    if not sent:
+        return {}
+
+    def value(key):
+        if key in cleaned:
+            return cleaned[key]
+        target = GROUP_TARGETS[key]
+        row = latest.get(target)
+        return row.new_value if _is_pending(row) else pc.spec(target)["read"](student)
+
+    ethnicity = pc.catalog_row(VnEthnicity, name=value("ethnicity"))
+    nationality = pc.catalog_row(Nationality, name=value("nationality"))
+    if (ethnicity and ethnicity.code == FOREIGNER_ETHNICITY_CODE
+            and nationality and nationality.code == VIETNAM_CODE):
+        return {sent[0]: "Dân tộc “Người nước ngoài” không dùng cho quốc tịch Việt Nam."}
+    return {}
+
+
 def submit(student, groups):
     """`groups` = {group_key: giá trị}. Kiểm hết trước, lỗi cụm nào báo cụm đó;
     không lỗi mới ghi — tất cả trong một transaction, chung một group_key.
@@ -124,20 +185,25 @@ def submit(student, groups):
         raise SubmitErrors({"_": "Chưa có thông tin nào để gửi."})
 
     latest = _latest_rows(student)
-    errors = {}
-    for key, value in groups.items():
+    errors, cleaned = {}, {}
+    missing = _missing_required(student, groups, latest)
+    for key, value in {**groups, **dict.fromkeys(missing)}.items():
         target = GROUP_TARGETS.get(key)
         if target is None:
             errors[key] = "Mục không hợp lệ."
             continue
-        row = latest.get(target)
-        if row is not None and row.status == ProfileChangeRequest.STATUS_PENDING:
+        if _is_pending(latest.get(target)):
             errors[key] = "Mục này đang chờ duyệt."
             continue
         try:
-            _check_extra(key, pc.spec(target)["clean"](value, student))
+            cleaned[key] = pc.spec(target)["clean"](value, student)
+            _check_extra(key, cleaned[key])
         except pc.ChangeError as exc:
             errors[key] = str(exc)
+    if missing:
+        errors["_"] = "Mục bắt buộc còn trống: " + ", ".join(
+            pc.spec(GROUP_TARGETS[key])["label"] for key in missing) + "."
+    errors.update(_check_ethnicity_nationality(student, cleaned, latest))
     if errors:
         raise SubmitErrors(errors)
 

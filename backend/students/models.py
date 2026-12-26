@@ -63,9 +63,13 @@ class Student(models.Model):
     full_name = models.CharField(max_length=255)
     sex = models.CharField(max_length=20, null=True, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
-    # Lưu dạng `NN_tên` (`01_Kinh`) — xem core/api/views.py::ethnicity_name().
+    # Lưu dạng `NN_tên` (`01_Kinh`) — xem core/profile_changes.py::ethnicity_name().
     # Cột ĐÃ tồn tại trong bảng `students`, khai thêm ở đây KHÔNG cần ALTER.
     ethnicity = models.CharField(max_length=120, null=True, blank=True)
+    # Dashboard ghi khi duyệt trang "Thông tin cá nhân"; Hub CHỈ ĐỌC.
+    nationality = models.CharField(max_length=120, null=True, blank=True)
+    nationality_code = models.CharField(max_length=2, null=True, blank=True)
+    place_of_birth = models.TextField(null=True, blank=True)
     academic_entry_year = models.PositiveSmallIntegerField(null=True, blank=True)
     # Mã lớp hiện tại. Cột này do Dashboard sở hữu; Hub CHỈ ĐỌC.
     # (Trước 09/2026 nó nằm ở `student_academic_enrollments` mà Hub không có model,
@@ -495,6 +499,21 @@ class VnWard(models.Model):
     def __str__(self):
         return self.name
 
+
+
+class Nationality(models.Model):
+    """Danh mục quốc tịch: mã ISO 2 chữ, tên tiếng Anh in hoa. managed=False."""
+    code = models.CharField(max_length=2, unique=True)
+    name = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        managed = False
+        db_table = "nationalities"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 
 class VnEthnicity(models.Model):
