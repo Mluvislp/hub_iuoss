@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import skipUnless
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -37,6 +38,7 @@ class CivicHubBase(TestCase):
     """Dữ liệu chung: 3 SV (IU BA 2025, LK-2 BA 2022, IU IT 2025) + một đợt GK1 lọc theo khoa BA, 2 ca."""
 
     def setUp(self):
+        cache.clear()                                     # bộ đếm giới hạn số lần gọi dùng chung giữa các test
         bach = DegreeLevel.objects.create(code='BACHELOR', name='Bachelor')
         active = StudentStatus.objects.create(code='ACTIVE', name_vi='Đang học', status_group='ACTIVE')
         self.ba = Department.objects.create(code='BA', name_vi='Quản trị Kinh doanh')
@@ -375,6 +377,33 @@ class CivicCompletionHubTests(CivicHubBase):
         self.client.post(self.url('cancel/'))                                       # hủy ⇒ không xem đề nữa
         r = self.client.get(self.quiz_url())
         self.assertEqual((r.status_code, 'Đăng ký' in r.data['detail']), (409, True))
+
+    def test_scheduled_visibility(self):
+        """Hẹn giờ hiển thị: trước giờ hẹn không lộ gì và không nộp được (kể cả đang trong giờ mở); tới giờ thì tự hiện."""
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        cfg = self.session.completion
+        at = timezone.now() + timedelta(hours=2)
+        cfg['quizzes'][0]['visible_at'] = cfg['evidence']['visible_at'] = at.isoformat()
+        cfg['quizzes'][1]['published'] = False
+        self.session.save()
+
+        def pdf():
+            return {'files': [SimpleUploadedFile('giay.pdf', b'%PDF-1.4 test', content_type='application/pdf')]}
+
+        r = self.client.get(self.url())
+        self.assertEqual(r.data['completion']['methods'], ['attendance'])
+        self.assertNotIn('visible_at', str(r.data['completion']))                      # không lộ giờ hẹn
+        self.assertEqual(self.client.get(self.quiz_url()).status_code, 404)
+        self.assertEqual(self.client.post(self.quiz_url(), {'answers': {}}, format='json').status_code, 404)
+        self.assertEqual(self.client.post(self.quiz_url() + 'start/').status_code, 404)
+        self.assertEqual(self.client.post(self.url('evidence/'), pdf(), format='multipart').status_code, 409)
+        with patch('core.civic.timezone.now', return_value=at + timedelta(seconds=1)):
+            d = self.client.get(self.url()).data['completion']
+            self.assertEqual(d['methods'], ['attendance', 'quiz', 'evidence'])
+            self.assertEqual([z['id'] for z in d['items'][1]['quizzes']], ['z_00000001'])
+            self.assertEqual(self.client.get(self.quiz_url()).status_code, 200)
+            self.assertEqual(self.client.post(self.url('evidence/'), pdf(), format='multipart').status_code, 200)
 
     def test_quiz_and_evidence_need_attendance(self):
         """Điểm danh bắt buộc: chưa có mặt ⇒ không có đề, không nộp bài kiểm tra / minh chứng; có mặt rồi mới làm."""

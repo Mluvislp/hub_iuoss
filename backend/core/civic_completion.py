@@ -6,12 +6,14 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
 Cấu hình đợt (`civic_sessions.completion`):
     {"methods": ["attendance", "quiz", "evidence"],              # đợt đăng ký: Điểm danh BẮT BUỘC + 0–2 cách còn lại
      "quizzes": [{"id": "z_…", "title": "Bài 1", "max_score": 10, "pass_score": 5, "opens_at": iso, "closes_at": iso,
-                  "time_limit": 30, "published": true, "questions": [câu…]}, …],  # 1 hoặc nhiều bài — ĐẠT TẤT CẢ
+                  "time_limit": 30, "published": true, "visible_at": iso | null, "questions": [câu…]}, …],  # ĐẠT TẤT CẢ
      "evidence": {"instructions": "…", "accept": "any|image|pdf", "max_files": 3, "opens_at": iso, "closes_at": iso,
-                  "published": true}}
+                  "published": true, "visible_at": iso | null}}
 
-`published`: staff bấm công khai ⇒ Hub mới hiện bài kiểm tra / nơi nộp minh chứng cho SV đã đăng ký (bài đã nộp vẫn hiện
-cho chính SV đó). Chưa công khai vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub (Hub không lộ gì: tên, số bài).
+Hiển thị trên Hub (`is_visible`) — bài kiểm tra / nơi nộp minh chứng, staff chọn một trong ba: Ẩn (`published` false) · Hiện
+ngay (`published` true, `visible_at` null) · Hẹn giờ (`published` true, tới `visible_at` Hub tự hiện; không sau `opens_at`).
+Chưa hiện thì vẫn TÍNH vào điều kiện hoàn thành — chỉ ẩn khỏi Hub (Hub không lộ gì: tên, số bài, giờ hẹn); bài đã nộp vẫn
+hiện cho chính SV đó. Dù đã hiện, chỉ SV được điểm danh Có mặt mới thấy.
 
 Điểm danh bắt buộc (người dùng chốt 09/12/2026): SV chỉ làm bài kiểm tra / nộp minh chứng SAU KHI được điểm danh Có mặt
 (`needs_attendance`). Cấu hình cũ chưa có "attendance" vẫn được xét như có (`methods_of` luôn thêm khi có cách khác).
@@ -301,7 +303,14 @@ def quizzes_of(config):
 
 
 def is_published(item):
+    """Staff đã cho hiện (ngay hoặc hẹn giờ). Hub xét SV thấy được chưa thì dùng `is_visible`."""
     return bool((item or {}).get("published"))
+
+
+def is_visible(item, now):
+    """Hub hiện bài kiểm tra / nơi nộp minh chứng ở thời điểm `now` (có múi giờ): đã cho hiện và đã tới giờ hẹn (nếu có)."""
+    at = (item or {}).get("visible_at")
+    return is_published(item) and (not at or now >= datetime.fromisoformat(at))
 
 
 def quiz_of(config, zid):
