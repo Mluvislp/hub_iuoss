@@ -8,10 +8,12 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core.api.authentication import StudentPrincipal
+from core import address_service as addr
+from core import offcampus
 from core import profile_changes as pc
 from students.models import (
-    Nationality, ProfileChangeRequest, Student, StudentContactPoint, StudentFamilyMember,
-    VnEthnicity, VnProvince,
+    Nationality, ProfileChangeRequest, Student, StudentAddress, StudentContactPoint,
+    StudentFamilyMember, VnEthnicity, VnProvince, VnWard,
 )
 
 FATHER = {"status": "", "full_name": "Nguyễn Văn Ba", "phone": "0901234567",
@@ -27,6 +29,9 @@ class PersonalInfoApiTests(TestCase):
         for code, name in (("VN", "VIỆT NAM"), ("FR", "FRANCE")):
             Nationality.objects.create(code=code, name=name)
         VnProvince.objects.create(code="52", name="Tỉnh Gia Lai", unit_type="Tỉnh")
+        VnProvince.objects.create(code="79", name="Thành phố Hồ Chí Minh", unit_type="Thành phố")
+        VnWard.objects.create(code="21600", name="Phường Quy Nhơn", unit_type="Phường", province_code="52")
+        VnWard.objects.create(code="26734", name="Phường Linh Xuân", unit_type="Phường", province_code="79")
         cls.student = Student.objects.create(
             current_student_code="ITITIU20001", full_name="Nguyễn Văn A", sex="Nam",
             date_of_birth=date(2002, 5, 1),
@@ -40,6 +45,9 @@ class PersonalInfoApiTests(TestCase):
         )
         StudentFamilyMember.objects.create(student=cls.student, relationship="MOTHER",
                                            full_name="Trần Thị B", parent_status="DECEASED")
+        addr.save_address(cls.student, offcampus.PERMANENT, province_code="52", ward_code="21600",
+                          street="12 Lê Lợi")
+        addr.declare_empty(cls.student, offcampus.TEMPORARY)
 
     def setUp(self):
         self.client = APIClient()
@@ -128,7 +136,8 @@ class PersonalInfoApiTests(TestCase):
         self.assertEqual(self.group(data, "place_of_birth")["value"], "Tỉnh Bình Định")
         self.assertEqual(data["options"]["ethnicity"], ["Kinh", "Hoa", "Người nước ngoài"])
         self.assertIn({"code": "VN", "name": "VIỆT NAM"}, data["options"]["nationality"])
-        self.assertEqual(data["options"]["place_of_birth"], ["Tỉnh Gia Lai", "Nước ngoài"])
+        self.assertEqual(data["options"]["place_of_birth"],
+                         ["Thành phố Hồ Chí Minh", "Tỉnh Gia Lai", "Nước ngoài"])
 
     def test_required_items_block_other_changes_while_blank(self):
         self.blank()
@@ -185,6 +194,97 @@ class PersonalInfoApiTests(TestCase):
         self.assertEqual(pc.ethnicity_name("55_Người nước ngoài"), "Người nước ngoài")
         self.assertEqual(pc.ethnicity_name("04_Hoa (Hán)"), "Hoa")
         self.assertEqual(pc.ethnicity_name(None), "")
+
+    # ── Địa chỉ ──
+
+    HCMC = {"kind": "hcmc", "province_code": "52", "ward_code": "26734", "street": "5 đường số 3"}
+
+    def legacy_addresses(self):
+        StudentAddress.objects.all().delete()
+        StudentAddress.objects.create(
+            student=self.student, address_type=StudentAddress.TYPE_CURRENT, is_current=True,
+            full_address="12 Lê Lợi", ward="Phường 5", district="Thành phố Quy Nhơn", province="Tỉnh Gia Lai")
+
+    def test_address_values_read_from_profile(self):
+        data = self.client.get("/api/personal-info/").json()
+        perm = self.group(data, "permanent_address")
+        self.assertEqual(perm["value"], {
+            "kind": "vn", "street": "12 Lê Lợi", "ward_code": "21600", "ward": "Phường Quy Nhơn",
+            "province_code": "52", "province": "Tỉnh Gia Lai", "country": "", "legacy": ""})
+        self.assertFalse(perm["is_blank"])
+        self.assertNotIn("suggestion", perm)
+        temp = self.group(data, "temporary_address")
+        self.assertEqual(temp["value"]["kind"], "none")
+        self.assertFalse(temp["is_blank"])
+
+    def test_address_waits_for_approval_and_hcmc_code_is_forced(self):
+        before = StudentAddress.objects.count()
+        resp = self.post({"temporary_address": self.HCMC})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        value = self.group(resp.json(), "temporary_address")["pending"]["value"]
+        self.assertEqual((value["province_code"], value["ward"]), ("79", "Phường Linh Xuân"))
+        self.assertEqual(StudentAddress.objects.count(), before)
+        self.assertTrue(addr.is_declared_empty(addr.get_effective(self.student, offcampus.TEMPORARY)))
+        self.assertFalse(pc.has_declared(self.student))
+
+    def test_old_address_counts_as_missing_and_blocks_other_items(self):
+        self.legacy_addresses()
+        data = self.client.get("/api/personal-info/").json()
+        perm = self.group(data, "permanent_address")
+        self.assertTrue(perm["is_blank"])
+        self.assertIn("Thành phố Quy Nhơn", perm["value"]["legacy"])
+        self.assertEqual(perm["suggestion"]["province_code"], "52")
+        self.assertEqual(self.group(data, "temporary_address")["suggestion"]["province_code"], "")
+        resp = self.post({"personal_email": "a@gmail.com"})
+        self.assertEqual(resp.json()["errors"], {"permanent_address": "Chưa khai địa chỉ thường trú.",
+                                                 "temporary_address": "Chưa khai địa chỉ tạm trú."})
+        self.assertEqual(resp.json()["detail"],
+                         "Mục bắt buộc còn trống: Địa chỉ thường trú, Địa chỉ tạm trú.")
+        resp = self.post({
+            "permanent_address": {"kind": "vn", "province_code": "52", "ward_code": "21600", "street": "12 Lê Lợi"},
+            "temporary_address": {"kind": "none"}, "personal_email": "a@gmail.com"})
+        self.assertEqual(resp.json().get("sent"), 3, resp.content)
+
+    def test_permanent_address_abroad(self):
+        bad = {"kind": "abroad", "country": "VIỆT NAM", "street": "10 Rue de Rivoli, Paris"}
+        self.assertEqual(self.post({"permanent_address": bad}).json()["errors"],
+                         {"permanent_address": "Chưa chọn quốc gia."})
+        resp = self.post({"permanent_address": {**bad, "country": "FRANCE"}})
+        self.assertEqual(resp.status_code, 200, resp.content)
+        value = self.group(resp.json(), "permanent_address")["pending"]["value"]
+        self.assertEqual((value["country"], value["ward_code"]), ("FRANCE", ""))
+
+    def test_address_saved_abroad_reads_back_the_same(self):
+        addr.save_foreign_address(self.student, offcampus.PERMANENT, country="FRANCE",
+                                  street="10 Rue de Rivoli, Paris")
+        value = pc.spec("address.permanent")["read"](self.student)
+        self.assertEqual((value["kind"], value["country"]), ("abroad", "FRANCE"))
+        self.assertEqual(self.post({"permanent_address": value}).json()["detail"],
+                         "Thông tin không thay đổi so với hồ sơ.")
+
+    def test_bad_addresses_refused(self):
+        vn = {"kind": "vn", "province_code": "52", "ward_code": "21600", "street": "12 Lê Lợi"}
+        for key, value in (
+            ("permanent_address", {**vn, "ward_code": "26734"}),          # phường tỉnh khác
+            ("permanent_address", {**vn, "street": "12"}),
+            ("permanent_address", {"kind": "none"}),                      # thường trú không được để không có
+            ("permanent_address", {**vn, "street": 5, "ward_code": ["x"]}),
+            ("permanent_address", "12 Lê Lợi"),
+            ("temporary_address", {**self.HCMC, "kind": "other", "province_code": "79"}),
+            ("temporary_address", {"kind": "abroad", "country": "FRANCE", "street": "Paris 1"}),
+        ):
+            resp = self.post({key: value})
+            self.assertEqual(resp.status_code, 400, value)
+            self.assertEqual(list(resp.json()["errors"]), [key], value)
+        self.assertFalse(ProfileChangeRequest.objects.exists())
+
+    def test_same_address_is_not_a_change(self):
+        # Tên phường trong hồ sơ viết khác danh mục: so theo mã.
+        StudentAddress.objects.filter(ward_code="21600").update(ward="P. Quy Nhơn")
+        resp = self.post({"permanent_address": {"kind": "vn", "province_code": "52", "ward_code": "21600",
+                                                "street": " 12  Lê Lợi "},
+                          "temporary_address": {"kind": "none"}})
+        self.assertEqual(resp.json()["detail"], "Thông tin không thay đổi so với hồ sơ.")
 
     @override_settings(FEATURE_PERSONAL_INFO=False)
     def test_flag_off_404(self):

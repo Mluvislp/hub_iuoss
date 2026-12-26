@@ -137,6 +137,20 @@ def clean_street(value, *, province_name=None, ward_name=None):
     return text
 
 
+def clean_foreign_street(value):
+    """Địa chỉ ở nước ngoài: viết theo cách của nước đó nên chỉ kiểm độ dài và phải có chữ."""
+    text = normalize_street(value)
+    if not text:
+        raise StreetError("Vui lòng nhập địa chỉ chi tiết.")
+    if len(text) < STREET_MIN:
+        raise StreetError(f"Địa chỉ chi tiết quá ngắn (tối thiểu {STREET_MIN} ký tự).")
+    if len(text) > STREET_MAX:
+        raise StreetError(f"Địa chỉ chi tiết quá dài (tối đa {STREET_MAX} ký tự).")
+    if not any(ch.isalpha() for ch in text):
+        raise StreetError("Địa chỉ chi tiết phải có chữ, không chỉ gồm số.")
+    return text
+
+
 # Danh từ chung hay mở đầu địa chỉ — viết thường là ĐÚNG chính tả, đừng nhắc.
 _STREET_LEAD = (
     "đường", "phố", "ngõ", "ngách", "hẻm", "kiệt", "tổ", "ấp", "thôn", "xóm",

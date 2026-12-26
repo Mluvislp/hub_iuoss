@@ -17,8 +17,8 @@ Dashboard **không** dùng LDAP (Django auth nội bộ); hai app không chung s
 ## Hub ghi được vào đâu
 
 Nguyên tắc: Hub chỉ đọc bảng Dashboard sở hữu. Ngoại lệ có chủ ý:
-1. **Khai báo địa chỉ / ngoại trú** — SV ghi thẳng `student_addresses`, `student_contact_points`,
-   `student_identity_documents` (không duyệt); `hub_profile_change_requests` làm nhật ký. **Thông tin cá nhân** thì chỉ
+1. **Form địa chỉ của Khám sức khỏe / ngoại trú** — SV ghi thẳng `student_addresses`, `student_contact_points`,
+   `student_identity_documents` (không duyệt); `hub_profile_change_requests` làm nhật ký. **Thông tin cá nhân** (gồm địa chỉ) thì chỉ
    tạo dòng chờ duyệt. (`dashboard_iuoss/docs/OFFCAMPUS.md`)
 2. **BHYT workflow v2** — cùng ghi append-only 3 bảng event/assessment/evidence ([`INSURANCE.md`](INSURANCE.md)).
 3. Bảng của luồng SV tự nộp (khám sức khỏe, bằng THPT, lễ tốt nghiệp, nạp giấy, ticket, `student_images`) và

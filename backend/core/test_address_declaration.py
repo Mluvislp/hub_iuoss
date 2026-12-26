@@ -1,13 +1,18 @@
-"""Khai báo địa chỉ (/api/address-declaration/) + đóng Khai báo ngoại trú.
+"""Bước khai địa chỉ của Khám sức khỏe (/api/address-declaration/) + đóng Khai báo ngoại trú.
 
 Chạy: python manage.py test core.test_address_declaration --settings=config.insurance_test_settings
 """
+from datetime import timedelta
+
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from core import address_service as addr
 from core import offcampus
+from core import profile_changes as pc
 from core.api.authentication import StudentPrincipal
+from core.models import HealthCheckRound
 from students.models import ProfileChangeRequest, Student, VnProvince, VnWard
 
 HCM_WARD = "26734"
@@ -33,6 +38,11 @@ class AddressDeclarationTests(TestCase):
                               province_code="48")
         cls.student = Student.objects.create(current_student_code="ITITIU20001",
                                              full_name="Nguyễn Văn A", sex="Nam")
+        now = timezone.now()
+        cls.round = HealthCheckRound.objects.create(
+            academic_year="2026-2027", title="KSK", package_name="Gói", package_content="x",
+            opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=1),
+            examined_opens_at=now - timedelta(days=1), examined_closes_at=now + timedelta(days=1))
 
     def setUp(self):
         self.client = APIClient()
@@ -75,13 +85,28 @@ class AddressDeclarationTests(TestCase):
                          payload(DN_WARD, "48", temporary_none=True))
         self.assertEqual(resp.status_code, 409)
 
-    def test_reopen_request_via_new_endpoint(self):
-        offcampus.submit(self.student, payload(HCM_WARD, "79", temporary_none=True))
-        resp = self.post("/api/address-declaration/request-reopen/", {"reason": "đổi chỗ trọ"})
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertTrue(self.client.get("/api/address-declaration/").json()["reopen_requested"])
+    def test_direct_write_only_while_health_check_is_open(self):
+        """Ngoài đợt khám, địa chỉ chỉ đi qua trang Thông tin cá nhân (có duyệt)."""
+        past = timezone.now() - timedelta(hours=1)
+        HealthCheckRound.objects.update(closes_at=past, examined_closes_at=past)
+        body = payload(DN_WARD, "48", temporary_none=True)
+        self.assertEqual(self.post("/api/address-declaration/", body).status_code, 403)
+        HealthCheckRound.objects.all().delete()
+        self.assertEqual(self.post("/api/address-declaration/", body).status_code, 403)
+        self.assertIsNone(addr.get_effective(self.student, offcampus.PERMANENT))
 
-    def test_offcampus_rule_unchanged_for_health_check(self):
+    def test_direct_write_cancels_address_waiting_for_approval(self):
+        row, _ = pc.submit_change(self.student, "address.temporary", {"kind": "none"},
+                                  source=ProfileChangeRequest.SOURCE_PERSONAL_INFO, require_approval=True)
+        phone, _ = pc.submit_change(self.student, "contact.mobile_phone", "0901234567",
+                                    source=ProfileChangeRequest.SOURCE_PERSONAL_INFO, require_approval=True)
+        self.assertEqual(self.post("/api/address-declaration/",
+                                   payload(DN_WARD, "48", temporary_none=True)).status_code, 200)
+        row.refresh_from_db()
+        phone.refresh_from_db()
+        self.assertEqual((row.status, phone.status), ("cancelled", "pending"))
+
+    def test_offcampus_mode_rule_unchanged(self):
         with self.assertRaises(offcampus.DeclarationError) as ctx:
             offcampus.submit(self.student, payload(DN_WARD, "48", temporary_none=True))
         self.assertIn("temporary_in_hcmc", ctx.exception.errors)

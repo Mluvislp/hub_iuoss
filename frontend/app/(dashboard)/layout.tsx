@@ -16,7 +16,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/dashboard/bao-hiem-y-te/doi-noi-kcb': 'Bảo hiểm y tế',
   '/dashboard/sinh-hoat-cong-dan': 'Sinh hoạt công dân',
   '/dashboard/khai-bao-ngoai-tru': 'Khai báo ngoại trú',
-  '/dashboard/khai-bao-dia-chi': 'Khai báo địa chỉ',
   '/dashboard/kham-suc-khoe': 'Khám sức khỏe',
   '/dashboard/mien-giam-hoc-phi': 'Miễn giảm học phí',
   '/dashboard/mien-giam-hoc-phi/nop-ho-so': 'Miễn giảm học phí',

@@ -241,10 +241,10 @@ export default function ExaminedWizard({
         {step === 0 && (
           <div className="space-y-6">
             {locked ? (
-              <p className="text-meta text-muted">{t('Thông tin đã khai báo ngoại trú, không chỉnh sửa tại đây.')}</p>
+              <p className="text-meta text-muted">{t('Thông tin đã có trong hồ sơ, không chỉnh sửa tại đây. Cần thay đổi thì gửi tại trang Thông tin cá nhân.')}</p>
             ) : (
               <div className="rounded-lg border border-line bg-surface-subtle px-4 py-2.5 text-meta text-ink">
-                {t.rich('Bấm <b>Lưu và tiếp tục</b> là thông tin được ghi nhận ngay thành khai báo ngoại trú. Cần sửa sau đó thì gửi yêu cầu chỉnh sửa tại mục Khai báo địa chỉ.', { b: (c) => <b>{c}</b> })}
+                {t.rich('Bấm <b>Lưu và tiếp tục</b> là thông tin được ghi ngay vào hồ sơ. Cần sửa sau đó thì gửi tại trang Thông tin cá nhân.', { b: (c) => <b>{c}</b> })}
               </div>
             )}
             {locked && state.cccd_missing && <CccdForm onSaved={(next) => { onStateChange(next); setError(''); }} />}

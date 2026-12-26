@@ -8,6 +8,7 @@ thấy lý do ở đây, sửa và gửi lại thành dòng mới.
 from django.db import transaction
 from django.db.models import Count
 
+from core import address_service, offcampus
 from core import profile_changes as pc
 from students.models import (
     Nationality, ProfileChangeRequest, StudentBankAccount, VnEthnicity, VnProvince,
@@ -23,6 +24,8 @@ GROUPS = [
     ("personal_email", "contact.personal_email"),
     ("mobile_phone", "contact.mobile_phone"),
     ("citizen_id", "student.citizen_id"),
+    ("permanent_address", "address.permanent"),
+    ("temporary_address", "address.temporary"),
     ("bank_account", "bank.account"),
     ("father", "family.father"),
     ("mother", "family.mother"),
@@ -31,9 +34,11 @@ GROUPS = [
 GROUP_TARGETS = dict(GROUPS)
 
 # Phải có trong hồ sơ hoặc trong lần gửi: còn trống thì không gửi được mục nào khác.
-REQUIRED_KEYS = ("ethnicity", "nationality", "place_of_birth")
+REQUIRED_KEYS = ("ethnicity", "nationality", "place_of_birth", "permanent_address", "temporary_address")
 
-VIETNAM_CODE = "VN"
+# Địa chỉ chưa theo danh mục 2025: đoán sẵn tỉnh / phường từ dòng cũ để điền trước vào form.
+ADDRESS_TYPES = {"permanent_address": offcampus.PERMANENT, "temporary_address": offcampus.TEMPORARY}
+
 FOREIGNER_ETHNICITY_CODE = "99"
 
 SEX_LABELS = {"M": "Nam", "MALE": "Nam", "NAM": "Nam", "F": "Nữ", "FEMALE": "Nữ", "NU": "Nữ", "NỮ": "Nữ"}
@@ -84,7 +89,7 @@ def bank_suggestions(limit=40):
 
 
 def options():
-    """Giá trị chọn được của ba mục bắt buộc — cùng nguồn với phần kiểm tra lúc gửi."""
+    """Giá trị chọn được từ danh mục — cùng nguồn với phần kiểm tra lúc gửi."""
     return {
         "ethnicity": list(VnEthnicity.objects.filter(is_active=True)
                           .order_by("code").values_list("name", flat=True)),
@@ -118,6 +123,9 @@ def build(student):
             "pending": pending,
             "rejection": rejection,
         })
+        if key in ADDRESS_TYPES and groups[-1]["is_blank"]:
+            groups[-1]["suggestion"] = offcampus.suggest_from_legacy(
+                address_service.get_effective(student, ADDRESS_TYPES[key]))
 
     dept = student.current_department
     return {
@@ -132,6 +140,7 @@ def build(student):
         "groups": groups,
         "bank_suggestions": bank_suggestions(),
         "options": options(),
+        "hcmc_province_code": address_service.HCMC_PROVINCE_CODE,
     }
 
 
@@ -172,7 +181,7 @@ def _check_ethnicity_nationality(student, cleaned, latest):
     ethnicity = pc.catalog_row(VnEthnicity, name=value("ethnicity"))
     nationality = pc.catalog_row(Nationality, name=value("nationality"))
     if (ethnicity and ethnicity.code == FOREIGNER_ETHNICITY_CODE
-            and nationality and nationality.code == VIETNAM_CODE):
+            and nationality and nationality.code == pc.VIETNAM_CODE):
         return {sent[0]: "Dân tộc “Người nước ngoài” không dùng cho quốc tịch Việt Nam."}
     return {}
 

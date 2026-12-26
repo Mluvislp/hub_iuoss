@@ -50,7 +50,7 @@ from core.documents import (
     conduct_scores_by_year,
     CONDUCT_DELIVERY_CHOICES,
 )
-from core import offcampus
+from core import health_check, offcampus
 from core.profile_changes import ethnicity_name
 from students.models import (
     Student, HealthInsuranceCard, Hospital, VnProvince, VnWard, VnEthnicity,
@@ -811,7 +811,9 @@ class InsuranceRegistrationView(APIView):
             "social_insurance_number": card.social_insurance_code if card else "",
             "permanent_province": (perm.province_code or "") if perm else "",
             "permanent_ward": (perm.ward_code or "") if perm else "",
-            "permanent_street": (perm.full_address or "") if perm else "",
+            # Form BHYT chỉ nhận địa chỉ trong nước: thường trú ở nước ngoài thì để trống cho SV nhập.
+            "permanent_street": ((perm.full_address or "")
+                                 if perm and not address_service.is_abroad(perm) else ""),
         }
 
     def get(self, request):
@@ -1746,35 +1748,20 @@ class OffCampusDeclarationView(APIView):
 
 
 class AddressDeclarationView(OffCampusDeclarationView):
-    """Khai báo địa chỉ toàn trường — cùng dữ liệu, cùng khoá với ngoại trú;
-    khác ở luật tạm trú (xem `offcampus.MODE_ADDRESS`)."""
+    """Bước khai địa chỉ của form Khám sức khỏe — ghi thẳng, không qua duyệt, nên chỉ nhận khi
+    đợt khám đang mở. Ngoài đợt, SV gửi địa chỉ ở trang "Thông tin cá nhân", có duyệt."""
 
     mode = offcampus.MODE_ADDRESS
     log_tag = "ADDRESS_DECLARED"
 
-
-class OffCampusReopenRequestView(APIView):
-    """POST — sinh viên xin phòng CTSV mở lại biểu mẫu đã khai."""
-
-    permission_classes = [IsHubAuthenticated]
-
     def post(self, request):
-        student = (
-            Student.objects.filter(pk=request.user.student_id).first()
-            if request.user.student_id else None
-        )
-        if student is None:
-            return Response({"detail": "Không tìm thấy hồ sơ sinh viên."},
-                            status=status.HTTP_400_BAD_REQUEST)
-        data = request.data if isinstance(request.data, dict) else {}
-        try:
-            result = offcampus.request_reopen(student, (data.get("reason") or "").strip())
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-
-        logger.info("OFFCAMPUS_REOPEN_REQUEST | uid=%s | student_id=%s | new=%s",
-                    request.user.ldap_uid, student.pk, result["created"])
-        return Response(result)
+        round_ = health_check.display_round()
+        if round_ is None or health_check.round_state(round_) != "open":
+            return Response(
+                {"detail": "Địa chỉ nay cập nhật tại trang Thông tin cá nhân."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().post(request)
 
 
 class ProvinceListView(APIView):
