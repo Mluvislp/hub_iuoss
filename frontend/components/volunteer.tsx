@@ -2,8 +2,8 @@
 
 /** Phần dùng chung 2 trang Sự kiện phòng CTSV: ảnh cần token, nhãn trạng thái, định dạng thời gian. */
 
-import { useEffect, useState } from 'react';
-import { CalendarHeart } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CalendarHeart, ChevronDown, ChevronUp } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { badge } from '@/lib/ui';
@@ -89,6 +89,55 @@ export function Cover({ path, className, iconSize = 28 }: { path: string | null;
       {url
         ? <img src={url} alt="" className="h-full w-full object-cover" />
         : <div className="flex h-full w-full items-center justify-center text-slate-300"><CalendarHeart size={iconSize} /></div>}
+    </div>
+  );
+}
+
+/** Thu gọn còn ~12 dòng chữ mô tả; chỉ thu khi dư hơn ngần này nữa (không giấu vài dòng lẻ). */
+const CLAMP_PX = 288;
+const CLAMP_SLACK_PX = 160;
+
+/**
+ * Mô tả sự kiện (HTML staff soạn). Dài ⇒ chỉ hiện phần đầu, mờ dần ở cuối, kèm "Xem thêm" / "Thu gọn" — để form
+ * đăng ký / khung nộp bài không bị đẩy xuống quá xa. Ngắn ⇒ hiện nguyên như cũ. Đo lại khi đổi bề rộng màn hình.
+ */
+export function LongContent({ html, className }: { html: string; className?: string }) {
+  const t = useT();
+  const wrap = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => setLong(el.scrollHeight > CLAMP_PX + CLAMP_SLACK_PX);   // scrollHeight = cao đủ, kể cả khi đang thu
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [html]);
+
+  function toggle() {
+    setOpen((o) => !o);
+    // Thu gọn khi đã kéo xuống giữa bài ⇒ đưa đầu bài về lại tầm mắt (nếu không, nút và phần dưới nhảy lên khuất).
+    if (open && wrap.current && wrap.current.getBoundingClientRect().top < 0) wrap.current.scrollIntoView({ block: 'start' });
+  }
+
+  const clamped = long && !open;
+  return (
+    <div ref={wrap} className="scroll-mt-[72px]">
+      <div className="relative">
+        <div ref={body} className={cn(className, clamped && 'overflow-hidden')} style={clamped ? { maxHeight: CLAMP_PX } : undefined}
+          dangerouslySetInnerHTML={{ __html: html }} />
+        {clamped && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white to-transparent" />}
+      </div>
+      {long && (
+        <button type="button" aria-expanded={open} onClick={toggle}
+          className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">
+          {open ? <>{t('Thu gọn')}<ChevronUp size={15} /></> : <>{t('Xem thêm')}<ChevronDown size={15} /></>}
+        </button>
+      )}
     </div>
   );
 }
