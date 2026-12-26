@@ -3,6 +3,9 @@
 /**
  * Chi tiết sự kiện phòng CTSV + form đăng ký.
  * Bố cục 2/3 + 1/3 (Polaris): trái = ảnh, mô tả, đăng ký; phải = tóm tắt (thời gian, địa điểm, hạn).
+ * Nội dung dài không đẩy việc cần làm xuống xa (26/12/2026): mô tả dài tự thu gọn (`LongContent`); khung tóm tắt
+ * (điện thoại: ở đầu trang) có nút đi thẳng tới việc cần làm (`jump`); đã có đăng ký ⇒ các khung việc lên trước
+ * ảnh bìa + mô tả.
  * Đăng ký: gửi mới · sửa khi còn Chờ duyệt · hủy trong thời gian đăng ký · đăng ký lại sau khi hủy.
  * Form nhiều phần (như Google Forms): mỗi phần một trang, Tiếp / Quay lại, đi theo rẽ nhánh của câu trả lời
  * (`sectionPath`); câu ở phần không đi qua không kiểm, không gửi (backend cũng bỏ).
@@ -13,18 +16,20 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import QRCode from 'react-qr-code';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, QrCode, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
+  AlertCircle, ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, CalendarDays, QrCode, CheckCircle2, Clock, FileText, Hourglass, Info, Loader2, Lock, MapPin,
   Paperclip, Pencil, Upload, X,
 } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { badge, notice, noticeIcon, subtle, ui } from '@/lib/ui';
 import { cn } from '@/lib/utils';
-import { Cover, MY_STATUS_BADGE, eventRange, hmdmy, sectionPath, timeLeft, useBlobUrl } from '@/components/volunteer';
+import { Cover, LongContent, MY_STATUS_BADGE, eventRange, hmdmy, sectionPath, timeLeft, useBlobUrl } from '@/components/volunteer';
 import { ProofBox } from '@/components/volunteer-proof';
 import type { VolunteerEventDetail, VolunteerFile, VolunteerQuestion, VolunteerSection } from '@/lib/types';
 
 const OTHER = '__other__';
+/** Chừa thanh đầu trang (ghim, cao 56 px) khi cuộn tới một khung. */
+const JUMP_MT = 'scroll-mt-[72px]';
 const RICH =
   'break-words text-[0.9rem] leading-relaxed text-ink ' +
   '[&_p]:mb-2 [&>*:last-child]:mb-0 [&_strong]:font-semibold [&_b]:font-semibold [&_em]:italic ' +
@@ -568,7 +573,7 @@ export default function VolunteerEventPage() {
   );
 
   const reportBox = rep && !editing && (
-    <section className={ui.card}>
+    <section id="sk-report" className={cn(ui.card, JUMP_MT)}>
       <div className={ui.cardHeader}>
         <h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" />{t('Bài thu hoạch')}</h2>
         {sub && <span className={cn(badge.base, STATE_BADGE[sub.state ?? ''] ?? badge.neutral)}>{t(sub.state_label)}</span>}
@@ -626,7 +631,7 @@ export default function VolunteerEventPage() {
   );
 
   const statusBox = reg && reg.status !== 'cancelled' && !editing && (
-    <section className={ui.card}>
+    <section id="sk-status" className={cn(ui.card, JUMP_MT)}>
       <div className={ui.cardHeader}>
         <h2 className={ui.sectionTitle}><CheckCircle2 size={16} className="text-slate-500" />{t('Đăng ký của sinh viên')}</h2>
         <span className={cn(badge.base, MY_STATUS_BADGE[reg.status])}>{t(reg.status_label)}</span>
@@ -698,7 +703,7 @@ export default function VolunteerEventPage() {
   );
 
   const form = showForm && (
-    <section className={ui.card} ref={formRef}>
+    <section id="sk-form" className={cn(ui.card, JUMP_MT)} ref={formRef}>
       <div className={ui.cardHeader}>
         <h2 className={ui.sectionTitle}><FileText size={16} className="text-slate-500" />{editing ? t('Sửa đăng ký') : t('Đăng ký tham gia')}</h2>
         {data.registration_closes_at && <span className="text-[0.78rem] text-muted">{t('Hạn {registrationClosesAt}', { registrationClosesAt: hmdmy(data.registration_closes_at) })}</span>}
@@ -780,6 +785,30 @@ export default function VolunteerEventPage() {
     </div>
   );
 
+  // Đã có đăng ký ⇒ việc cần làm (tiến độ, điểm danh, bài thu hoạch, minh chứng, đăng ký) lên trước; ảnh bìa + mô tả
+  // (đã đọc lúc đăng ký) xuống sau, có tiêu đề riêng cho dễ nhận ra.
+  const registered = !!reg && reg.status !== 'cancelled';
+  const proof = comp?.proof;
+  // Nút trong khung tóm tắt — đi thẳng tới việc cần làm lúc này (điện thoại: khung tóm tắt ở đầu trang).
+  const jump = editing ? null
+    : showForm ? { to: 'sk-form', label: t('Đăng ký tham gia') }
+    : proof?.can_submit ? { to: 'sk-proof', label: !proof.submission ? t('Nộp minh chứng')
+      : proof.submission.state === 'rejected' ? t('Nộp lại minh chứng') : t('Xem minh chứng') }
+    : rep?.can_submit ? { to: 'sk-report', label: sub?.state === 'revise' ? t('Sửa và nộp lại') : t('Làm bài thu hoạch') }
+    : registered ? { to: 'sk-status', label: t('Xem đăng ký của tôi') }
+    : null;
+  const about = (
+    <>
+      {data.cover_url && <Cover path={data.cover_url} className="aspect-video w-full rounded-lg border border-line" />}
+      {data.description && (
+        <section className={ui.card}>
+          {registered && <div className={ui.cardHeader}><h2 className={ui.sectionTitle}><Info size={16} className="text-slate-500" />{t('Thông tin sự kiện')}</h2></div>}
+          <div className="px-5 py-4"><LongContent html={data.description} className={RICH} /></div>
+        </section>
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-4">
       <Link href="/dashboard/su-kien" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} />{t('Sự kiện phòng CTSV')}</Link>
@@ -814,21 +843,24 @@ export default function VolunteerEventPage() {
                   <p className="font-medium text-ink">{data.auto_approve ? t('Tự động — gửi là được chọn') : t('Phòng CTSV xét duyệt')}</p>
                   {data.auto_approve && <p className="text-[0.78rem] text-muted">{data.capacity ? t('Theo thứ tự gửi đến khi đủ số lượng; sau đó vào danh sách chờ.') : t('Không giới hạn số lượng.')}</p>}</div></div>
             </div>
+            {jump && (
+              <div className="border-t border-line px-5 py-4">
+                <button type="button" className={cn(ui.btnPrimary, 'w-full')}
+                  onClick={() => document.getElementById(jump.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  {jump.label}<ArrowDown size={15} />
+                </button>
+              </div>
+            )}
           </section>
         </aside>
 
         <div className="min-w-0 space-y-4 lg:order-1">
-          {data.cover_url && <Cover path={data.cover_url} className="aspect-video w-full rounded-lg border border-line" />}
-          {data.description && (
-            <section className={ui.card}>
-              <div className="px-5 py-4"><div className={RICH} dangerouslySetInnerHTML={{ __html: data.description }} /></div>
-            </section>
-          )}
+          {!registered && about}
           {progressBox}
           {!qrFirst && attendanceBox}
           {reportBox}
-          {comp?.proof && !editing && <ProofBox eventId={eventId} proof={comp.proof}
-            onSaved={(d, message) => { setData(d); setFlash(message); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
+          {proof && !editing && <div id="sk-proof" className={JUMP_MT}><ProofBox eventId={eventId} proof={proof}
+            onSaved={(d, message) => { setData(d); setFlash(message); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /></div>}
           {statusBox}
           {reg?.status === 'cancelled' && !showForm && (
             <div className={cn(notice.base, notice.neutral)}><Info className={noticeIcon.neutral} /><p>{reg.cancel_request?.state === 'approved'
@@ -844,6 +876,7 @@ export default function VolunteerEventPage() {
           )}
           {form}
           {closedNotice}
+          {registered && about}
         </div>
       </div>
     </div>

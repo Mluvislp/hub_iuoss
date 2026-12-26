@@ -242,6 +242,8 @@ const dictionary: Dictionary = {
   '· nộp lại sẽ thay file cũ': '· resubmitting replaces the old files',
   'Nộp lại minh chứng': 'Resubmit proof',
   'Nộp minh chứng': 'Submit proof',
+  'Xem minh chứng': 'View proof',
+  'Thông tin sự kiện': 'Event information',
   'Hoàn thành đợt': 'Completing this session',
   'Đã hoàn thành': 'Completed',
   'Đã đạt {passed}/{total} bài.': '{passed}/{total} quizzes passed.',
