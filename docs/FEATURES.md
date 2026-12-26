@@ -21,7 +21,7 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 | `FEATURE_DIRECT_SUBMISSIONS` | `not IS_PRODUCTION` | `/dashboard/nap-giay-to/*`, `/api/submissions/*` |
 | `FEATURE_VOLUNTEER_EVENTS` | `not IS_PRODUCTION` | `/dashboard/su-kien/*`, `/api/volunteer-events/*` |
 | `FEATURE_CIVIC_ACTIVITIES` | `not IS_PRODUCTION` | `/dashboard/sinh-hoat-cong-dan/*`, `/api/civic/*`, khối SHCD trang chủ |
-| `FEATURE_OFFCAMPUS` | **tắt** | `/api/offcampus/*`; trang `/dashboard/khai-bao-ngoai-tru` tự đọc cờ (không qua `FEATURE_ROUTES`), tắt thì hiện thông báo + nút sang Khai báo địa chỉ, không có trong menu. Khám sức khỏe vẫn dùng form, không phụ thuộc cờ |
+| `FEATURE_OFFCAMPUS` | **tắt** | `/api/offcampus/*`; trang `/dashboard/khai-bao-ngoai-tru` tự đọc cờ (không qua `FEATURE_ROUTES`), tắt thì hiện thông báo + nút sang Thông tin cá nhân, không có trong menu. Khám sức khỏe vẫn dùng form, không phụ thuộc cờ |
 
 Giá trị thật trên prod/sandbox nằm ở `backend/.env` của từng môi trường — kiểm ở đó, đừng suy từ bảng này.
 Trang quản lý bên Dashboard không bị cờ Hub chặn (tạo đợt trước rồi mới bật).
@@ -58,7 +58,7 @@ quyền vào cổng**). "Quên mật khẩu" trỏ `https://ldap.hcmiu.edu.vn/iu
 |---|---|---|
 | Yêu cầu giấy tờ (6 loại, trao đổi, sửa lúc Chờ bổ sung, xem trước, hạn mức, mã `GT-`) | `core/documents.py`, `request_*.py` | `DOCUMENT_REQUESTS.md` |
 | Nạp giấy tờ trực tiếp (mã `NG-`) | `core/direct_submissions.py` | `DIRECT_SUBMISSIONS.md` |
-| Khai báo địa chỉ / ngoại trú · Thông tin cá nhân | `core/offcampus.py`, `core/personal_info.py` | `OFFCAMPUS.md` |
+| Thông tin cá nhân (gồm địa chỉ) · form địa chỉ của Khám sức khỏe / ngoại trú | `core/offcampus.py`, `core/personal_info.py` | `OFFCAMPUS.md` |
 | Khám sức khỏe | `core/health_check*.py` | `HEALTH_CHECK.md` |
 | Bằng THPT | `core/diploma.py` | `DIPLOMA.md` |
 | Lễ tốt nghiệp | `core/graduation.py` | `GRADUATION.md` |

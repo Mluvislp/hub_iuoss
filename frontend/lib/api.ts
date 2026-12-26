@@ -450,25 +450,12 @@ export const api = {
     submit(data: OffCampusSubmit): Promise<OffCampusResult> {
       return request('/offcampus/', { method: 'POST', body: JSON.stringify(data) });
     },
-    requestReopen(reason: string): Promise<{ ok: boolean; created: boolean; requested_at: string }> {
-      return request('/offcampus/request-reopen/', {
-        method: 'POST', body: JSON.stringify({ reason }),
-      });
-    },
   },
 
-  // Khai báo địa chỉ: cùng khuôn dữ liệu với ngoại trú, khác luật tạm trú.
+  // Bước khai địa chỉ của form Khám sức khỏe (dữ liệu dựng form nằm trong healthCheck.state).
   addressDeclaration: {
-    form(): Promise<OffCampusForm> {
-      return request('/address-declaration/');
-    },
     submit(data: OffCampusSubmit): Promise<OffCampusResult> {
       return request('/address-declaration/', { method: 'POST', body: JSON.stringify(data) });
-    },
-    requestReopen(reason: string): Promise<{ ok: boolean; created: boolean; requested_at: string }> {
-      return request('/address-declaration/request-reopen/', {
-        method: 'POST', body: JSON.stringify({ reason }),
-      });
     },
   },
 

@@ -4,22 +4,20 @@ Nghiệp vụ "Khai báo thông tin ngoại trú".
 Sinh viên khai lại địa chỉ thường trú + tạm trú theo danh mục hành chính 2025,
 đồng thời được đề xuất sửa CCCD / email cá nhân / số điện thoại.
 
-Tất cả ghi thẳng, không qua duyệt — đó là mục đích của tính năng (SV tự sửa
-dữ liệu cho dễ). Mỗi lần sửa thông tin cá nhân ghi một dòng nhật ký `cũ → mới`
-vào hub_profile_change_requests.
+Tất cả ghi thẳng, không qua duyệt. Mỗi lần sửa thông tin cá nhân ghi một dòng
+nhật ký `cũ → mới` vào hub_profile_change_requests.
 
 Hai biểu mẫu dùng chung module này, phân biệt bằng `mode`:
     MODE_OFFCAMPUS — "Khai báo ngoại trú" (tạm đóng 11/2026, sau cờ FEATURE_OFFCAMPUS).
-                     Vẫn là đường khai của trang Khám sức khỏe.
-    MODE_ADDRESS   — "Khai báo địa chỉ" cho toàn trường: tạm trú có 3 lựa chọn
+    MODE_ADDRESS   — phần khai địa chỉ trong form Khám sức khỏe: tạm trú có 3 lựa chọn
                      (TP.HCM / ngoài TP.HCM / không có tạm trú), "không có tạm trú"
-                     chọn được với MỌI thường trú.
+                     chọn được với MỌI thường trú. Ngoài form đó, SV sửa địa chỉ ở trang
+                     "Thông tin cá nhân", có duyệt (`personal_info.py`, từ 26/12/2026).
 Cả hai chung khoá "đã khai" (pc.TARGET_DECLARED) và vé mở lại — SV đã khai ngoại
 trú tính là đã khai địa chỉ. Khác nhau chỉ ở luật tạm trú và `source` ghi nhật ký.
 """
 
 from django.db import transaction
-from django.utils import timezone
 
 from students.models import ProfileChangeRequest, StudentAddress
 
@@ -42,7 +40,7 @@ _SOURCES = {
 }
 
 
-def _suggest_from_legacy(address):
+def suggest_from_legacy(address):
     """Gợi ý tỉnh/phường từ dòng địa chỉ cũ. CHỈ để prefill, không tự lưu.
 
     Thực đo trên dữ liệu nền: đoán được tỉnh ~72%, phường ~20% (cơ cấu 2025 đã
@@ -78,7 +76,7 @@ def _address_block(student, address_type):
 
     Đọc qua `get_effective()` — có bản chuẩn hoá (`*_STD`) thì lấy bản đó, không
     có mới lùi về bản nền. Thiếu bước này thì form đọc dòng nền (không mang mã
-    tỉnh/phường) rồi phải ĐOÁN lại bằng `_suggest_from_legacy()` — đoán đúng
+    tỉnh/phường) rồi phải ĐOÁN lại bằng `suggest_from_legacy()` — đoán đúng
     ~72% tỉnh, ~20% phường — trong khi mã chính xác nằm sẵn ở dòng bên cạnh.
 
     `declared_on` ở đây là mốc của chính dòng được chọn; còn mốc "đã khai hay
@@ -95,7 +93,7 @@ def _address_block(student, address_type):
         ),
         "declared_on": current.effective_from.isoformat()
         if current is not None and current.effective_from else None,
-        "prefill": _suggest_from_legacy(current),
+        "prefill": suggest_from_legacy(current),
     }
 
 
@@ -110,8 +108,8 @@ def is_declared(student):
 
 
 def lock_state(student):
-    """(bị khóa, ngày đã khai). Mỗi SV chỉ khai MỘT lần; muốn khai lại phải được
-    nhân viên cấp vé mở lại trên Dashboard.
+    """(bị khóa, ngày đã khai). Mỗi SV chỉ khai MỘT lần trong một vòng; nhân viên mở vòng
+    mới cho toàn trường trên Dashboard.
 
     Vé lưu ngay trong hub_profile_change_requests với target riêng, không cần
     thêm bảng/cột. Vé còn hiệu lực = status 'approved'; dùng xong chuyển
@@ -138,15 +136,11 @@ def build_prefill(student):
 
     locked, declared_on = lock_state(student)
     reopen = pc.active_reopen(student)
-    asked = pc.active_reopen_request(student)
 
     return {
         "locked": locked,
         "declared_on": declared_on.isoformat() if declared_on else None,
         "reopened": reopen is not None,
-        "reopen_requested": asked is not None,
-        "reopen_requested_at": timezone.localtime(asked.created_at).strftime("%d/%m/%Y")
-        if asked else None,
         "student": {
             "full_name": student.full_name or "",
             "student_code": student.current_student_code or "",
@@ -176,19 +170,6 @@ class DeclarationLocked(ValueError):
     """Đã khai rồi và chưa được nhân viên mở lại."""
 
 
-def request_reopen(student, reason=""):
-    """SV xin mở lại biểu mẫu. Chỉ có ý nghĩa khi form đang khóa."""
-    locked, _ = lock_state(student)
-    if not locked:
-        raise ValueError("Biểu mẫu của bạn đang mở, có thể khai lại ngay.")
-    request, created = pc.request_reopen(student, reason)
-    return {
-        "ok": True,
-        "created": created,
-        "requested_at": timezone.localtime(request.created_at).strftime("%d/%m/%Y"),
-    }
-
-
 @transaction.atomic
 def submit(student, data, *, mode=MODE_OFFCAMPUS):
     """Ghi một lần khai báo. Trả về dict tóm tắt kết quả.
@@ -201,8 +182,7 @@ def submit(student, data, *, mode=MODE_OFFCAMPUS):
         raise DeclarationLocked(
             "Bạn đã khai báo ngày "
             + (declared_on.strftime("%d/%m/%Y") if declared_on else "trước đó")
-            + ". Mỗi sinh viên chỉ khai một lần — cần sửa vui lòng liên hệ "
-            "phòng CTSV để được mở lại."
+            + ". Cần thay đổi, vui lòng cập nhật tại trang Thông tin cá nhân."
         )
 
     source = _SOURCES[mode]
@@ -327,6 +307,7 @@ def submit(student, data, *, mode=MODE_OFFCAMPUS):
     # Ghi xong mới tiêu vé — sai ở bất kỳ ô nào thì transaction rollback và vé
     # vẫn còn nguyên để SV nhập lại.
     pc.consume_reopen(student)
+    pc.cancel_pending_addresses(student)
 
     return {
         "ok": True,

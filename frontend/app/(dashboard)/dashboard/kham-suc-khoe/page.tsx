@@ -662,8 +662,8 @@ export default function HealthCheckPage() {
                 </h2>
                 <p className="text-xs text-muted mt-1">
                   {declarationLocked
-                    ? t('Thông tin đã khai báo ngoại trú, không chỉnh sửa tại đây.')
-                    : t('Thông tin gửi kèm đăng ký được ghi nhận là khai báo ngoại trú.')}
+                    ? t('Thông tin đã có trong hồ sơ, không chỉnh sửa tại đây. Cần thay đổi thì gửi tại trang Thông tin cá nhân.')
+                    : t('Thông tin gửi kèm đăng ký được ghi ngay vào hồ sơ.')}
                 </p>
               </div>
               <div className="px-6 py-5 space-y-7">
@@ -704,7 +704,7 @@ export default function HealthCheckPage() {
                       </p>
                       {declarationLocked ? (
                         <p className="mt-1">
-                          {t.rich('Địa chỉ đã khai không thuộc Thành phố Hồ Chí Minh. Cần cập nhật địa chỉ thì gửi yêu cầu chỉnh sửa tại <link>Khai báo địa chỉ</link>.', { link: (c) => <Link href="/dashboard/khai-bao-dia-chi" className="font-semibold underline">{c}</Link> })}
+                          {t.rich('Địa chỉ đã khai không thuộc Thành phố Hồ Chí Minh. Cần thay đổi thì gửi tại trang <link>Thông tin cá nhân</link>; phần này mở sau khi địa chỉ mới được duyệt.', { link: (c) => <Link href="/dashboard/thong-tin-ca-nhan" className="font-semibold underline">{c}</Link> })}
                         </p>
                       ) : (
                         <p className="mt-1">{t('Địa chỉ đang khai ở phần 1 không thuộc Thành phố Hồ Chí Minh.')}</p>

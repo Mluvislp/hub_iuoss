@@ -1,9 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import DeclarationPage from '../khai-bao-ngoai-tru/DeclarationPage';
-
-/* Khai báo địa chỉ toàn trường — thay Khai báo ngoại trú. Cùng dữ liệu và cùng khoá
-   "đã khai"; tạm trú có 3 lựa chọn (xem DeclarationForm.tsx, variant 'address'). */
+/* Khai báo địa chỉ đã gộp vào Thông tin cá nhân (26/12/2026) — giữ đường link cho thư cũ, bookmark. */
 export default function AddressDeclarationPage() {
-  return <DeclarationPage variant="address" />;
+  redirect('/dashboard/thong-tin-ca-nhan');
 }

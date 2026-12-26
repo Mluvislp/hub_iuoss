@@ -157,6 +157,15 @@ def is_declared_empty(address):
     )
 
 
+def is_abroad(address):
+    """Dòng do `save_foreign_address()` ghi: địa chỉ ở nước ngoài. Tên quốc gia nằm ở cột
+    `province`, không có mã tỉnh / phường (danh mục chỉ có đơn vị hành chính Việt Nam)."""
+    return bool(
+        address is not None and address.effective_from and not address.province_code
+        and (address.full_address or "").strip() and (address.province or "").strip()
+    )
+
+
 def format_address(address):
     """Chuỗi hiển thị.
 
@@ -344,6 +353,19 @@ def declare_empty(student, address_type, *, sequence_no=1, on_date=None):
         is_current=True,
         effective_from=today,
     )
+
+
+@transaction.atomic
+def save_foreign_address(student, address_type, *, country, street, sequence_no=1, on_date=None):
+    """Ghi địa chỉ ở nước ngoài. `country` = tên trong danh mục quốc tịch, caller đã kiểm."""
+    from .address_validators import clean_foreign_street  # tránh import vòng
+
+    street = clean_foreign_street(street)
+    row = declare_empty(student, address_type, sequence_no=sequence_no, on_date=on_date)
+    row.full_address = street
+    row.province = country
+    row.save(update_fields=["full_address", "province", "updated_at"])
+    return row
 
 
 def copy_address(student, *, from_type, to_type, sequence_no=1, on_date=None):

@@ -20,9 +20,9 @@ from datetime import date, datetime
 from django.db import transaction
 from django.utils import timezone
 
-from core import cccd_rules
+from core import address_service, address_validators, cccd_rules
 from students.models import (
-    Nationality, ProfileChangeRequest, StudentBankAccount, StudentContactPoint,
+    Nationality, ProfileChangeRequest, StudentAddress, StudentBankAccount, StudentContactPoint,
     StudentFamilyMember, StudentHighSchool, StudentIdentityDocument, VnEthnicity, VnProvince,
 )
 
@@ -493,12 +493,88 @@ def _clean_place_of_birth(value, student):
     return _clean_choice(value, _current_place_of_birth(student), VnProvince, "nơi sinh")
 
 
+# ── Địa chỉ thường trú, tạm trú ──────────────────────────────────────────────
+# Giá trị luôn đủ các khóa ADDRESS_FIELDS, đúng thứ tự này: lúc duyệt so nguyên chuỗi JSON.
+# `kind` rỗng = chưa có địa chỉ theo danh mục 2025; `legacy` khi đó là chữ của dòng cũ.
+
+VIETNAM_CODE = "VN"
+ADDRESS_FIELDS = ("kind", "street", "ward_code", "ward", "province_code", "province",
+                  "country", "legacy")
+IN_VIETNAM, ABROAD = "vn", "abroad"                          # thường trú
+IN_HCMC, OUTSIDE_HCMC, NO_TEMPORARY = "hcmc", "other", "none"   # tạm trú
+
+ADDRESS_KIND_LABELS = {
+    IN_VIETNAM: "Tại Việt Nam",
+    ABROAD: "Ở nước ngoài",
+    IN_HCMC: "Tại TP. Hồ Chí Minh",
+    OUTSIDE_HCMC: "Ngoài TP. Hồ Chí Minh",
+    NO_TEMPORARY: "Không có tạm trú",
+}
 
 
+def _address_value(**fields):
+    return {name: (fields.get(name) or "").strip() for name in ADDRESS_FIELDS}
 
 
+def _current_address(student, address_type):
+    row = address_service.get_effective(student, address_type)
+    if row is None:
+        return _address_value()
+    permanent = address_type in address_service.PERMANENT_TYPES
+    if not permanent and address_service.is_declared_empty(row):
+        return _address_value(kind=NO_TEMPORARY)
+    if permanent and address_service.is_abroad(row):
+        return _address_value(kind=ABROAD, street=row.full_address, country=row.province)
+    if row.province_code and row.ward_code and (row.full_address or "").strip():
+        if permanent:
+            kind = IN_VIETNAM
+        else:
+            kind = (IN_HCMC if row.province_code == address_service.HCMC_PROVINCE_CODE
+                    else OUTSIDE_HCMC)
+        return _address_value(kind=kind, street=row.full_address, ward_code=row.ward_code,
+                              ward=row.ward, province_code=row.province_code, province=row.province)
+    return _address_value(legacy=address_service.format_address(row))
 
 
+def _clean_address(value, student, address_type, kinds, label):
+    value = _require_dict({} if value is None else value, label)
+
+    def text(key):
+        return value[key].strip() if isinstance(value.get(key), str) else ""
+
+    kind = text("kind")
+    if kind not in kinds:
+        raise ChangeError(f"Chưa khai {label}.")
+    if kind == NO_TEMPORARY:
+        return _address_value(kind=kind)
+    try:
+        if kind == ABROAD:
+            country = catalog_row(Nationality, name=text("country"))
+            if country is None or country.code == VIETNAM_CODE:
+                raise ChangeError("Chưa chọn quốc gia.")
+            cleaned = _address_value(kind=kind, country=country.name,
+                                     street=address_validators.clean_foreign_street(text("street")))
+        else:
+            # "Tại TP.HCM": ép mã tỉnh ở đây, không tin giá trị trình duyệt gửi.
+            province_code = (address_service.HCMC_PROVINCE_CODE if kind == IN_HCMC
+                             else text("province_code"))
+            if kind == OUTSIDE_HCMC and province_code == address_service.HCMC_PROVINCE_CODE:
+                raise ChangeError("Tạm trú ngoài TP. Hồ Chí Minh thì chọn tỉnh/thành khác.")
+            province, ward = address_service.resolve_location(province_code, text("ward_code"))
+            cleaned = _address_value(
+                kind=kind, ward_code=ward.code, ward=ward.name,
+                province_code=province.code, province=province.name,
+                street=address_validators.clean_street(
+                    text("street"), province_name=province.name, ward_name=ward.name),
+            )
+    except (address_service.AddressError, address_validators.StreetError) as exc:
+        raise ChangeError(str(exc))
+
+    # Tên phường/tỉnh trong hồ sơ là bản chụp lúc ghi, có thể khác cách viết của danh mục hiện nay.
+    current = _current_address(student, address_type)
+    same = all(cleaned[key] == current[key]
+               for key in ("kind", "street", "ward_code", "province_code", "country"))
+    return current if same else cleaned
 
 
 def _describe_bank(v):
@@ -523,6 +599,25 @@ def _describe_high_school(v):
     return " · ".join(p for p in (v.get("school_name"), v.get("province")) if p)
 
 
+def _describe_address(v):
+    if v.get("kind") == NO_TEMPORARY:
+        return ADDRESS_KIND_LABELS[NO_TEMPORARY]
+    return ", ".join(p for p in (v.get("street"), v.get("ward"), v.get("province"),
+                                 v.get("country"), v.get("legacy")) if p)
+
+
+def _address_target(address_type, kinds, label):
+    return {
+        "label": label,
+        "shape": "json",       # ADDRESS_FIELDS
+        "approval": True,
+        "read": lambda s: _current_address(s, address_type),
+        "clean": lambda v, s: _clean_address(v, s, address_type, kinds, label[0].lower() + label[1:]),
+        "is_blank": lambda c: not (c or {}).get("kind"),
+        "describe": _describe_address,
+    }
+
+
 def _parent_target(relationship, label):
     return {
         "label": label,
@@ -536,7 +631,7 @@ def _parent_target(relationship, label):
 
 
 PERSONAL_TARGETS = {
-    # Ba cụm bắt buộc trên trang (`personal_info.REQUIRED_KEYS`).
+    # Bắt buộc trên trang (`personal_info.REQUIRED_KEYS`), như hai cụm địa chỉ bên dưới.
     "student.ethnicity": {
         "label": "Dân tộc",
         "shape": "scalar",
@@ -561,6 +656,11 @@ PERSONAL_TARGETS = {
         "clean": _clean_place_of_birth,
         "is_blank": lambda current: not current,
     },
+    # Hai cụm bắt buộc; duyệt đủ cả hai thì tính là đã khai địa chỉ (TARGET_DECLARED).
+    "address.permanent": _address_target(StudentAddress.TYPE_CURRENT_STD, (IN_VIETNAM, ABROAD),
+                                         "Địa chỉ thường trú"),
+    "address.temporary": _address_target(StudentAddress.TYPE_TEMPORARY_STD,
+                                         (IN_HCMC, OUTSIDE_HCMC, NO_TEMPORARY), "Địa chỉ tạm trú"),
     "bank.account": {
         "label": "Tài khoản ngân hàng",
         "shape": "json",       # {bank_name, account_number, branch_address}
@@ -586,10 +686,11 @@ PERSONAL_TARGETS = {
 }
 
 ALL_TARGETS = {**CHANGE_TARGETS, **PERSONAL_TARGETS}
+ADDRESS_TARGETS = ("address.permanent", "address.temporary")
 
 
-# Vé "mở lại form khai báo" do nhân viên cấp. Không phải một đề xuất sửa field
-# nên KHÔNG nằm trong CHANGE_TARGETS — sinh viên không thể tự tạo qua API.
+# Vé khai lại địa chỉ, nhân viên cấp cho toàn trường khi mở một vòng khai mới. Không phải
+# một đề xuất sửa field nên KHÔNG nằm trong CHANGE_TARGETS — sinh viên không tự tạo được.
 #   status='approved'  = vé còn hiệu lực
 #   status='cancelled' = vé đã dùng (SV khai lại xong)
 TARGET_REOPEN = "declaration.offcampus"
@@ -610,6 +711,16 @@ def consume_reopen(student):
         ProfileChangeRequest.objects
         .filter(student=student, target=TARGET_REOPEN,
                 status=ProfileChangeRequest.STATUS_APPROVED)
+        .update(status=ProfileChangeRequest.STATUS_CANCELLED)
+    )
+
+
+def cancel_pending_addresses(student):
+    """SV vừa khai thẳng địa chỉ (Khám sức khỏe): địa chỉ gửi duyệt trước đó hết ý nghĩa."""
+    return (
+        ProfileChangeRequest.objects
+        .filter(student=student, target__in=ADDRESS_TARGETS,
+                status=ProfileChangeRequest.STATUS_PENDING)
         .update(status=ProfileChangeRequest.STATUS_CANCELLED)
     )
 
@@ -732,12 +843,6 @@ def read_profile(student):
     return out
 
 
-# ── Sinh viên xin mở lại form ────────────────────────────────────────────────
-# Khác TARGET_REOPEN (vé do nhân viên cấp): đây là ĐỀ NGHỊ do SV gửi, nằm chờ ở
-# trạng thái pending cho tới khi nhân viên mở lại hoặc từ chối.
-TARGET_REOPEN_REQUEST = "declaration.reopen_request"
-
-
 # ── Dấu mốc "sinh viên đã hoàn tất khai báo ngoại trú" ────────────────────────
 #
 # ⚠️ BẢN SAO — sửa ở đây phải sửa luôn dashboard_iuoss/students/profile_changes.py
@@ -794,32 +899,3 @@ def declared_on(student):
         return datetime.strptime(row.new_value, "%Y-%m-%d").date()
     except (ValueError, TypeError):
         return row.created_at.date() if row.created_at else None
-
-
-def active_reopen_request(student):
-    return (
-        ProfileChangeRequest.objects
-        .filter(student=student, target=TARGET_REOPEN_REQUEST,
-                status=ProfileChangeRequest.STATUS_PENDING)
-        .order_by("-id").first()
-    )
-
-
-@transaction.atomic
-def request_reopen(student, reason=""):
-    """SV bấm "Yêu cầu chỉnh sửa lại". Idempotent: đã gửi rồi thì cập nhật lý do."""
-    existing = active_reopen_request(student)
-    if existing:
-        if reason:
-            existing.review_note = reason.strip()[:255]
-            existing.save(update_fields=["review_note", "updated_at"])
-        return existing, False
-    return ProfileChangeRequest.objects.create(
-        student=student,
-        target=TARGET_REOPEN_REQUEST,
-        old_value=None,
-        new_value="request",
-        source=ProfileChangeRequest.SOURCE_OFFCAMPUS,
-        status=ProfileChangeRequest.STATUS_PENDING,
-        review_note=(reason or "").strip()[:255] or None,
-    ), True

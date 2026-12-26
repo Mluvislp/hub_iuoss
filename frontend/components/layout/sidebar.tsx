@@ -6,7 +6,6 @@ import Link from 'next/link';
 import {
   LayoutDashboard,
   FilePlus2,
-  Home,
   LogOut,
   ShieldCheck,
   X,
@@ -52,8 +51,6 @@ const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     label: 'Hồ sơ của tôi',
     items: [
       featureItem('personal_info'),
-      // Khai báo ngoại trú tạm đóng (11/2026) — link cũ hiện thông báo dẫn sang đây.
-      { href: '/dashboard/khai-bao-dia-chi', icon: Home, label: 'Khai báo địa chỉ' },
       { href: '/dashboard/bao-hiem-y-te', icon: ShieldCheck, label: 'Bảo hiểm y tế' },
       featureItem('tuition_waiver'),
       featureItem('civic_activities'),

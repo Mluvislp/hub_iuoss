@@ -10,14 +10,15 @@ import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/li
 import { ReadonlyField } from '@/components/editable-field';
 import SearchableSelect, { type SelectOption } from '@/components/searchable-select';
 import type {
-  BankAccountValue, CitizenIdValue, HighSchoolValue, ParentStatus, ParentValue, PersonalInfoData,
-  PersonalInfoGroup, PersonalInfoKey, PersonalInfoValue, Province,
+  BankAccountValue, CitizenIdValue, HighSchoolValue, ParentStatus, ParentValue, PersonalAddressValue,
+  PersonalInfoData, PersonalInfoGroup, PersonalInfoKey, PersonalInfoValue, Province,
 } from '@/lib/types';
+import AddressEdit, { addressSignature, blankAddressDraft, EMPTY_ADDRESS, isAddressKey } from './AddressEdit';
 
 /* Mọi cụm sửa được đều gửi Phòng Công tác Sinh viên duyệt (kể cả khai lần đầu).
    Cụm đang chờ duyệt bị khóa; cụm bị từ chối mở sẵn với giá trị đã gửi để sửa lại.
-   Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh là bắt buộc: còn trống thì backend
-   không nhận lần gửi nào. */
+   Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh, hai địa chỉ là bắt buộc: còn trống
+   thì backend không nhận lần gửi nào. */
 
 type Drafts = Partial<Record<PersonalInfoKey, PersonalInfoValue>>;
 
@@ -32,9 +33,14 @@ const EMPTY: Record<PersonalInfoKey, PersonalInfoValue> = {
   father: { status: '', full_name: '', phone: '', email: '', occupation: '' },
   mother: { status: '', full_name: '', phone: '', email: '', occupation: '' },
   high_school: { province: '', school_name: '' },
+  permanent_address: EMPTY_ADDRESS,
+  temporary_address: EMPTY_ADDRESS,
 };
 
-function same(a: PersonalInfoValue | undefined, b: PersonalInfoValue | undefined): boolean {
+function same(k: PersonalInfoKey, a: PersonalInfoValue | undefined, b: PersonalInfoValue | undefined): boolean {
+  if (isAddressKey(k) && a && b) {
+    return addressSignature(a as PersonalAddressValue) === addressSignature(b as PersonalAddressValue);
+  }
   const norm = (v: PersonalInfoValue | undefined) =>
     typeof v === 'string' || v === undefined
       ? (v ?? '').trim()
@@ -47,6 +53,7 @@ function initialDrafts(groups: PersonalInfoGroup[]): Drafts {
   for (const g of groups) {
     if (g.pending) continue;
     if (g.rejection) d[g.key] = g.rejection.value;
+    else if (g.is_blank && isAddressKey(g.key)) d[g.key] = blankAddressDraft(g);
     else if (g.is_blank) d[g.key] = typeof g.value === 'string' ? g.value : { ...EMPTY[g.key] as object, ...g.value as object } as PersonalInfoValue;
   }
   return d;
@@ -207,12 +214,32 @@ function LockedView({ k, value, choices }: {
         </div>
       );
     }
+    case 'permanent_address':
+    case 'temporary_address': {
+      const v = value as PersonalAddressValue;
+      if (v.kind === 'none') return <LockedRow label={t('Nơi tạm trú')} value={t('Không có tạm trú')} />;
+      if (v.kind === '') return <LockedRow label={t('Địa chỉ cũ')} value={v.legacy} />;
+      return (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {v.kind === 'abroad' ? (
+            <LockedRow label={t('Quốc gia')}
+                       value={choices.nationality.find((o) => o.value === v.country)?.label ?? v.country} />
+          ) : (
+            <>
+              <LockedRow label={t('Tỉnh / Thành phố')} value={v.province} />
+              <LockedRow label={t('Phường / Xã')} value={v.ward} />
+            </>
+          )}
+          <div className="sm:col-span-2 min-w-0"><LockedRow label={t('Địa chỉ chi tiết')} value={v.street} /></div>
+        </div>
+      );
+    }
   }
 }
 
 // ── Ô nhập khi mở ────────────────────────────────────────────────────────────
 
-function EditView({ k, value, current, onChange, choices, provinces, bankSuggestions }: {
+function EditView({ k, value, current, onChange, choices, provinces, bankSuggestions, hcmcCode }: {
   k: PersonalInfoKey;
   value: PersonalInfoValue;
   /** Giá trị đang có trong hồ sơ. */
@@ -221,9 +248,17 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
   choices: Record<ChoiceKey, SelectOption[]>;
   provinces: Province[];
   bankSuggestions: string[];
+  hcmcCode: string;
 }) {
   const t = useT();
   switch (k) {
+    case 'permanent_address':
+    case 'temporary_address':
+      return (
+        <AddressEdit k={k} value={value as PersonalAddressValue} onChange={onChange} provinces={provinces}
+                     legacy={(current as PersonalAddressValue).legacy} hcmcCode={hcmcCode}
+                     countries={choices.nationality.filter((o) => o.hint !== 'VN')} />
+      );
     case 'ethnicity':
     case 'nationality':
     case 'place_of_birth': {
@@ -358,7 +393,9 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
 
 // ── Một cụm ──────────────────────────────────────────────────────────────────
 
-function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, choices, provinces, bankSuggestions }: {
+function GroupBlock({
+  group, draft, error, onOpen, onCancel, onChange, choices, provinces, bankSuggestions, hcmcCode,
+}: {
   group: PersonalInfoGroup;
   draft: PersonalInfoValue | undefined;
   error?: string;
@@ -368,10 +405,11 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, choices, 
   choices: Record<ChoiceKey, SelectOption[]>;
   provinces: Province[];
   bankSuggestions: string[];
+  hcmcCode: string;
 }) {
   const t = useT();
   const open = draft !== undefined;
-  const changed = open && !same(draft, group.value);
+  const changed = open && !same(group.key, draft, group.value);
   // Hồ sơ trống ⇒ không có giá trị gốc để quay về, cụm luôn mở.
   const canCancel = open && !group.is_blank;
 
@@ -407,7 +445,7 @@ function GroupBlock({ group, draft, error, onOpen, onCancel, onChange, choices, 
         </>
       ) : open ? (
         <EditView k={group.key} value={draft} current={group.value} onChange={onChange} choices={choices}
-                  provinces={provinces} bankSuggestions={bankSuggestions} />
+                  provinces={provinces} bankSuggestions={bankSuggestions} hcmcCode={hcmcCode} />
       ) : (
         <LockedView k={group.key} value={group.value} choices={choices} />
       )}
@@ -436,6 +474,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const SECTIONS: { title: string; keys: PersonalInfoKey[] }[] = [
   { title: 'Lý lịch', keys: ['ethnicity', 'nationality', 'place_of_birth'] },
   { title: 'Liên hệ và giấy tờ', keys: ['personal_email', 'mobile_phone', 'citizen_id'] },
+  { title: 'Địa chỉ', keys: ['permanent_address', 'temporary_address'] },
   { title: 'Tài khoản ngân hàng', keys: ['bank_account'] },
   { title: 'Gia đình', keys: ['father', 'mother'] },
   { title: 'Trường THPT', keys: ['high_school'] },
@@ -475,7 +514,7 @@ export default function PersonalInfoPage() {
     const out: Drafts = {};
     for (const [k, v] of Object.entries(drafts) as [PersonalInfoKey, PersonalInfoValue][]) {
       const g = byKey[k];
-      if (g && !g.pending && !same(v, g.value)) out[k] = v;
+      if (g && !g.pending && !same(k, v, g.value)) out[k] = v;
     }
     return out;
   }, [drafts, byKey]);
@@ -579,6 +618,7 @@ export default function PersonalInfoPage() {
               choices={choices}
               provinces={provinces}
               bankSuggestions={data.bank_suggestions}
+              hcmcCode={data.hcmc_province_code}
             />
           ))}
         </Section>

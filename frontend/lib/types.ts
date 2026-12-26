@@ -558,14 +558,11 @@ export interface OffCampusField {
 }
 
 export interface OffCampusForm {
-  /** Đã khai rồi và chưa được phòng CTSV mở lại → form chỉ xem */
+  /** Đã khai rồi → form chỉ xem; sửa ở trang Thông tin cá nhân */
   locked: boolean;
   declared_on: string | null;
   /** Đang có vé mở lại → khai được thêm một lần */
   reopened: boolean;
-  /** SV đã bấm "yêu cầu chỉnh sửa lại", đang chờ CTSV xử lý */
-  reopen_requested: boolean;
-  reopen_requested_at: string | null;
   student: {
     full_name: string;
     student_code: string;
@@ -1266,10 +1263,27 @@ export interface HighSchoolValue { province: string; school_name: string }
 export type PersonalInfoKey =
   | 'ethnicity' | 'nationality' | 'place_of_birth'
   | 'personal_email' | 'mobile_phone' | 'citizen_id' | 'bank_account'
-  | 'father' | 'mother' | 'high_school';
+  | 'father' | 'mother' | 'high_school' | 'permanent_address' | 'temporary_address';
+
+/** Thường trú: `vn` | `abroad`; tạm trú: `hcmc` | `other` | `none`. Rỗng = chưa có địa chỉ theo danh mục 2025. */
+export type AddressKind = '' | 'vn' | 'abroad' | 'hcmc' | 'other' | 'none';
+
+export interface PersonalAddressValue {
+  kind: AddressKind;
+  street: string;
+  ward_code: string;
+  ward: string;
+  province_code: string;
+  province: string;
+  /** Tên quốc gia theo danh mục quốc tịch — chỉ khi `kind` = `abroad`. */
+  country: string;
+  /** Chữ của địa chỉ cũ (trước 2025), chỉ để đối chiếu. */
+  legacy: string;
+}
 
 /** Chuỗi với ô đơn (dân tộc, quốc tịch, nơi sinh, email, SĐT), object với cụm nhiều ô. */
-export type PersonalInfoValue = string | CitizenIdValue | BankAccountValue | ParentValue | HighSchoolValue;
+export type PersonalInfoValue =
+  string | CitizenIdValue | BankAccountValue | ParentValue | HighSchoolValue | PersonalAddressValue;
 
 export interface PersonalInfoGroup {
   key: PersonalInfoKey;
@@ -1280,6 +1294,8 @@ export interface PersonalInfoGroup {
   pending: { value: PersonalInfoValue; submitted_at: string } | null;
   /** Lần gửi gần nhất bị từ chối ⇒ cụm mở sẵn với giá trị đã gửi để sửa lại. */
   rejection: { value: PersonalInfoValue; note: string; reviewed_at: string | null } | null;
+  /** Hai mục địa chỉ khi hồ sơ chưa có: tỉnh / phường / số nhà đoán từ địa chỉ cũ, để điền trước. */
+  suggestion?: { province_code: string; ward_code: string; street: string };
 }
 
 export interface PersonalInfoData {
@@ -1289,8 +1305,9 @@ export interface PersonalInfoData {
   };
   groups: PersonalInfoGroup[];
   bank_suggestions: string[];
-  /** Giá trị chọn được của ba mục bắt buộc; gửi lên đúng `name`. */
+  /** Giá trị chọn được từ danh mục; gửi lên đúng `name`. */
   options: { ethnicity: string[]; nationality: { code: string; name: string }[]; place_of_birth: string[] };
+  hcmc_province_code: string;
   sent?: number;
 }
 
