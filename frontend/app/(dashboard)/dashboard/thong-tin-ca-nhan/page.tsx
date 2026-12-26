@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertCircle, Check, ChevronRight, Clock, Loader2, Lock, PencilLine, RotateCcw, UserRound } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
-import { ui, badge } from '@/lib/ui';
+import { ui, badge, notice as noticeBox, noticeIcon } from '@/lib/ui';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
 import { ReadonlyField } from '@/components/editable-field';
 import SearchableSelect, { type SelectOption } from '@/components/searchable-select';
@@ -17,8 +17,8 @@ import AddressEdit, { addressSignature, blankAddressDraft, EMPTY_ADDRESS, isAddr
 
 /* Mọi cụm sửa được đều gửi Phòng Công tác Sinh viên duyệt (kể cả khai lần đầu).
    Cụm đang chờ duyệt bị khóa; cụm bị từ chối mở sẵn với giá trị đã gửi để sửa lại.
-   Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh, hai địa chỉ là bắt buộc: còn trống
-   thì backend không nhận lần gửi nào. */
+   Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh, hai địa chỉ là bắt buộc: còn thiếu
+   hoặc ngoài danh mục hiện hành thì backend không nhận lần gửi nào. */
 
 type Drafts = Partial<Record<PersonalInfoKey, PersonalInfoValue>>;
 
@@ -263,13 +263,9 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
     case 'nationality':
     case 'place_of_birth': {
       const text = CHOICE_TEXT[k];
-      const old = current as string;
-      // Hồ sơ cũ có tên ngoài danh mục (tỉnh trước sáp nhập): vẫn chọn lại được.
-      const options = old && !choices[k].some((o) => o.value === old)
-        ? [{ value: old, label: old }, ...choices[k]] : choices[k];
       return (
         <Field label={t(text.label)} required>
-          <SearchableSelect value={value as string} onChange={onChange} options={options}
+          <SearchableSelect value={value as string} onChange={onChange} options={choices[k]}
                             placeholder={t(text.placeholder)} searchPlaceholder={t(text.search)} />
           {text.hint && <p className="mt-1.5 text-[0.75rem] text-muted">{t(text.hint)}</p>}
         </Field>
@@ -420,6 +416,9 @@ function GroupBlock({
           <span className="text-[0.9rem] font-semibold text-ink">{t(group.label)}</span>
           {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>}
           {changed && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
+          {group.required && group.is_blank && !group.pending && !changed && (
+            <span className={cn(badge.base, badge.neutral)}>{t('Bắt buộc')}</span>
+          )}
         </div>
         {!group.pending && (open
           ? canCancel && (
@@ -444,8 +443,17 @@ function GroupBlock({
           </p>
         </>
       ) : open ? (
-        <EditView k={group.key} value={draft} current={group.value} onChange={onChange} choices={choices}
-                  provinces={provinces} bankSuggestions={bankSuggestions} hcmcCode={hcmcCode} />
+        <>
+          {group.legacy && (
+            <p className="mb-3 rounded-lg border border-line bg-surface-subtle px-4 py-2.5 text-meta text-ink">
+              {t.rich('Giá trị cũ trong hồ sơ: <b>{legacy}</b>. Cần chọn lại theo danh mục hiện hành.', {
+                legacy: group.legacy, b: (c) => <b className="font-semibold">{c}</b>,
+              })}
+            </p>
+          )}
+          <EditView k={group.key} value={draft} current={group.value} onChange={onChange} choices={choices}
+                    provinces={provinces} bankSuggestions={bankSuggestions} hcmcCode={hcmcCode} />
+        </>
       ) : (
         <LockedView k={group.key} value={group.value} choices={choices} />
       )}
@@ -572,6 +580,7 @@ export default function PersonalInfoPage() {
   };
 
   const r = data.readonly;
+  const missing = data.groups.filter((g) => g.required && g.is_blank && !g.pending);
 
   return (
     <div className="max-w-[860px] space-y-4 pb-24">
@@ -603,6 +612,17 @@ export default function PersonalInfoPage() {
           {t('Thông tin trên không chỉnh sửa được tại đây. Các mục bên dưới gửi Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')}
         </p>
       </section>
+
+      {missing.length > 0 && (
+        <div className={cn(noticeBox.base, noticeBox.warning)}>
+          <AlertCircle className={noticeIcon.warning} />
+          <p>
+            {t.rich('Lý lịch và Địa chỉ là thông tin bắt buộc, khai theo danh mục hiện hành. Còn thiếu: <b>{items}</b>. Khai đủ các mục này mới gửi được thay đổi ở những mục khác.', {
+              items: missing.map((g) => t(g.label)).join(', '), b: (c) => <b className="font-semibold">{c}</b>,
+            })}
+          </p>
+        </div>
+      )}
 
       {SECTIONS.map((s) => (
         <Section key={s.title} title={t(s.title)}>

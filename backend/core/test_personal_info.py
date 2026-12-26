@@ -37,7 +37,7 @@ class PersonalInfoApiTests(TestCase):
             date_of_birth=date(2002, 5, 1),
             # Đúng kiểu dữ liệu cũ: chữ thô khác danh mục, tỉnh trước sáp nhập.
             ethnicity="01_Kinh", nationality="Viet nam", nationality_code="VN",
-            place_of_birth="Tỉnh Bình Định",
+            place_of_birth="Tỉnh Gia Lai",
         )
         StudentContactPoint.objects.create(
             student=cls.student, contact_type=StudentContactPoint.TYPE_MOBILE_PHONE,
@@ -133,7 +133,7 @@ class PersonalInfoApiTests(TestCase):
         data = self.client.get("/api/personal-info/").json()
         self.assertEqual(self.group(data, "ethnicity")["value"], "Kinh")
         self.assertEqual(self.group(data, "nationality")["value"], "VIỆT NAM")
-        self.assertEqual(self.group(data, "place_of_birth")["value"], "Tỉnh Bình Định")
+        self.assertEqual(self.group(data, "place_of_birth")["value"], "Tỉnh Gia Lai")
         self.assertEqual(data["options"]["ethnicity"], ["Kinh", "Hoa", "Người nước ngoài"])
         self.assertIn({"code": "VN", "name": "VIỆT NAM"}, data["options"]["nationality"])
         self.assertEqual(data["options"]["place_of_birth"],
@@ -145,7 +145,7 @@ class PersonalInfoApiTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.json()["errors"], {"nationality": "Chưa chọn quốc tịch.",
                                                  "place_of_birth": "Chưa chọn nơi sinh."})
-        self.assertEqual(resp.json()["detail"], "Mục bắt buộc còn trống: Quốc tịch, Nơi sinh.")
+        self.assertEqual(resp.json()["detail"], "Mục bắt buộc còn thiếu: Quốc tịch, Nơi sinh.")
         self.assertFalse(ProfileChangeRequest.objects.exists())
 
     def test_required_items_sent_then_pending_unblocks(self):
@@ -167,7 +167,7 @@ class PersonalInfoApiTests(TestCase):
             self.assertIn("không có trong danh mục", self.post({key: value}).json()["errors"][key])
 
     def test_same_value_in_another_spelling_is_not_a_change(self):
-        resp = self.post({"ethnicity": "Kinh", "nationality": "VIỆT NAM", "place_of_birth": "Tỉnh Bình Định"})
+        resp = self.post({"ethnicity": "Kinh", "nationality": "VIỆT NAM", "place_of_birth": "Tỉnh Gia Lai"})
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(ProfileChangeRequest.objects.exists())
 
@@ -175,6 +175,34 @@ class PersonalInfoApiTests(TestCase):
         for raw in ("#N/A", "(Không)", ""):
             self.blank(place_of_birth=raw)
             self.assertTrue(self.group(self.client.get("/api/personal-info/").json(), "place_of_birth")["is_blank"])
+
+    def test_old_province_counts_as_missing(self):
+        """Nơi sinh ghi tên tỉnh đã sáp nhập: phải chọn lại theo danh mục, chưa chọn thì không gửi được mục khác."""
+        self.blank(place_of_birth="Tỉnh Bình Định")
+        g = self.group(self.client.get("/api/personal-info/").json(), "place_of_birth")
+        self.assertEqual((g["value"], g["is_blank"], g["required"], g["legacy"]),
+                         ("", True, True, "Tỉnh Bình Định"))
+        resp = self.post({"personal_email": "a@gmail.com"})
+        self.assertEqual(resp.json()["errors"], {"place_of_birth": "Chưa chọn nơi sinh."})
+        # Gửi lại đúng tên cũ không được tính là đã khai.
+        resp = self.post({"personal_email": "a@gmail.com", "place_of_birth": "Tỉnh Bình Định"})
+        self.assertEqual(resp.json()["errors"], {"place_of_birth": "Nơi sinh không có trong danh mục."})
+        self.assertFalse(ProfileChangeRequest.objects.exists())
+        self.assertEqual(self.post({"personal_email": "a@gmail.com", "place_of_birth": "Tỉnh Gia Lai"}).json()["sent"], 2)
+
+    def test_province_that_only_changed_level_is_standard(self):
+        self.blank(place_of_birth="Tỉnh Hồ Chí Minh")
+        g = self.group(self.client.get("/api/personal-info/").json(), "place_of_birth")
+        self.assertEqual((g["value"], g["is_blank"], g["legacy"]), ("Thành phố Hồ Chí Minh", False, ""))
+        self.assertEqual(self.post({"personal_email": "a@gmail.com"}).status_code, 200)
+
+    def test_rejected_required_item_blocks_again(self):
+        self.blank(place_of_birth=None)
+        self.assertEqual(self.post({"place_of_birth": "Tỉnh Gia Lai"}).status_code, 200)
+        self.assertEqual(self.post({"personal_email": "a@gmail.com"}).status_code, 200)      # đang chờ duyệt
+        ProfileChangeRequest.objects.update(status=ProfileChangeRequest.STATUS_REJECTED)
+        self.assertEqual(self.post({"personal_email": "a@gmail.com"}).json()["errors"],
+                         {"place_of_birth": "Chưa chọn nơi sinh."})
 
     def test_foreigner_ethnicity_needs_foreign_nationality(self):
         self.assertIn("ethnicity", self.post({"ethnicity": "Người nước ngoài"}).json()["errors"])
@@ -239,7 +267,7 @@ class PersonalInfoApiTests(TestCase):
         self.assertEqual(resp.json()["errors"], {"permanent_address": "Chưa khai địa chỉ thường trú.",
                                                  "temporary_address": "Chưa khai địa chỉ tạm trú."})
         self.assertEqual(resp.json()["detail"],
-                         "Mục bắt buộc còn trống: Địa chỉ thường trú, Địa chỉ tạm trú.")
+                         "Mục bắt buộc còn thiếu: Địa chỉ thường trú, Địa chỉ tạm trú.")
         resp = self.post({
             "permanent_address": {"kind": "vn", "province_code": "52", "ward_code": "21600", "street": "12 Lê Lợi"},
             "temporary_address": {"kind": "none"}, "personal_email": "a@gmail.com"})
