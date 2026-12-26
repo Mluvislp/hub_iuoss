@@ -22,6 +22,8 @@ interface Props {
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  /** Ô đang lỗi: viền đỏ. */
+  invalid?: boolean;
   id?: string;
 }
 
@@ -55,6 +57,7 @@ export default function SearchableSelect({
   searchPlaceholder = 'Gõ để tìm...',
   emptyText = 'Không tìm thấy kết quả nào',
   disabled = false,
+  invalid = false,
   id,
 }: Props) {
   const t = useT();
@@ -135,8 +138,10 @@ export default function SearchableSelect({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-invalid={invalid || undefined}
         className={cn(
           ui.input,
+          invalid && cn(ui.inputError, 'border-danger'),
           'flex items-center justify-between gap-2 text-left',
           disabled && 'cursor-not-allowed bg-surface-subtle text-muted',
           !selected && !disabled && 'text-muted',

@@ -71,7 +71,7 @@ export default function AddressFields({
               aria-describedby={errors.province ? `${idPrefix}-province-error` : undefined}
               value={value.provinceCode}
               onChange={(e) => onChange({ ...value, provinceCode: e.target.value, wardCode: '' })}
-              className={cn(ui.input, 'bg-white', errors.province && 'border-danger-line')}
+              className={cn(ui.input, 'bg-white', errors.province && cn(ui.inputError, 'border-danger'))}
             >
               <option value="">{t('— Chọn tỉnh/thành —')}</option>
               {provinces.map((p) => (
@@ -98,7 +98,7 @@ export default function AddressFields({
             className={cn(
               ui.input,
               'bg-white disabled:bg-surface-subtle disabled:text-faint',
-              errors.ward && 'border-danger-line',
+              errors.ward && cn(ui.inputError, 'border-danger'),
             )}
           >
             <option value="">
@@ -125,7 +125,7 @@ export default function AddressFields({
           maxLength={255}
           placeholder={t(STREET_PLACEHOLDER)}
           onChange={(e) => onChange({ ...value, street: e.target.value })}
-          className={cn(ui.input, errors.street && 'border-danger-line')}
+          className={cn(ui.input, errors.street && cn(ui.inputError, 'border-danger'))}
         />
         {errors.street ? (
           <p id={`${idPrefix}-street-error`} className="mt-1 text-xs text-danger-text">{t(errors.street)}</p>

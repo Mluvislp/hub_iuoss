@@ -27,6 +27,7 @@ mature, institutional. Có điểm nhấn thương hiệu (xanh) và thân thi�
 ## Khuôn mẫu component
 - **Card**: `ui.card` + header `ui.cardHeader` (title `ui.sectionTitle` kèm 1 icon `accentIcon[...]`). KHÔNG thêm dải màu trên đỉnh card (`border-t-primary` đã bỏ 16/10/2026).
 - **Badge trạng thái**: `cn(badge.base, badge.<variant>)`. pending=warning, processing=info, done=success, rejected=danger, "Đang học"=success.
+- **Gửi form bị thiếu / sai** (mẫu: `thong-tin-ca-nhan`): cụm có lỗi viền `border-danger` + số mục cần bổ sung ở đầu cụm; ô lỗi `ui.inputError` + câu lỗi ngay dưới ô; thanh gửi vạch trái đỏ, liệt kê tên mục, bấm tên thì cuộn tới ô. Đỏ chỉ hiện sau khi bấm gửi, nhập đủ mục nào tự hết mục đó.
 - **Button**: chính = `ui.btnPrimary` (blue, h-40, radius 8); phụ = `ui.btnSecondary` (viền, chữ blue) / `ui.btnGhost` (text). Action phụ trong bảng dùng `btnSecondary` (có viền), không để text trần.
 - **Bảng**: header `bg-[#f8fafc]` + `text-muted` label thường (không uppercase tracking-widest); row `border-b border-line2` + `hover:bg-[#f9fafb]`; mục đích dài `line-clamp-2` + `title`.
 - **Definition list** (thông tin hành chính): `ui.dtRow`; giá trị trống → `italic text-slate-400` "Chưa cập nhật" / "—".
