@@ -95,6 +95,8 @@ const dictionary: Dictionary = {
   'Tìm quốc gia…': 'Search countries…',
   'Tỉnh/thành đã sáp nhập: chọn theo tên hiện hành.': 'For provinces that have been merged, choose the current name.',
   'Liên hệ và giấy tờ': 'Contact and ID',
+  'Lý lịch và Địa chỉ là thông tin bắt buộc, khai theo danh mục hiện hành. Còn thiếu: <b>{items}</b>. Khai đủ các mục này mới gửi được thay đổi ở những mục khác.': 'Background and Address are required and must follow the current official lists. Still missing: <b>{items}</b>. You can only send changes to other items once these are filled in.',
+  'Giá trị cũ trong hồ sơ: <b>{legacy}</b>. Cần chọn lại theo danh mục hiện hành.': 'Previous value on record: <b>{legacy}</b>. Please choose again from the current list.',
   'Địa chỉ': 'Address',
   'Nơi tạm trú': 'Temporary residence',
   'Địa chỉ cũ': 'Previous address',

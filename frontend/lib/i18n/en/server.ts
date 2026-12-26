@@ -678,7 +678,7 @@ const server: Dictionary = {
  *   {n1}  CHỈ khớp số, dùng cho mẫu ngắn để không dịch nhầm tiêu đề cán bộ tự đặt
  */
 export const serverPatterns: Dictionary = {
-  'Mục bắt buộc còn trống: {p1}.': 'Required items still empty: {p1}.',
+  'Mục bắt buộc còn thiếu: {p1}.': 'Required items still missing: {p1}.',
   'Đợt không trong thời gian nhận đăng ký.': 'The session is not open for registration.',
   'Đợt không trong thời gian nhận đăng ký của {p1}.': 'The session is not open for registration for {p1}.',
   'Bạn đã khai báo ngày {p1}. Cần thay đổi, vui lòng cập nhật tại trang Thông tin cá nhân.': 'You already declared on {p1}. To make changes, please use the Personal information page.',

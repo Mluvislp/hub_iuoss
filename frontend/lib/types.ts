@@ -1289,7 +1289,12 @@ export interface PersonalInfoGroup {
   key: PersonalInfoKey;
   label: string;
   value: PersonalInfoValue;
+  /** Hồ sơ chưa có, hoặc (mục bắt buộc) có nhưng không theo danh mục hiện hành. */
   is_blank: boolean;
+  /** Thuộc hai cụm bắt buộc Lý lịch / Địa chỉ: còn thiếu thì không gửi được mục nào khác. */
+  required: boolean;
+  /** Dân tộc / quốc tịch / nơi sinh đang ghi trong hồ sơ nhưng ngoài danh mục hiện hành. */
+  legacy: string;
   /** Đang chờ duyệt ⇒ cụm khóa, hiện giá trị đã gửi. */
   pending: { value: PersonalInfoValue; submitted_at: string } | null;
   /** Lần gửi gần nhất bị từ chối ⇒ cụm mở sẵn với giá trị đã gửi để sửa lại. */

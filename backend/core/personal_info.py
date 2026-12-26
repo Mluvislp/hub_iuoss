@@ -33,8 +33,12 @@ GROUPS = [
 ]
 GROUP_TARGETS = dict(GROUPS)
 
-# Phải có trong hồ sơ hoặc trong lần gửi: còn trống thì không gửi được mục nào khác.
+# Hai cụm bắt buộc: Lý lịch và Địa chỉ. Hồ sơ phải có giá trị đúng danh mục hiện hành, hoặc đang chờ duyệt,
+# hoặc nằm trong lần gửi này; còn thiếu thì không gửi được mục nào khác.
 REQUIRED_KEYS = ("ethnicity", "nationality", "place_of_birth", "permanent_address", "temporary_address")
+
+CHOICE_MODELS = {"ethnicity": VnEthnicity, "nationality": Nationality, "place_of_birth": VnProvince}
+PROVINCE_PREFIXES = ("Tỉnh ", "Thành phố ")
 
 # Địa chỉ chưa theo danh mục 2025: đoán sẵn tỉnh / phường từ dòng cũ để điền trước vào form.
 ADDRESS_TYPES = {"permanent_address": offcampus.PERMANENT, "temporary_address": offcampus.TEMPORARY}
@@ -78,6 +82,38 @@ def _is_pending(row):
     return row is not None and row.status == ProfileChangeRequest.STATUS_PENDING
 
 
+def _bare_province(name):
+    for prefix in PROVINCE_PREFIXES:
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def _standard_name(key, value):
+    """Tên trong danh mục hiện hành ứng với `value`, "" nếu không có. Tỉnh chỉ đổi cấp (`Tỉnh Đồng Nai` →
+    `Thành phố Đồng Nai`) vẫn là một; tỉnh đã sáp nhập (`Tỉnh Bình Định`) thì không, phải chọn lại."""
+    if not value or (key == "place_of_birth" and value == pc.FOREIGN_PLACE):
+        return value
+    row = pc.catalog_row(CHOICE_MODELS[key], name=value)
+    if row is not None:
+        return row.name
+    if key == "place_of_birth":
+        for name in VnProvince.objects.filter(is_active=True).values_list("name", flat=True):
+            if _bare_province(name) == _bare_province(value):
+                return name
+    return ""
+
+
+def _current(student, key):
+    """(giá trị trong hồ sơ, còn thiếu?, giá trị cũ ngoài danh mục)."""
+    conf = pc.spec(GROUP_TARGETS[key])
+    value = conf["read"](student)
+    if key in CHOICE_MODELS:
+        standard = _standard_name(key, value)
+        return standard, not standard, "" if standard else value
+    return value, bool(conf["is_blank"](value)), ""
+
+
 def bank_suggestions(limit=40):
     """Tên ngân hàng đã có trong hồ sơ, phổ biến trước — gợi ý để SV gõ đúng một kiểu."""
     return list(
@@ -105,7 +141,7 @@ def build(student):
     groups = []
     for key, target in GROUPS:
         conf = pc.spec(target)
-        current = conf["read"](student)
+        current, is_blank, legacy = _current(student, key)
         row = latest.get(target)
         pending = rejection = None
         if _is_pending(row):
@@ -119,11 +155,13 @@ def build(student):
             "key": key,
             "label": conf["label"],
             "value": current,
-            "is_blank": bool(conf["is_blank"](current)),
+            "is_blank": is_blank,
+            "required": key in REQUIRED_KEYS,
+            "legacy": legacy,
             "pending": pending,
             "rejection": rejection,
         })
-        if key in ADDRESS_TYPES and groups[-1]["is_blank"]:
+        if key in ADDRESS_TYPES and is_blank:
             groups[-1]["suggestion"] = offcampus.suggest_from_legacy(
                 address_service.get_effective(student, ADDRESS_TYPES[key]))
 
@@ -151,17 +189,16 @@ def _check_extra(key, cleaned):
             raise pc.ChangeError("Chưa nhập ngày cấp CCCD.")
         if not cleaned.get("issue_place"):
             raise pc.ChangeError("Chưa nhập nơi cấp CCCD.")
+    if key in CHOICE_MODELS and not _standard_name(key, cleaned):
+        # Registry cho gửi lại đúng giá trị đang có trong hồ sơ, kể cả tên ngoài danh mục.
+        raise pc.ChangeError(f"{pc.spec(GROUP_TARGETS[key])['label']} không có trong danh mục.")
 
 
 def _missing_required(student, groups, latest):
-    """Các mục bắt buộc còn trống trong hồ sơ mà lần gửi này không có và cũng không đang chờ duyệt."""
-    missing = []
-    for key in REQUIRED_KEYS:
-        conf = pc.spec(GROUP_TARGETS[key])
-        if (key not in groups and not _is_pending(latest.get(GROUP_TARGETS[key]))
-                and conf["is_blank"](conf["read"](student))):
-            missing.append(key)
-    return missing
+    """Các mục bắt buộc hồ sơ còn thiếu mà lần gửi này không có và cũng không đang chờ duyệt."""
+    return [key for key in REQUIRED_KEYS
+            if key not in groups and not _is_pending(latest.get(GROUP_TARGETS[key]))
+            and _current(student, key)[1]]
 
 
 def _check_ethnicity_nationality(student, cleaned, latest):
@@ -210,7 +247,7 @@ def submit(student, groups):
         except pc.ChangeError as exc:
             errors[key] = str(exc)
     if missing:
-        errors["_"] = "Mục bắt buộc còn trống: " + ", ".join(
+        errors["_"] = "Mục bắt buộc còn thiếu: " + ", ".join(
             pc.spec(GROUP_TARGETS[key])["label"] for key in missing) + "."
     errors.update(_check_ethnicity_nationality(student, cleaned, latest))
     if errors:
