@@ -446,6 +446,20 @@ class CivicCompletionHubTests(CivicHubBase):
             cfg['quizzes'][0]['closes_at'] = (timezone.now() + timedelta(minutes=closes_in)).isoformat()
         self.session.save()
 
+    def test_excused_absence(self):
+        """Phòng CTSV ghi Vắng, có phép: Hub hiện đúng nhãn, không lộ / không làm được bài kiểm tra; Vắng thường giữ nhãn cũ."""
+        part = P.objects.get(session=self.session, student=self.iu)
+        for state, label, excused in (('excused', 'Vắng, có phép', True), ('absent', 'Vắng', False)):
+            part.status, part.progress = 'absent', {'attendance': {'state': state}}
+            part.save()
+            d = self.client.get(self.url()).data
+            self.assertEqual((d['my']['status'], d['my']['status_label'], d['my']['excused']), ('absent', label, excused))
+            self.assertEqual(d['completion'], {'methods': [], 'items': []})
+            self.assertEqual(self.client.post(self.url('quiz/z_00000001/start/')).status_code, 409)
+        part.status, part.progress = 'registered', {'attendance': {'state': 'present'}}
+        part.save()
+        self.assertFalse(self.client.get(self.url()).data['my']['excused'])
+
     def test_timed_quiz_start_deadline_and_late_submit(self):
         """Có giới hạn thời gian: đề chỉ trả sau khi bắt đầu; giờ bắt đầu ghi một lần; quá hạn + ân hạn thì từ chối."""
         self.timed(30)
