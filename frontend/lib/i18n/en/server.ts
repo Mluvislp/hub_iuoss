@@ -145,6 +145,7 @@ const server: Dictionary = {
   'Chưa điểm danh': 'Attendance not taken',
   'Có mặt': 'Present',
   'Vắng': 'Absent',
+  'Vắng, có phép': 'Excused absence',
   'Chờ chấm': 'Waiting to be graded',
   'Cần nộp lại': 'Resubmission needed',
   'Đã hủy': 'Cancelled',

@@ -283,7 +283,8 @@ export interface CivicSessionSummary {
   registration_opens_at: string | null;
   registration_closes_at: string | null;
   slot_count: number;
-  my: { status: CivicStatus; status_label: string; slot_id: string | null; slot_label: string; note: string } | null;
+  /** `excused`: status `absent` nhưng Phòng CTSV ghi Vắng, có phép. */
+  my: { status: CivicStatus; status_label: string; excused?: boolean; slot_id: string | null; slot_label: string; note: string } | null;
   eligible: boolean;
   reason: string;
   /** Nhóm đang mở đợt bổ sung "chỉ nhận đăng ký mới" mà SV đã đăng ký ⇒ câu giải thích (không hủy / đổi buổi được). */

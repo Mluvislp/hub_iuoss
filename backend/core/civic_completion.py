@@ -50,21 +50,22 @@ app ghi dấu vân tay câu trả lời vào `answers[KEYS]` (Hub lúc nộp, Da
 trước ⇒ không thỏa — ai nộp trước vẫn được tính. `auto_score` = None ⇒ câu chờ người chấm.
 
 Tiến độ một SV (`civic_participants.progress`):
-    {"attendance": {"state": "present|absent", "by": id, "at": iso,
+    {"attendance": {"state": "present|absent|excused", "by": id, "at": iso,       # excused = Vắng, có phép
                     "via": "api", "client": id khoá, "scanned_at": iso},   # 3 khoá sau: lượt qua API (Dashboard civic/services/external.py)
      "quizzes": {zid: {"state": "grading|passed|failed", "score": 7.5, "pending": 1, "submitted_at": iso}},
                                                                   # TÓM TẮT — bài làm đầy đủ ở bảng civic_quiz_submissions
      "evidence": {"files": [{key, name, size, mime}], "submitted_at": iso, "state": "pending|approved|rejected",
                   "note": "…", "reviewed_by": id, "reviewed_at": iso},
      "manual": true,                                              # staff tự đặt trạng thái chung ⇒ thôi tự tính
-     "slot_log": [{"from", "to", "by", "by_name", "at", "reason"}]}   # staff đổi buổi (tối đa 20 lần gần nhất)
+     "slot_log": [{"from", "to", "by", "by_name", "at", "reason"}],   # staff đổi buổi (tối đa 20 lần gần nhất)
+     "quiz_reopens": [{"quiz", "started_at", "until", "by", "by_name", "at", "reason"}]}   # staff mở lại bài kiểm tra: lượt cũ bị gỡ khỏi quiz_starts
 
 Bài làm của bài kiểm tra (câu trả lời + điểm từng câu + người chấm) nằm ở bảng riêng `civic_quiz_submissions` (một dòng mỗi SV ×
 bài) vì sẽ rất nhiều; `progress.quizzes` chỉ giữ tóm tắt `quiz_summary()` để trang danh sách + kết luận không phải đọc bài
 làm. Mỗi lần nộp / chấm / sửa đề, app ghi bài làm xong PHẢI ghi lại tóm tắt (cùng giao dịch).
 
 SV hoàn thành khi đạt TẤT CẢ cách đã chọn: có mặt · MỌI bài kiểm tra đủ điểm đạt (câu người chấm đã chấm xong) · minh
-chứng được duyệt. Vắng ⇒ "Vắng"; một bài kiểm tra chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
+chứng được duyệt. Vắng (có phép hay không) ⇒ trạng thái `absent`; một bài kiểm tra chấm xong dưới điểm đạt ⇒ "Không đạt"; còn lại ⇒ "Đã đăng ký" (đang làm).
 Bài kiểm tra chưa soạn xong (chưa có câu / thời gian) ⇒ chưa ai đạt cách Bài kiểm tra.
 """
 import hashlib
@@ -89,15 +90,15 @@ MAX_QUESTIONS, MAX_OPTIONS, MAX_ACCEPTED, MAX_FILES = 100, 60, 20, 5
 MAX_TITLE, MAX_NOTE, MAX_OPTION, MAX_SHORT, MAX_LONG = 300, 2000, 200, 500, 5000
 
 # Trạng thái từng cách (để hiện + lọc)
-TODO, PRESENT, ABSENT = "todo", "present", "absent"
+TODO, PRESENT, ABSENT, EXCUSED = "todo", "present", "absent", "excused"
 GRADING, PASSED, FAILED = "grading", "passed", "failed"
 PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
 STATE_LABELS = {
-    ATTENDANCE: {TODO: "Chưa điểm danh", PRESENT: "Có mặt", ABSENT: "Vắng"},
+    ATTENDANCE: {TODO: "Chưa điểm danh", PRESENT: "Có mặt", ABSENT: "Vắng", EXCUSED: "Vắng, có phép"},
     QUIZ: {TODO: "Chưa làm", GRADING: "Chờ chấm", PASSED: "Đạt", FAILED: "Không đạt"},
     EVIDENCE: {TODO: "Chưa nộp", PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Cần nộp lại"},
 }
-STATE_STYLE = {TODO: "mute", PRESENT: "ok", ABSENT: "bad", GRADING: "warn", PASSED: "ok", FAILED: "bad",
+STATE_STYLE = {TODO: "mute", PRESENT: "ok", ABSENT: "bad", EXCUSED: "warn", GRADING: "warn", PASSED: "ok", FAILED: "bad",
                PENDING: "warn", APPROVED: "ok", REJECTED: "bad"}
 
 # Trạng thái chung — trùng civic_participants.status
@@ -264,6 +265,11 @@ def methods_of(config):
 
 def attended(progress):
     return ((progress or {}).get(ATTENDANCE) or {}).get("state") == PRESENT
+
+
+def excused(progress):
+    """Điểm danh ghi Vắng, có phép. Trạng thái chung vẫn là `absent` (chưa học), chỉ khác nhãn."""
+    return ((progress or {}).get(ATTENDANCE) or {}).get("state") == EXCUSED
 
 
 def needs_attendance(config, progress):
@@ -745,7 +751,7 @@ def verdict(config, progress):
     st = states(config, progress)
     if not st:
         return None
-    if st.get(ATTENDANCE) == ABSENT:
+    if st.get(ATTENDANCE) in (ABSENT, EXCUSED):
         return ST_ABSENT
     if st.get(QUIZ) == FAILED:
         return ST_FAILED

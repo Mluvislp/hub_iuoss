@@ -8,6 +8,8 @@ from django.db import models
 
 from students.models import Student
 
+from . import civic_completion as cp
+
 
 class CivicSession(models.Model):
     KIND_REGISTER, KIND_RECORD = 'register', 'record'
@@ -77,6 +79,17 @@ class CivicParticipant(models.Model):
     class Meta:
         managed = False
         db_table = 'civic_participants'
+
+    @property
+    def excused(self):
+        return self.status == self.ABSENT and cp.excused(self.progress)
+
+    @property
+    def status_label(self):
+        """Nhãn trạng thái chung; điểm danh Vắng, có phép thì ghi rõ (mã vẫn là `absent`)."""
+        if self.excused:
+            return cp.STATE_LABELS[cp.ATTENDANCE][cp.EXCUSED]
+        return self.STATUS_LABELS.get(self.status, self.status)
 
 
 class CivicQuizSubmission(models.Model):
