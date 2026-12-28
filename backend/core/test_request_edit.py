@@ -30,7 +30,9 @@ class _RequestTestBase(TestCase):
 
     def setUp(self):
         # Hạn mức dùng GET_LOCK của MySQL — test chạy SQLite, và không phải thứ đang kiểm.
-        for target, value in (("core.request_quota.student_lock", lambda sid: nullcontext()),
+        # Tạm ngưng theo ngày thật (core/request_pause.py) cũng tắt, có test riêng.
+        for target, value in (("core.request_pause.PAUSE", None),
+                              ("core.request_quota.student_lock", lambda sid: nullcontext()),
                               ("core.request_quota.check", lambda *a, **k: None)):
             patcher = mock.patch(target, value)
             patcher.start()

@@ -23,7 +23,7 @@ trước giấy tờ (`core/document_preview.py` → Dashboard `/documents/inter
 | Nhóm | File |
 |---|---|
 | Đăng nhập | `auth.py` (LDAP bind 2 bước) · `microsoft_auth.py` · `login_policy.py` · `api/{authentication,tokens,throttling}.py` |
-| Giấy tờ | `documents.py` (prefill + payload từng loại) · `request_edit.py` · `request_quota.py` · `request_code.py` ⇄ · `document_preview.py` · `cccd_rules.py` ⇄ |
+| Giấy tờ | `documents.py` (prefill + payload từng loại) · `request_edit.py` · `request_quota.py` · `request_pause.py` (tạm ngưng nhận yêu cầu theo ngày) · `request_code.py` ⇄ · `document_preview.py` · `cccd_rules.py` ⇄ |
 | Nạp giấy trực tiếp | `direct_submissions.py` · `submission_models.py` · `submission_code.py` ⇄ · `api/submission_views.py` |
 | Địa chỉ & cá nhân | `offcampus.py` (`mode` ngoại trú / địa chỉ) · `profile_changes.py` ⇄ · `personal_info.py` · `address_service.py` / `address_validators.py` ⇄ · `cccd.py` (đọc QR) |
 | BHYT | `insurance_contract.py` ⇄ (giống hệt) · `insurance_workflow.py` · `insurance_history*.py` ⇄ · `insurance_submission.py` · `insurance_files.py` (MIME/HEIC) · `insurance_editing.py` · `external_insurance_models.py` · `hospital_change_models.py` |

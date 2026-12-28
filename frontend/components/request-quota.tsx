@@ -53,9 +53,23 @@ export function QuotaNotice({ reason, className }: { reason: string; className?:
   );
 }
 
+/** Thông báo tạm ngưng nhận yêu cầu mới (trang chọn loại + đầu mỗi form). */
+export function PauseNotice({ pause }: { pause: NonNullable<RequestAvailability['pause']> }) {
+  const t = useT();
+  return (
+    <div role="status" className={cn(notice.base, notice.warning)}>
+      <Ban className={noticeIcon.warning} />
+      <div className="min-w-0 space-y-1">
+        <p className="font-semibold">{t(pause.title)}</p>
+        <p className="leading-relaxed">{t(pause.message)}</p>
+      </div>
+    </div>
+  );
+}
+
 /**
- * Bọc nội dung form: loại giấy hết lượt ⇒ hiện lý do + khoá toàn bộ ô nhập (fieldset disabled,
- * làm mờ) thay vì ẩn form.
+ * Bọc nội dung form: đang tạm ngưng nhận yêu cầu hoặc loại giấy hết lượt ⇒ hiện lý do + khoá toàn
+ * bộ ô nhập (fieldset disabled, làm mờ) thay vì ẩn form.
  */
 export function QuotaGuard({ type, bypass = false, children }: {
   type: string;
@@ -66,10 +80,11 @@ export function QuotaGuard({ type, bypass = false, children }: {
   const t = useT();
   const quota = useRequestQuota();
   const state = quota?.types[type];
-  const blocked = !bypass && !!state?.blocked;
+  const pause = bypass ? null : quota?.pause;
+  const blocked = !!pause || (!bypass && !!state?.blocked);
   return (
     <>
-      {blocked && <QuotaNotice reason={t(state!.reason)} />}
+      {pause ? <PauseNotice pause={pause} /> : blocked && <QuotaNotice reason={t(state!.reason)} />}
       <fieldset
         disabled={blocked}
         aria-disabled={blocked}

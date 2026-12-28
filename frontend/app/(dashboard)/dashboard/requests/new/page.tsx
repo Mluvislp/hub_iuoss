@@ -7,7 +7,7 @@ import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { ui } from '@/lib/ui';
 import { REQUEST_TYPE_LABELS, type RequestType } from '@/lib/types';
-import { useRequestQuota } from '@/components/request-quota';
+import { PauseNotice, useRequestQuota } from '@/components/request-quota';
 
 // Các loại giấy chưa hỗ trợ tạo online (ẩn khỏi danh sách chọn)
 const HIDDEN_TYPES: RequestType[] = ['enrollment', 'graduation'];
@@ -43,7 +43,8 @@ export default function NewRequestPage() {
   const [requestType, setRequestType] = useState<RequestType | ''>('');
   // Loại hết lượt trong học kỳ: KHÔNG ẩn — làm mờ, không chọn được, nêu lý do ngay trên ô.
   const quota = useRequestQuota();
-  const dedicatedHref = requestType ? DEDICATED_FORMS[requestType] : undefined;
+  const pause = quota?.pause;
+  const dedicatedHref = requestType && !pause ? DEDICATED_FORMS[requestType] : undefined;
   const selectedLabel = requestType ? REQUEST_TYPE_LABELS[requestType] : '';
 
   return (
@@ -55,6 +56,8 @@ export default function NewRequestPage() {
         <ChevronRight size={14} className="text-faint" />
         <span className="text-ink font-medium">{t('Yêu cầu giấy tờ')}</span>
       </nav>
+
+      {pause && <PauseNotice pause={pause} />}
 
       <div className={ui.card}>
         {/* Header */}
@@ -77,9 +80,9 @@ export default function NewRequestPage() {
             </p>
             <div role="radiogroup" aria-labelledby="request-type-label" className="grid sm:grid-cols-2 gap-2.5">
               {REQUEST_TYPES.map(([value, label]) => {
-                const selected = requestType === value;
                 const lock = quota?.types[value];
-                const blocked = !!lock?.blocked;
+                const blocked = !!pause || !!lock?.blocked;
+                const selected = !blocked && requestType === value;
                 return (
                   <label
                     key={value}
@@ -109,10 +112,10 @@ export default function NewRequestPage() {
                       <span className={cn('block text-meta mt-0.5', blocked ? 'text-faint' : 'text-muted')}>
                         {t(TYPE_HINTS[value])}
                       </span>
-                      {blocked && (
+                      {lock?.blocked && !pause && (
                         <span className="mt-2 flex items-start gap-1.5 border-t border-line pt-2 text-[0.78rem] leading-relaxed text-slate-600">
                           <Lock size={13} className="mt-[3px] shrink-0 text-slate-400" />
-                          {t(lock!.reason)}
+                          {t(lock.reason)}
                         </span>
                       )}
                     </span>
@@ -136,7 +139,7 @@ export default function NewRequestPage() {
                 <ArrowRight size={15} />
               </Link>
             </div>
-          ) : (
+          ) : !pause && (
             <p className="text-sm text-muted px-1">
               {t('Chọn một loại giấy tờ ở trên để tiếp tục.')}
             </p>

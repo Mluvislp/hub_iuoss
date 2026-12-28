@@ -18,6 +18,7 @@ import {
   isValidDob, isValidIssueDate,
 } from '@/lib/form-validators';
 import { PermanentAddressCccdNote, STREET_PLACEHOLDER, StreetHint } from '@/components/street-hint';
+import { QuotaGuard } from '@/components/request-quota';
 import { useEditRequest, EditRequestBanner, submitOrUpdate, pendingValue, purposeOf, pendingAddress } from '@/components/request-edit';
 
 // Bảng điểm rèn luyện: Phòng CTSV xuất từ hệ thống khác. Ngày sinh / CCCD + ngày cấp /
@@ -273,6 +274,7 @@ export default function ConductScoreRequestPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
+          <QuotaGuard type="conduct_score" bypass={isEdit}>
           {error && (
             <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-danger-soft border border-danger-line text-danger-text text-sm">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{t(error)}
@@ -513,6 +515,7 @@ export default function ConductScoreRequestPage() {
               </button>
             </ConsentGate>
           </div>
+          </QuotaGuard>
         </form>
       </div>
 

@@ -27,7 +27,7 @@ from core.models import (
     ConfirmationRequestComment,
     ExternalInsuranceDeclaration,
 )
-from core import document_preview, request_quota, request_edit, student_images
+from core import document_preview, request_pause, request_quota, request_edit, student_images
 from core.documents import (
     BANKLOAN_FEE_EXEMPTION_CHOICES,
     BANKLOAN_ORPHAN_CHOICES,
@@ -997,7 +997,8 @@ class RequestAvailabilityView(DocumentRequestsRequiredMixin, APIView):
     def get(self, request):
         types = [t for t, _ in ConfirmationRequest.REQUEST_TYPES] + [
             "thuong_binh", "bank_loan", "english_form", request_quota.CONDUCT_TYPE]
-        return Response(request_quota.availability(request.user.student_id, list(dict.fromkeys(types))))
+        data = request_quota.availability(request.user.student_id, list(dict.fromkeys(types)))
+        return Response({**data, "pause": request_pause.current()})
 
 
 class RequestsView(DocumentRequestsRequiredMixin, APIView):
@@ -1032,6 +1033,10 @@ class RequestsView(DocumentRequestsRequiredMixin, APIView):
     def post(self, request):
         """Tạo yêu cầu — chặn theo hạn mức 1 lần / loại giấy / học kỳ (core/request_quota.py),
         trừ bảng điểm rèn luyện (không giới hạn); GXN "Khác" + tiếng Anh tính theo mục đích."""
+        pause = request_pause.current()
+        if pause:
+            return Response({"detail": f"{pause['title']}. {pause['message']}", "code": "paused"},
+                            status=status.HTTP_409_CONFLICT)
         request_type = _get_str(request.data, "request_type")
         sid = request.user.student_id
         if not sid:

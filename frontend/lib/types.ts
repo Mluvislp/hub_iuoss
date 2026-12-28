@@ -1018,6 +1018,8 @@ export interface RequestAvailability {
   term: { key: string; label: string };
   contact_email: string;
   types: Record<string, QuotaTypeState>;
+  /** Đang tạm ngưng nhận yêu cầu mới (backend `core/request_pause.py`) — null là nhận bình thường. */
+  pause?: { title: string; message: string } | null;
 }
 
 // ── Miễn giảm học phí (MGHP) ─────────────────────────────────────────────────
