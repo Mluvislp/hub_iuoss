@@ -81,15 +81,15 @@ class CivicParticipant(models.Model):
         db_table = 'civic_participants'
 
     @property
-    def excused(self):
-        return self.status == self.ABSENT and cp.excused(self.progress)
+    def absent_kind(self):
+        """`excused` (Vắng, có phép) | `partial` (Điểm danh thiếu) khi trạng thái chung là `absent`; còn lại None."""
+        return cp.absent_kind(self.progress) if self.status == self.ABSENT else None
 
     @property
     def status_label(self):
-        """Nhãn trạng thái chung; điểm danh Vắng, có phép thì ghi rõ (mã vẫn là `absent`)."""
-        if self.excused:
-            return cp.STATE_LABELS[cp.ATTENDANCE][cp.EXCUSED]
-        return self.STATUS_LABELS.get(self.status, self.status)
+        """Nhãn trạng thái chung; Vắng, có phép / Điểm danh thiếu thì ghi rõ (mã vẫn là `absent`)."""
+        kind = self.absent_kind
+        return cp.STATE_LABELS[cp.ATTENDANCE][kind] if kind else self.STATUS_LABELS.get(self.status, self.status)
 
 
 class CivicQuizSubmission(models.Model):

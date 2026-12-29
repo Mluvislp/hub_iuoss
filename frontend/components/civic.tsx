@@ -18,7 +18,7 @@ export const CIVIC_STATUS_BADGE: Record<CivicStatus, string> = {
 
 /** Trạng thái từng cách ghi nhận (Có mặt / Chờ chấm / Đã duyệt…) → màu badge. */
 export const METHOD_STATE_BADGE: Record<string, string> = {
-  todo: badge.neutral, present: badge.success, absent: badge.danger, excused: badge.warning, grading: badge.warning, passed: badge.success,
+  todo: badge.neutral, present: badge.success, partial: badge.warning, absent: badge.danger, excused: badge.warning, grading: badge.warning, passed: badge.success,
   failed: badge.danger, pending: badge.warning, approved: badge.success, rejected: badge.danger,
 };
 
@@ -40,7 +40,7 @@ export function civicRange(starts: string | null, ends: string | null) {
 export function SessionBadge({ s }: { s: CivicSessionSummary }) {
   const t = useT();
   if (s.my && s.my.status !== 'cancelled') {
-    return <span className={cn(badge.base, s.my.excused ? badge.warning : CIVIC_STATUS_BADGE[s.my.status])}>{t(s.my.status_label)}</span>;
+    return <span className={cn(badge.base, s.my.excused || s.my.partial ? badge.warning : CIVIC_STATUS_BADGE[s.my.status])}>{t(s.my.status_label)}</span>;
   }
   if (s.ended) return <span className={cn(badge.base, badge.neutral)}>{t('Đã kết thúc')}</span>;
   if (s.registration_state === 'open') return <span className={cn(badge.base, badge.success)}>{t('Đang nhận đăng ký')}</span>;

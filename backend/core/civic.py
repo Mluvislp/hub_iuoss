@@ -293,7 +293,8 @@ def _my(session, part):
     if not part:
         return None
     slot = _slot(session, part.slot_id)
-    return {'status': part.status, 'status_label': part.status_label, 'excused': part.excused,
+    return {'status': part.status, 'status_label': part.status_label,
+            'excused': part.absent_kind == cp.EXCUSED, 'partial': part.absent_kind == cp.PARTIAL,
             'slot_id': part.slot_id, 'slot_label': (slot or {}).get('label', ''), 'note': part.note or ''}
 
 

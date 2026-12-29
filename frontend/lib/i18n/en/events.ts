@@ -32,6 +32,7 @@ const dictionary: Dictionary = {
   'Phòng CTSV đã ghi nhận sinh viên hoàn thành SHCD {componentLabel}.': 'OSS has recorded that you completed the {componentLabel} Civic Orientation.',
   'Phòng CTSV ghi nhận sinh viên chưa đạt đợt này. Đăng ký đợt khác khi được mở.': 'OSS has recorded that you did not pass this session. Register for another one when it opens.',
   'Phòng CTSV ghi nhận sinh viên vắng có phép ở đợt này. Đăng ký đợt khác khi được mở.': 'OSS has recorded your absence from this session as excused. Register for another one when it opens.',
+  'Phòng CTSV ghi nhận sinh viên điểm danh không đủ số lần trong buổi. Liên hệ Phòng CTSV nếu có sai sót, hoặc đăng ký đợt khác khi được mở.': 'OSS has recorded that you missed at least one attendance check during the session. Contact OSS if this is a mistake, or register for another session when it opens.',
   'Phòng CTSV ghi nhận sinh viên vắng mặt ở đợt này. Đăng ký đợt khác khi được mở.': 'OSS has recorded that you were absent from this session. Register for another one when it opens.',
   'Ghi chú: {note}': 'Note: {note}',
   'Chọn buổi / ca': 'Choose a slot',
