@@ -174,7 +174,6 @@ function LoginForm() {
 
       {/* ── Right panel: Login form ── */}
       <div className="relative flex-1 flex items-center justify-center bg-surface-subtle p-6 pt-16 sm:p-12">
-        {/* Bọc div: .touch-target của nút đặt position: relative, đè mất absolute. */}
         <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
         <div className="w-full max-w-[400px]">
 
