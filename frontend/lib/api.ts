@@ -633,7 +633,7 @@ export const api = {
     },
   },
   volunteer: {
-    list(): Promise<{ events: import('./types').VolunteerEventSummary[] }> {
+    list(): Promise<{ events: import('./types').VolunteerEventSummary[]; history?: import('./types').VolunteerHistoryItem[] }> {
       return request('/volunteer-events/');
     },
     detail(id: number): Promise<import('./types').VolunteerEventDetail> {

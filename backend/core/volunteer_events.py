@@ -425,6 +425,59 @@ def list_for(student, now=None):
     return out
 
 
+# ── Lịch sử tham gia (29/12/2026) ────────────────────────────────────────────
+# Tab "Lịch sử tham gia": sự kiện đã kết thúc SV đang Được chọn — KHÔNG giới hạn 120 ngày như danh sách chính, mới
+# nhất trước, kèm kết quả. Mỗi cách ghi nhận xếp một mức: ok (đạt) · wait (đã nộp, chờ xét) · todo (SV còn tự làm được:
+# nộp / nộp lại minh chứng, làm / sửa bài) · fail (không còn đường nào: vắng, hết hạn, Không đạt). Kết quả chung =
+# done (đã hoàn thành — đã chốt thì theo danh sách chốt) | not_done (có fail, hoặc đã chốt mà không có tên) | todo |
+# pending | untracked (sự kiện không xét hoàn thành).
+
+
+def participation_result(event, reg, now=None):
+    now = now or timezone.now()
+    schema = event.form_schema or {}
+    methods = fs.methods_of(schema)
+    out = {'outcome': 'untracked', 'finalized': False, 'attendance': None, 'proof': None, 'report': None}
+    if not methods:
+        return out
+    answers = reg.answers or {}
+    status = fs.completion_status(schema, answers, approved=True, reg_id=reg.pk)
+    out['finalized'] = status['final']
+    levels = []
+    if fs.M_ATTENDANCE in methods:
+        att = fs.attendance_of(answers)
+        out['attendance'] = {'mode': fs.attendance_mode(schema), 'checkin_at': att.get('in'),
+                             'checkout_at': att.get('out'), 'completed': bool(status['attendance'])}
+        levels.append('ok' if status['attendance'] else 'fail')           # sự kiện đã kết thúc ⇒ không điểm danh thêm
+    if fs.M_PROOF in methods:
+        state = status['proof']
+        out['proof'] = {'state': state, 'state_label': fs.proof_state_label(state)}
+        levels.append('ok' if state == fs.PS_PASSED else 'wait' if state == fs.PS_SUBMITTED
+                      else 'todo' if fs.proof_blocker(schema, answers, now) is None else 'fail')
+    if fs.M_REPORT in methods:
+        state, score, _ = fs.report_outcome(schema, fs.report_sub(answers))
+        scored = fs.report_of(schema).get('mode') == fs.R_SCORE
+        out['report'] = {'state': state, 'state_label': fs.report_state_label(schema, state),
+                         'score': score if scored else None, 'max_score': fs.report_max(schema) if scored else None}
+        levels.append('ok' if state == fs.RS_PASSED else 'wait' if state == fs.RS_SUBMITTED
+                      else 'todo' if fs.report_blocker(schema, answers, now) is None else 'fail')
+    if status['done']:
+        out['outcome'] = 'done'
+    elif status['final'] or 'fail' in levels:
+        out['outcome'] = 'not_done'
+    else:
+        out['outcome'] = 'todo' if 'todo' in levels else 'pending' if 'wait' in levels else 'not_done'
+    return out
+
+
+def history_for(student, now=None):
+    now = now or timezone.now()
+    regs = (R.objects.filter(student_id=student.pk, status=R.APPROVED, event__published_at__isnull=False,
+                             event__ends_at__lte=now)
+            .select_related('event').defer('event__description').order_by('-event__ends_at', '-event_id'))
+    return [{**serialize_summary(r.event, r, now), 'result': participation_result(r.event, r, now)} for r in regs]
+
+
 # ── Trang công khai (link / QR chia sẻ, chưa đăng nhập) ───────────────────────
 # Chỉ sự kiện ĐÃ CÔNG BỐ; chỉ thông tin chung — không câu hỏi, không danh sách SV, không trạng thái của ai.
 

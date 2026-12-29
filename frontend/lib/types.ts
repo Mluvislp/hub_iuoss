@@ -1458,6 +1458,21 @@ export interface VolunteerEventSummary {
   my_status_label: string | null;
 }
 
+/** Kết quả một sự kiện đã tham gia (tab Lịch sử tham gia). todo = SV còn tự làm được (nộp / nộp lại minh chứng,
+ *  làm / sửa bài) · pending = đã nộp, chờ Phòng CTSV xét · untracked = sự kiện không xét hoàn thành. */
+export type VolunteerOutcome = 'done' | 'todo' | 'pending' | 'not_done' | 'untracked';
+
+export interface VolunteerHistoryItem extends VolunteerEventSummary {
+  result: {
+    outcome: VolunteerOutcome;
+    finalized: boolean;
+    attendance: { mode: 'in_out' | 'in_only'; checkin_at: string | null; checkout_at: string | null; completed: boolean } | null;
+    proof: { state: 'submitted' | 'rejected' | 'passed' | null; state_label: string } | null;
+    report: { state: 'submitted' | 'revise' | 'passed' | 'failed' | null; state_label: string;
+      score: number | null; max_score: number | null } | null;
+  };
+}
+
 export interface VolunteerQuestion {
   id: string;
   type: VolunteerQuestionType;

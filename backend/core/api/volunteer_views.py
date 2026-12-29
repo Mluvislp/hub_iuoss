@@ -87,7 +87,8 @@ class PublicVolunteerCoverView(PublicVolunteerMixin, APIView):
 
 class VolunteerEventListView(VolunteerRequiredMixin, APIView):
     def get(self, request):
-        return Response({'events': ve.list_for(self.student(request))})
+        student = self.student(request)
+        return Response({'events': ve.list_for(student), 'history': ve.history_for(student)})
 
 
 class VolunteerEventDetailView(VolunteerRequiredMixin, APIView):

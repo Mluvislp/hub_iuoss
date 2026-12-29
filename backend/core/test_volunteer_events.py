@@ -567,6 +567,47 @@ class VolunteerHubTests(TestCase):
         self.event.save()
         self.assertEqual(anon.get(f'/api/public/volunteer-events/{self.event.pk}/cover/').status_code, 404)
 
+    # ── Lịch sử tham gia ──
+    def test_history_lists_ended_selected_events_with_result(self):
+        now = timezone.now()
+        ago = lambda **k: (now - timedelta(**k)).isoformat()                                   # noqa: E731
+
+        def past(title, days, comp=None, status='approved', answers=None, **kw):
+            fields = dict(title=title, description='<p>x</p>', starts_at=now - timedelta(days=days, hours=3),
+                          ends_at=now - timedelta(days=days), location='A', audience_mode='list',
+                          registration_opens_at=now - timedelta(days=days + 10),
+                          registration_closes_at=now - timedelta(days=days + 5),
+                          form_schema={**SCHEMA, **({'completion': comp} if comp else {})}, published_at=now, created_by_id=1)
+            ev = E.objects.create(**{**fields, **kw})
+            R.objects.create(event=ev, student=self.student, student_code=self.student.current_student_code,
+                             status=status, answers=answers or {}, submitted_at=now - timedelta(days=days + 8))
+            return ev
+
+        att = {'methods': ['attendance'], 'attendance': 'in_out'}
+        both = {fs.ATTENDANCE_KEY: {'in': ago(days=400, hours=3), 'out': ago(days=400)}}
+        proof = {'methods': ['proof'], 'proof': {'opens_at': ago(days=1), 'closes_at': (now + timedelta(days=3)).isoformat()}}
+        old = past('Điểm danh đủ', 400, att, answers=both)
+        past('Vắng', 30, att)
+        past('Chưa nộp minh chứng', 2, proof)
+        past('Minh chứng chờ duyệt', 3, proof, answers={fs.PROOF_KEY: {'files': [], 'submitted_at': ago(days=1)}})
+        past('Đã chốt, không có tên', 5, {**att, 'finalized': {'at': ago(days=1), 'by': 1, 'done_ids': []}}, answers=both)
+        past('Không xét hoàn thành', 6)
+        past('Không được chọn', 7, status='rejected')
+        past('Đã hủy', 8, status='cancelled')
+        past('Đã ẩn khỏi Hub', 9, published_at=None)
+        R.objects.create(event=self.event, student=self.student, student_code=self.student.current_student_code,
+                         status='approved', answers={}, submitted_at=now)                         # chưa diễn ra
+        data = self.client.get('/api/volunteer-events/').data
+        self.assertEqual([(h['title'], h['result']['outcome']) for h in data['history']], [     # mới nhất trước
+            ('Chưa nộp minh chứng', 'todo'), ('Minh chứng chờ duyệt', 'pending'), ('Đã chốt, không có tên', 'not_done'),
+            ('Không xét hoàn thành', 'untracked'), ('Vắng', 'not_done'), ('Điểm danh đủ', 'done')])
+        hist = {h['title']: h['result'] for h in data['history']}
+        self.assertEqual(hist['Điểm danh đủ']['attendance']['completed'], True)
+        self.assertEqual(hist['Minh chứng chờ duyệt']['proof']['state_label'], 'Chờ duyệt')
+        self.assertTrue(hist['Đã chốt, không có tên']['finalized'])
+        self.assertNotIn('Điểm danh đủ', [e['title'] for e in data['events']])                 # danh sách chính: 120 ngày
+        self.assertEqual(self.client.get(f'/api/volunteer-events/{old.pk}/').status_code, 200)  # chi tiết vẫn mở được
+
     def test_twin_module_matches_dashboard(self):
         from pathlib import Path
         dash = Path(__file__).resolve().parents[3] / 'dashboard_iuoss' / 'volunteers' / 'form_schema.py'
