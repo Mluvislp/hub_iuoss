@@ -43,6 +43,26 @@
   }
 }
 
+@layer components {
+  /* Mở rộng vùng bấm lên tối thiểu 44×44 mà không đổi hình thức — cho nút icon
+     nhỏ và link chữ. Không dùng cho nút xếp sát nhau (vùng mở rộng sẽ chồng lên
+     nút bên cạnh) — chỗ đó dùng `coarse:min-h-11`.
+     Để ở tầng components: `absolute` / `fixed` trên cùng nút phải thắng `relative` ở đây
+     (từng để ở utilities ⇒ nút con mắt trang đăng nhập lệch khỏi ô mật khẩu). */
+  .touch-target {
+    position: relative;
+  }
+  .touch-target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 @layer utilities {
   .sidebar-transition {
     /* Khi đóng: visibility đợi hết hiệu ứng trượt (delay 0.22s) rồi mới ẩn hẳn —
@@ -60,21 +80,6 @@
     .sidebar-transition {
       transition: none;
     }
-  }
-  /* Mở rộng vùng bấm lên tối thiểu 44×44 mà không đổi hình thức — cho nút icon
-     nhỏ và link chữ. Không dùng cho nút xếp sát nhau (vùng mở rộng sẽ chồng lên
-     nút bên cạnh) — chỗ đó dùng `coarse:min-h-11`. */
-  .touch-target {
-    position: relative;
-  }
-  .touch-target::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: max(100%, 44px);
-    height: max(100%, 44px);
-    transform: translate(-50%, -50%);
   }
   .line-clamp-2 {
     display: -webkit-box;
