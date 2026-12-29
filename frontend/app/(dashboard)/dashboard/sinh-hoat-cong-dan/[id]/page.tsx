@@ -124,6 +124,7 @@ export default function CivicSessionPage() {
                 ? t('Phòng CTSV đã ghi nhận sinh viên hoàn thành SHCD {componentLabel}.', { componentLabel: t(data.component_label) })
                 : my?.status === 'failed' ? t('Phòng CTSV ghi nhận sinh viên chưa đạt đợt này. Đăng ký đợt khác khi được mở.')
                   : my?.excused ? t('Phòng CTSV ghi nhận sinh viên vắng có phép ở đợt này. Đăng ký đợt khác khi được mở.')
+                  : my?.partial ? t('Phòng CTSV ghi nhận sinh viên điểm danh không đủ số lần trong buổi. Liên hệ Phòng CTSV nếu có sai sót, hoặc đăng ký đợt khác khi được mở.')
                   : t('Phòng CTSV ghi nhận sinh viên vắng mặt ở đợt này. Đăng ký đợt khác khi được mở.')}
                 {my?.note && <span className="block text-muted">{t('Ghi chú: {note}', { note: my.note })}</span>}</p>
             </div>
