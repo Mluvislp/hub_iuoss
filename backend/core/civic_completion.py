@@ -51,6 +51,7 @@ trước ⇒ không thỏa — ai nộp trước vẫn được tính. `auto_sco
 
 Tiến độ một SV (`civic_participants.progress`):
     {"attendance": {"state": "present|absent|excused", "by": id, "at": iso,       # excused = Vắng, có phép
+                    "reason": "…",                                        # chỉ với excused, không bắt buộc; Hub KHÔNG hiện cho SV
                     "via": "api", "client": id khoá, "scanned_at": iso},   # 3 khoá sau: lượt qua API (Dashboard civic/services/external.py)
      "quizzes": {zid: {"state": "grading|passed|failed", "score": 7.5, "pending": 1, "submitted_at": iso}},
                                                                   # TÓM TẮT — bài làm đầy đủ ở bảng civic_quiz_submissions

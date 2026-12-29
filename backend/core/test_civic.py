@@ -447,12 +447,14 @@ class CivicCompletionHubTests(CivicHubBase):
         self.session.save()
 
     def test_excused_absence(self):
-        """Phòng CTSV ghi Vắng, có phép: Hub hiện đúng nhãn, không lộ / không làm được bài kiểm tra; Vắng thường giữ nhãn cũ."""
+        """Phòng CTSV ghi Vắng, có phép: Hub hiện đúng nhãn, không lộ lý do / bài kiểm tra; Vắng thường giữ nhãn cũ."""
         part = P.objects.get(session=self.session, student=self.iu)
         for state, label, excused in (('excused', 'Vắng, có phép', True), ('absent', 'Vắng', False)):
-            part.status, part.progress = 'absent', {'attendance': {'state': state}}
+            part.status, part.progress = 'absent', {'attendance': {'state': state, 'reason': 'LY-DO-NOI-BO'}}
             part.save()
-            d = self.client.get(self.url()).data
+            res = self.client.get(self.url())
+            d = res.data
+            self.assertNotIn('LY-DO-NOI-BO', res.content.decode())
             self.assertEqual((d['my']['status'], d['my']['status_label'], d['my']['excused']), ('absent', label, excused))
             self.assertEqual(d['completion'], {'methods': [], 'items': []})
             self.assertEqual(self.client.post(self.url('quiz/z_00000001/start/')).status_code, 409)
