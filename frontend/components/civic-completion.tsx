@@ -114,17 +114,18 @@ export function CompletionCard({ data, onChange }: { data: CivicSessionDetail; o
                   <div key={z.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line2 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">{z.title}
-                        <span className={cn(badge.base, METHOD_STATE_BADGE[z.state] ?? badge.neutral)}>{t(z.state_label)}{z.score ? ` · ${z.score}/${z.max_score}` : ''}</span></p>
+                        <span className={cn(badge.base, METHOD_STATE_BADGE[z.state] ?? badge.neutral)}>{t(z.state_label)}</span></p>
                       <p className="text-[0.78rem] text-muted">
                         {z.ready ? t('{questions} câu · thang {maxScore} · đạt từ {passScore}{x} · {x2}', { questions: z.questions, maxScore: z.max_score, passScore: z.pass_score, x: z.time_limit ? t(' · làm trong {timeLimit} phút', { timeLimit: z.time_limit }) : '', x2: z.window === 'upcoming' ? t('mở {opensAt}', { opensAt: hmdmy(z.opens_at) }) : z.window === 'open' ? t('hạn {closesAt}', { closesAt: hmdmy(z.closes_at) }) : t('đã hết hạn') })
                           : t('Phòng CTSV đang soạn bài này.')}
                         {z.expired && z.state === 'todo' && <span className="block text-danger-text">{t('Đã hết giờ làm bài — bài không được nộp.')}</span>}
                       </p>
                     </div>
-                    {canAct && !it.locked && z.ready && !(z.expired && z.state === 'todo') && (z.window === 'open' || z.state !== 'todo' || z.started) && (
+                    {z.score && <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{t('{score}/{maxScore} điểm', { score: z.score, maxScore: z.max_score })}</span>}
+                    {canAct && !it.locked && z.ready && z.state === 'todo' && !z.expired && (z.window === 'open' || z.started) && (
                       <Link href={`/dashboard/sinh-hoat-cong-dan/${data.id}/quiz/${z.id}`}
-                        className={cn(z.state === 'todo' ? ui.btnPrimary : ui.btnSecondary, 'h-9')}>
-                        {z.state !== 'todo' ? t('Xem bài đã nộp') : z.started ? t('Tiếp tục làm bài') : t('Làm bài')}
+                        className={cn(ui.btnPrimary, 'h-9')}>
+                        {z.started ? t('Tiếp tục làm bài') : t('Làm bài')}
                       </Link>
                     )}
                   </div>
