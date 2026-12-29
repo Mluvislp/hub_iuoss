@@ -107,7 +107,8 @@ class CivicCancelView(CivicRequiredMixin, APIView):
 
 
 class CivicQuizView(CivicRequiredMixin, APIView):
-    """GET đề một bài kiểm tra (không đáp án) · POST {answers, auto} nộp bài một lần (`auto` = tự nộp lúc hết giờ)."""
+    """GET đề một bài kiểm tra (không đáp án; đã nộp ⇒ chỉ kết quả + điểm) · POST {answers, auto} nộp bài một lần (`auto` = tự nộp
+    lúc hết giờ)."""
 
     throttle_scope = 'create_request'
 
@@ -175,9 +176,8 @@ class CivicMediaView(CivicRequiredMixin, APIView):
         import mimetypes
         from django.http import FileResponse
         student = self.student(request)
-        s, part, _ = self.session(student, pk)
-        mine = civic.my_quiz_ids(part)
-        path = civic.note_image_path(s, request.query_params.get('key', ''), mine)
+        s, _, _ = self.session(student, pk)
+        path = civic.note_image_path(s, request.query_params.get('key', ''))
         if path is None or not path.exists():
             raise Http404
         response = FileResponse(path.open('rb'), content_type=mimetypes.guess_type(path.name)[0] or 'image/jpeg')

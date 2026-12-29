@@ -26,8 +26,9 @@ Nghiệp vụ: dashboard_iuoss/docs/CIVIC_ACTIVITIES.md.
   một lần vào `progress.quiz_starts`); nộp tới hạn + `cp.SUBMIT_GRACE` giây, quá thì từ chối. Đồng hồ trên Hub đếm theo
   giờ máy chủ (`server_now`) — đổi giờ máy, tải lại, đổi thiết bị đều không kéo dài được.
 - Câu chữ tự chấm theo quy tắc (`cp.rule_check`, 24/12/2026): chấm ngay lúc nộp. Quy tắc "không trùng bài khác": lưu dấu
-  vân tay câu trả lời vào `answers[cp.KEYS]`, trùng bài đã nộp ⇒ không thỏa. Đề trả cho SV không có quy tắc (từ khóa),
-  bài làm trả lại cho SV bỏ `answers[cp.KEYS]`.
+  vân tay câu trả lời vào `answers[cp.KEYS]`, trùng bài đã nộp ⇒ không thỏa. Đề trả cho SV không có quy tắc (từ khóa).
+- SV không xem lại bài đã nộp (29/12/2026): nộp rồi máy chủ chỉ trả kết quả + điểm, không trả đề và câu trả lời.
+- Buổi / ca chỉ báo đã đủ chỗ (`full`), không trả sức chứa hay số đã đăng ký cho SV (29/12/2026).
 """
 from datetime import timedelta
 from pathlib import Path
@@ -328,7 +329,6 @@ def serialize(student, session, part, reason, now=None, detail=False):
         out['slots'] = [{
             'id': s['id'], 'label': s.get('label') or '', 'starts_at': _iso(parse_datetime(s['starts_at'])),
             'ends_at': _iso(parse_datetime(s['ends_at'])), 'location': s.get('location') or session.location or '',
-            'capacity': s.get('capacity'), 'taken': taken.get(s['id'], 0),
             'full': bool(s.get('capacity')) and taken.get(s['id'], 0) >= s['capacity'],
         } for s in shown]
     return out
@@ -596,7 +596,7 @@ def _quiz(config, zid, now, mine=False):
 
 
 def quiz_for(student, session, part, zid, now=None):
-    """Đề một bài kiểm tra cho SV đã đăng ký (không có đáp án) + bài đã nộp nếu có. Bài chưa hiện ⇒ chỉ SV đã nộp xem."""
+    """Đề một bài kiểm tra cho SV đã đăng ký (không có đáp án); đã nộp ⇒ chỉ kết quả + điểm. Bài chưa hiện ⇒ chỉ SV đã nộp xem."""
     now = now or timezone.now()
     config = session.completion or {}
     mine = Sub.objects.filter(participant_id=part.pk, quiz_id=zid).first() if part else None
@@ -608,8 +608,8 @@ def quiz_for(student, session, part, zid, now=None):
     att = _attempt(progress, zid) if quiz.get('time_limit') else {}
     timing = _attempt_state(quiz, progress, mine is not None, now)
     need = mine is None and cp.needs_attendance(config, progress)
-    # Đề chỉ trả khi: đã nộp (xem lại) hoặc (đã điểm danh Có mặt và (không giới hạn giờ hoặc đã Bắt đầu, còn giờ)).
-    show = mine is not None or (not need and (not quiz.get('time_limit') or (timing['started'] and not timing['expired'])))
+    # Đề chỉ trả khi: chưa nộp, đã điểm danh Có mặt và (không giới hạn giờ hoặc đã Bắt đầu, còn giờ).
+    show = mine is None and not need and (not quiz.get('time_limit') or (timing['started'] and not timing['expired']))
     return {
         'need_attendance': need,
         'time_limit': quiz.get('time_limit'), **timing, 'started_at': att.get('at'),
@@ -627,7 +627,7 @@ def quiz_for(student, session, part, zid, now=None):
                        if q.get('note_image') else None}
                       for q in (cp.public_questions(quiz) if show else [])],
         'registered': bool(part and part.status in OPEN_STATUSES),
-        'submitted_at': _iso(mine.submitted_at) if mine else None, 'answers': {k: v for k, v in (mine.answers or {}).items() if k != cp.KEYS} if mine else {},
+        'submitted_at': _iso(mine.submitted_at) if mine else None,
         'state': res['state'], 'state_label': cp.STATE_LABELS[cp.QUIZ][res['state']],
         'score': cp.fmt(res['score']) if res['state'] in (cp.PASSED, cp.FAILED) else '',
     }
@@ -783,18 +783,13 @@ def load_student(student_id):
             .filter(pk=student_id).first() if student_id else None)
 
 
-def note_image_path(session, key, extra_zids=()):
-    """Ảnh minh hoạ ghi chú của câu hỏi kiểm tra đang hiện (hoặc bài SV đã nộp — `extra_zids`) → đường dẫn; còn lại None."""
+def note_image_path(session, key):
+    """Ảnh minh hoạ ghi chú của câu hỏi kiểm tra đang hiện → đường dẫn; còn lại None."""
     now = timezone.now()
     keys = {q.get('note_image') for z in cp.quizzes_of(session.completion)
-            if cp.is_visible(z, now) or z['id'] in extra_zids for q in z.get('questions') or []}
+            if cp.is_visible(z, now) for q in z.get('questions') or []}
     if not key or key not in keys:
         return None
     from .insurance_contract import safe_path
     return safe_path(settings.MEDIA_ROOT, key)
-
-
-def my_quiz_ids(part):
-    """id các bài kiểm tra SV đã nộp ở đợt (dòng tham gia `part`)."""
-    return set(Sub.objects.filter(participant_id=part.pk).values_list('quiz_id', flat=True)) if part else set()
 

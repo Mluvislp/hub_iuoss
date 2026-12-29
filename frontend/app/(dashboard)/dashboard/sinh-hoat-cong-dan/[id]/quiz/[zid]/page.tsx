@@ -2,7 +2,7 @@
 
 /**
  * Bài kiểm tra của một đợt SHCD — 6 loại câu của form Sự kiện CTSV (không có tải file, Có / Không, thả xuống). Nộp MỘT lần; câu có đáp án chấm
- * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ xem lại bài (chỉ đọc) + điểm khi chấm xong.
+ * ngay, câu còn lại Phòng CTSV chấm sau. Đã nộp ⇒ chỉ hiện kết quả + điểm, không xem lại bài.
  * Câu trả lời đang làm được giữ tạm trong trình duyệt (localStorage) để lỡ tải lại trang không mất.
  *
  * Bài có giới hạn thời gian (`time_limit`): đề chỉ hiện sau khi bấm "Bắt đầu" (máy chủ ghi giờ bắt đầu một lần).
@@ -68,7 +68,7 @@ export default function CivicQuizPage() {
     api.civic.quiz(sessionId, zid)
       .then((q) => {
         receive(q);
-        if (q.submitted_at) { setAnswers(q.answers); return; }
+        if (q.submitted_at) return;
         try { setAnswers(JSON.parse(localStorage.getItem(draftKey) || '{}')); } catch { /* bỏ qua bản nháp hỏng */ }
       })
       .catch((err) => setLoadError(err instanceof ApiError && err.status === 404 ? t('Không tìm thấy bài kiểm tra.')
@@ -93,7 +93,7 @@ export default function CivicQuizPage() {
       for (let i = 0; i < 6; i++) {
         try {
           const q = await api.civic.submitQuiz(sessionId, zid, answersRef.current, true);
-          receive(q); setAnswers(q.answers); setErrors({});
+          receive(q); setErrors({});
           try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
           setBusy(false); window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
@@ -173,7 +173,7 @@ export default function CivicQuizPage() {
     setBusy(true); setError(null);
     try {
       const q = await api.civic.submitQuiz(sessionId, zid, answers);
-      receive(q); setAnswers(q.answers); setErrors({});
+      receive(q); setErrors({});
       try { localStorage.removeItem(draftKey); } catch { /* bỏ qua */ }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -279,7 +279,7 @@ export default function CivicQuizPage() {
           <p>{quiz.window === 'upcoming' ? t('Mở làm bài lúc {opensAt}.', { opensAt: hmdmy(quiz.opens_at) }) : t('Đã hết thời gian làm bài.')}</p></div>
       )}
 
-      {(editable || done) && quiz.questions.map((q, i) => (
+      {editable && quiz.questions.map((q, i) => (
         <section key={q.id} id={`q-${q.id}`} className={cn(ui.card, errors[q.id] && 'border-danger-line')}>
           <div className="space-y-2.5 px-5 py-4">
             <div className="flex gap-3">

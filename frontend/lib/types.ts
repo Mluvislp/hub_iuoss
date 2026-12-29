@@ -235,8 +235,8 @@ export interface CivicQuiz {
   question_count: number;
   questions: CivicQuizQuestion[];
   registered: boolean;
+  /** Đã nộp ⇒ `questions` rỗng, chỉ còn kết quả + điểm. */
   submitted_at: string | null;
-  answers: Record<string, string | string[]>;
   state: string;
   state_label: string;
   score: string;
@@ -265,8 +265,7 @@ export interface CivicSlot {
   starts_at: string;
   ends_at: string;
   location: string;
-  capacity: number | null;
-  taken: number;
+  /** Đã đủ chỗ — máy chủ không trả sức chứa / số đã đăng ký. */
   full: boolean;
 }
 

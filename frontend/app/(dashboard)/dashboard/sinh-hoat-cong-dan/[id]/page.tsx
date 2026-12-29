@@ -147,9 +147,7 @@ export default function CivicSessionPage() {
                       <span className="block text-sm font-semibold text-ink">{t(s.label || 'Buổi sinh hoạt')}</span>
                       <span className="block text-[0.8rem] text-muted">{civicRange(s.starts_at, s.ends_at)}{s.location && ` · ${s.location}`}</span>
                     </span>
-                    {s.capacity != null && (
-                      <span className={cn(badge.base, s.full ? badge.danger : badge.neutral)}>{s.full ? t('Đã đủ chỗ') : t('Còn {capacity} chỗ', { capacity: s.capacity - s.taken })}</span>
-                    )}
+                    {s.full && <span className={cn(badge.base, badge.danger)}>{t('Đã đủ chỗ')}</span>}
                   </label>
                 );
               })}

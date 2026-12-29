@@ -98,6 +98,8 @@ class CivicHubTests(CivicHubBase):
         Aud.objects.create(session=self.session, student=self.it25, student_code=self.it25.current_student_code)
         r = self.client.post(self.url('register/'), {'slot_id': 's_aaaa0001'}, format='json')
         self.assertEqual((r.status_code, r.data['code']), (409, 'full'))
+        slots = self.client.get(self.url()).data['slots']                       # chỉ báo đã đủ chỗ, không lộ số chỗ
+        self.assertEqual([(x['full'], 'capacity' in x, 'taken' in x) for x in slots], [(True, False, False), (False, False, False)])
         self.assertEqual(self.client.post(self.url('register/'), {'slot_id': 's_aaaa0002'}, format='json').status_code, 200)
         self.assertEqual(self.client.post(self.url('register/'), {}, format='json').status_code, 400)   # 2 buổi ⇒ phải chọn
         self.login(self.iu)
@@ -322,7 +324,10 @@ class CivicCompletionHubTests(CivicHubBase):
         self.assertEqual(sub.answers[q2], 'Hay')
         summary = P.objects.get(pk=sub.participant_id).progress['quizzes']['z_00000001']
         self.assertEqual((summary['state'], 'answers' in summary), ('grading', False))
-        self.assertEqual(self.client.get(self.quiz_url()).data['answers'][q2], 'Hay')
+        # SV không xem lại bài đã nộp: chỉ còn kết quả + điểm, không đề, không câu trả lời
+        done = self.client.get(self.quiz_url()).data
+        self.assertEqual((done['state'], done['questions'], 'answers' in done, 'Hay' in str(done)), ('grading', [], False, False))
+        self.assertEqual((r.data['questions'], 'answers' in r.data), ([], False))      # cả ngay lúc vừa nộp
 
     def test_text_rules_scored_on_submit_and_unique(self):
         """Câu chữ tự chấm theo quy tắc: chấm ngay lúc nộp; đề không lộ quy tắc; bài nộp sau trùng nguyên văn ⇒ không thỏa."""
@@ -341,7 +346,7 @@ class CivicCompletionHubTests(CivicHubBase):
         text = 'Em hiểu thêm về Hiến pháp và pháp luật.'
         r = self.client.post(self.quiz_url(), {'answers': {q1: right, q2: text}}, format='json')
         self.assertEqual((r.status_code, r.data['state'], r.data['score']), (200, 'passed', '10'))
-        self.assertNotIn(cp.KEYS, r.data['answers'])
+        self.assertNotIn('answers', r.data)
         from .civic_models import CivicQuizSubmission
         self.assertIn(q2, CivicQuizSubmission.objects.get(student=self.iu).answers[cp.KEYS])
         # SV thứ hai chép nguyên văn (khác hoa thường, dấu câu) ⇒ câu chữ 0 điểm (không thỏa = 0) ⇒ 6 / 10
