@@ -432,7 +432,7 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
 // ── Một cụm ──────────────────────────────────────────────────────────────────
 
 function GroupBlock({
-  group, draft, error, gaps, onOpen, onCancel, onChange, choices, provinces, bankSuggestions, hcmcCode,
+  group, draft, error, gaps, incomplete, onOpen, onCancel, onChange, choices, provinces, bankSuggestions, hcmcCode,
 }: {
   group: PersonalInfoGroup;
   draft: PersonalInfoValue | undefined;
@@ -440,6 +440,8 @@ function GroupBlock({
   error?: string;
   /** Ô còn thiếu của mục bắt buộc, chỉ có sau khi bấm gửi. */
   gaps?: Gaps;
+  /** Mục bắt buộc mới nhập dở: chưa ghi "Sẽ gửi duyệt". */
+  incomplete: boolean;
   onOpen: () => void;
   onCancel: () => void;
   onChange: (v: PersonalInfoValue) => void;
@@ -461,8 +463,8 @@ function GroupBlock({
           <GroupTitle group={group} open={open && !group.pending} />
           {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>}
           {gaps && <span className={cn(badge.base, badge.danger)}>{t('Còn thiếu')}</span>}
-          {changed && !gaps && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
-          {group.required && group.is_blank && !group.pending && !changed && !gaps && (
+          {changed && !incomplete && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
+          {group.required && group.is_blank && !group.pending && !gaps && (!changed || incomplete) && (
             <span className={cn(badge.base, badge.neutral)}>{t('Bắt buộc')}</span>
           )}
         </div>
@@ -808,6 +810,7 @@ export default function PersonalInfoPage() {
       draft={drafts[k]}
       error={errors[k]}
       gaps={attempted ? gaps[k] : undefined}
+      incomplete={!!gaps[k]}
       onOpen={() => setDraft(k, openValue(byKey[k]))}
       onCancel={() => setDraft(k, undefined)}
       onChange={(v) => setDraft(k, v)}
