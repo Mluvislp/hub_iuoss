@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import Sidebar from '@/components/layout/sidebar';
 import Topbar from '@/components/layout/topbar';
 import ComingSoon from '@/components/coming-soon';
+import ProfileReminder from '@/components/profile-reminder';
 import { BHYT_HOME, getSession, isBhytOnly } from '@/lib/auth';
 import { useFeatures, featureForRoute, FEATURE_META } from '@/lib/features';
 import type { StudentSession } from '@/lib/types';
@@ -98,6 +99,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </main>
       </div>
+      {sessionReady && ready && !bhytOnly && features.personal_info && <ProfileReminder />}
     </div>
   );
 }

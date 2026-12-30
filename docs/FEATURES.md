@@ -16,7 +16,7 @@ qua `lib/features.ts::useFeatures()` (cache `sessionStorage`; chưa biết ⇒ c
 | `FEATURE_HEALTH_CHECK` | **bật** mọi môi trường | `/dashboard/kham-suc-khoe`, `/api/health-check/*` |
 | `FEATURE_TUITION_WAIVER` | `not IS_PRODUCTION` | `/dashboard/mien-giam-hoc-phi/*`, `/api/tuition-exemption/*` (Dashboard `/tuition/` không bị cờ chặn) |
 | `FEATURE_SUPPORT_TICKETS` | `not IS_PRODUCTION` (Dashboard có cờ cùng tên) | `/dashboard/hoi-dap/*`, `/api/tickets/*` |
-| `FEATURE_PERSONAL_INFO` | `not IS_PRODUCTION` | `/dashboard/thong-tin-ca-nhan`, `/api/personal-info/` |
+| `FEATURE_PERSONAL_INFO` | `not IS_PRODUCTION` | `/dashboard/thong-tin-ca-nhan`, `/api/personal-info/`, `/api/personal-info/missing/` + cửa sổ nhắc hồ sơ còn thiếu khi vào Hub (`components/profile-reminder.tsx`: mỗi lần đăng nhập / mở thẻ mới một lần; chỉ SV đang học, tạm dừng) |
 | `FEATURE_DIPLOMA` | `not IS_PRODUCTION` | `/dashboard/bang-tot-nghiep`, `/api/diploma/*` |
 | `FEATURE_DIRECT_SUBMISSIONS` | `not IS_PRODUCTION` | `/dashboard/nap-giay-to/*`, `/api/submissions/*` |
 | `FEATURE_VOLUNTEER_EVENTS` | `not IS_PRODUCTION` | `/dashboard/su-kien/*`, `/api/volunteer-events/*` |

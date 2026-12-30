@@ -434,6 +434,10 @@ export const api = {
   },
 
   personalInfo: {
+    /** Mục quan trọng hồ sơ còn thiếu, cho cửa sổ nhắc khi vào Hub. */
+    missing(): Promise<{ missing: { key: PersonalInfoKey; label: string }[] }> {
+      return request('/personal-info/missing/');
+    },
     get(): Promise<PersonalInfoData> {
       return request('/personal-info/');
     },

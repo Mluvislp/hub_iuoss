@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  AlertCircle, Check, CheckCircle2, ChevronRight, Clock, Contact, Loader2, Lock, MapPin, PencilLine, Phone, RotateCcw,
+  AlertCircle, Check, CheckCircle2, ChevronRight, Clock, Loader2, Lock, PencilLine, RotateCcw,
   UserRound, type LucideIcon,
 } from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
+import { CORE_SECTIONS, type CoreId } from '@/lib/personal-info';
 import { ui, badge, notice as noticeBox, noticeIcon } from '@/lib/ui';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
 import SearchableSelect, { type SelectOption } from '@/components/searchable-select';
@@ -27,14 +28,6 @@ import AddressEdit, {
    hoặc ngoài danh mục hiện hành thì backend không nhận lần gửi nào. */
 
 type Drafts = Partial<Record<PersonalInfoKey, PersonalInfoValue>>;
-
-type CoreId = 'background' | 'contact' | 'address';
-
-const CORE_SECTIONS: { id: CoreId; title: string; icon: LucideIcon; keys: PersonalInfoKey[] }[] = [
-  { id: 'background', title: 'Lý lịch', icon: Contact, keys: ['ethnicity', 'nationality', 'place_of_birth'] },
-  { id: 'contact', title: 'Liên hệ và giấy tờ', icon: Phone, keys: ['personal_email', 'mobile_phone', 'citizen_id'] },
-  { id: 'address', title: 'Địa chỉ', icon: MapPin, keys: ['permanent_address', 'temporary_address'] },
-];
 
 const OTHER_KEYS: PersonalInfoKey[] = ['bank_account', 'father', 'mother', 'high_school'];
 
@@ -786,7 +779,7 @@ export default function PersonalInfoPage() {
   /** Hồ sơ chưa có và lần sửa này cũng chưa nhập xong. */
   const isMissing = (k: PersonalInfoKey) => {
     const g = byKey[k];
-    return !!g && g.is_blank && !g.pending && (!(k in changes) || !!gaps[k]);
+    return !!g && g.important && g.is_blank && !g.pending && (!(k in changes) || !!gaps[k]);
   };
   const coreState = (keys: PersonalInfoKey[]): CoreState => ({
     bad: keys.filter(isBad).length,
