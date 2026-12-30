@@ -10,7 +10,6 @@ import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge, notice as noticeBox, noticeIcon } from '@/lib/ui';
 import { cn, toDateInput, fromDateInput, todayInput, DATE_INPUT_MIN } from '@/lib/utils';
-import { ReadonlyField } from '@/components/editable-field';
 import SearchableSelect, { type SelectOption } from '@/components/searchable-select';
 import type {
   BankAccountValue, CitizenIdValue, HighSchoolValue, ParentStatus, ParentValue, PersonalAddressValue,
@@ -838,18 +837,24 @@ export default function PersonalInfoPage() {
       <section className={ui.card}>
         <div className={ui.cardHeader}>
           <h1 className={ui.sectionTitle}><UserRound size={17} className="text-slate-500" /> {t('Thông tin cá nhân')}</h1>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted"><Lock size={12} /> {t('Chỉ xem')}</span>
         </div>
-        <div className="px-5 py-4 grid sm:grid-cols-2 gap-3">
-          <ReadonlyField label={t('Họ tên')} value={r.full_name} />
-          <ReadonlyField label={t('Mã số sinh viên')} value={r.student_code} />
-          <ReadonlyField label={t('Giới tính')} value={t(r.sex)} />
-          <ReadonlyField label={t('Ngày sinh')} value={r.date_of_birth} />
-          <ReadonlyField label={t('Khoa/Bộ môn')} value={t(r.department)} />
-          <ReadonlyField label={t('Email trường')} value={r.university_email} />
-        </div>
-        <p className="px-5 pb-4 -mt-1 text-[0.75rem] text-muted">
-          {t('Thông tin trên không chỉnh sửa được tại đây. Các mục bên dưới gửi Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.')}
-        </p>
+        {/* Chỉ để xem: chữ thường, không khung ô. Điện thoại hai cột, khoa và email chiếm cả hàng. */}
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[1fr_1fr_1.4fr]">
+          {[
+            { label: t('Họ tên'), value: r.full_name },
+            { label: t('Mã số sinh viên'), value: r.student_code },
+            { label: t('Giới tính'), value: t(r.sex) },
+            { label: t('Ngày sinh'), value: r.date_of_birth },
+            { label: t('Khoa/Bộ môn'), value: t(r.department), wide: true },
+            { label: t('Email trường'), value: r.university_email, wide: true },
+          ].map((f) => (
+            <div key={f.label} className={cn('min-w-0', f.wide && 'col-span-2 md:col-span-1')}>
+              <dt className="text-xs text-muted">{f.label}</dt>
+              <dd className={cn(ui.dtValue, 'mt-0.5')}>{f.value || '—'}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <TierHeading title={t('Thông tin quan trọng')}

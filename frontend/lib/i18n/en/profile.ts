@@ -113,7 +113,7 @@ const dictionary: Dictionary = {
   'Đã gửi {sent} mục chờ Phòng Công tác Sinh viên duyệt.': '{sent} {sent|item|items} sent for approval by the Office of Student Services.',
   'Không gửi được yêu cầu. Vui lòng thử lại.': 'Could not send the request. Please try again.',
   'Khoa/Bộ môn': 'School/Department',
-  'Thông tin trên không chỉnh sửa được tại đây. Các mục bên dưới gửi Phòng Công tác Sinh viên duyệt trước khi cập nhật vào hồ sơ.': 'The information above cannot be edited here. Changes to the items below are approved by the Office of Student Services before your record is updated.',
+  'Chỉ xem': 'Read only',
   '{changeCount} mục sẽ gửi duyệt': '{changeCount} {changeCount|item|items} to send for approval',
   'Chưa có thay đổi.': 'No changes yet.',
   'Gửi yêu cầu cập nhật': 'Send update request',
