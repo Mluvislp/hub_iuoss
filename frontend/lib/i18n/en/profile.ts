@@ -95,7 +95,7 @@ const dictionary: Dictionary = {
   '{count} mục cần bổ sung': '{count} {count|item|items} to complete',
   'Chưa gửi được, {count} mục cần bổ sung': 'Not sent yet: {count} {count|item|items} to complete',
   'Thông tin quan trọng': 'Key information',
-  'Phòng Công tác Sinh viên dùng để liên hệ và làm giấy tờ. Lý lịch và Địa chỉ bắt buộc khai đủ theo danh mục hiện hành, còn thiếu thì chưa gửi được mục khác.': 'The Office of Student Services uses this to contact you and prepare your documents. Background and Address are required and must follow the current official lists; until they are complete, other changes cannot be sent.',
+  'Phòng Công tác Sinh viên dùng để liên hệ và làm giấy tờ. Lý lịch và Địa chỉ bắt buộc khai đủ theo danh mục hiện hành.': 'The Office of Student Services uses this to contact you and prepare your documents. Background and Address are required and must follow the current official lists.',
   'Còn thiếu {count} mục': '{count} {count|item|items} missing',
   'Còn thiếu: {items}': 'Missing: {items}',
   'Đã đủ': 'Complete',
