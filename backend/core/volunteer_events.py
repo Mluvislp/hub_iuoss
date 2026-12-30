@@ -226,7 +226,8 @@ def _completion_info(event, reg, now=None):
         blocker = fs.proof_blocker(schema, reg.answers, now) if reg.status == R.APPROVED else 'Không còn được chọn.'
         info['proof'] = {
             'content': fs.proof_content(schema), 'reminder': fs.proof_reminder(schema),
-            'opens_at': cfg.get('opens_at'), 'closes_at': cfg.get('closes_at'),
+            # closes_at = hạn của chính SV này (được mở nộp bổ sung riêng ⇒ hạn riêng — fs.proof_deadline)
+            'opens_at': cfg.get('opens_at'), 'closes_at': fs.proof_deadline(schema, reg.answers),
             'max_files': fs.proof_max_files(schema), 'max_file_bytes': MAX_IMAGE_BYTES,
             'blocker': blocker, 'can_submit': blocker is None,
             'submission': {'state': state, 'state_label': fs.proof_state_label(state),
@@ -661,7 +662,7 @@ def submit(student, event, data, files, now=None):
             if errors:
                 raise VolunteerError('Thông tin chưa hợp lệ, vui lòng kiểm tra các ô được đánh dấu đỏ.', errors=errors)
             payload = {'profile': profile, **answers}
-            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY, fs.PROOF_KEY, fs.MANUAL_KEY):   # hệ thống: giữ khi SV sửa
+            for key in (fs.ATTENDANCE_KEY, fs.REPORT_KEY, fs.PROOF_KEY, fs.MANUAL_KEY, fs.PROOF_EXT_KEY):   # hệ thống: giữ khi SV sửa
                 if reg is not None and isinstance((reg.answers or {}).get(key), dict):
                     payload[key] = reg.answers[key]
             fresh = reg is None or reg.status == R.CANCELLED          # gửi mới / đăng ký lại (không phải sửa)

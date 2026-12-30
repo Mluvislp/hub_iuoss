@@ -367,10 +367,11 @@ CANCEL_REQ_STATES = {CR_PENDING: "Chờ xét hủy", CR_APPROVED: "Đã chấp t
                      CR_WITHDRAWN: "Sinh viên đã rút yêu cầu"}
 CANCEL_REASON_MAX = 500
 PROOF_KEY = "_proof"
+PROOF_EXT_KEY = "_proof_ext"            # hạn nộp minh chứng bổ sung riêng — xem khối "Ảnh minh chứng"
 # Staff thêm tay vào danh sách (ca ngoài — SV không tự gửi form; chốt 23/12/2026): {"by": <user id>, "at": iso, "reason"}.
 # Lý do là ghi chú NỘI BỘ — Hub không trả ra (nằm trong SYSTEM_KEYS).
 MANUAL_KEY = "_added"
-SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY, PROOF_KEY, MANUAL_KEY)
+SYSTEM_KEYS = (ATTENDANCE_KEY, REPORT_KEY, CANCEL_REQ_KEY, PROOF_KEY, MANUAL_KEY, PROOF_EXT_KEY)
 
 
 def manual_of(answers):
@@ -576,7 +577,7 @@ def report_window(schema, now):
 #      "rounds": 1, "note": "lý do từ chối", "reviewed_by": id, "reviewed_at": iso}
 # SV Được chọn nộp ảnh trong giờ staff đặt (thiếu giờ mở / đóng ⇒ chưa mở). Trong giờ: còn Chờ duyệt thì thay ảnh
 # được; bị Từ chối (lý do bắt buộc, gửi mail báo SV) thì nộp lại; Đạt là khoá. Hết giờ ⇒ đóng hẳn, kể cả bài bị từ
-# chối. Không phụ thuộc điểm danh / bài thu hoạch.
+# chối — trừ SV được mở nộp bổ sung riêng (khối dưới). Không phụ thuộc điểm danh / bài thu hoạch.
 PS_SUBMITTED, PS_REJECTED, PS_PASSED = "submitted", "rejected", "passed"
 PROOF_STATES = {PS_SUBMITTED: "Chờ duyệt", PS_REJECTED: "Bị từ chối", PS_PASSED: "Đạt"}
 PROOF_MAX_FILES, PROOF_DEFAULT_FILES = 10, 3
@@ -646,14 +647,61 @@ def proof_window(schema, now):
     return "open"
 
 
+# ── Nộp minh chứng bổ sung riêng từng SV (chốt 30/12/2026) ──
+# Hết giờ nộp chung, staff mở lại cho MỘT SV tới hạn riêng — `answers["_proof_ext"]` (nằm trong SYSTEM_KEYS: Hub không
+# trả ra, Hub `submit` giữ khi SV sửa đăng ký):
+#     {"until": iso, "at": iso, "by": <user id>, "note": "ghi chú nội bộ", "closed_at": iso, "closed_by": id (đóng sớm)}
+# Còn hạn riêng ⇒ SV nộp / thay / nộp lại như trong giờ chung (Đạt vẫn là khoá). Đóng sớm ⇒ `until` = lúc đóng.
+# Kết quả ĐÃ CHỐT: SV có hạn riêng kéo dài qua lúc chốt (`until` > `finalized.at`) là NGOẠI LỆ của bản chốt — vẫn nộp
+# (trong hạn riêng) và được duyệt; mỗi lần duyệt cập nhật đúng SV đó trong `done_ids` (completion.review_proof). SV
+# khác vẫn khoá. Mở lại + chốt lại ⇒ bản chốt mới; ai còn hạn riêng sau lúc chốt mới vẫn là ngoại lệ.
+PROOF_EXT_MAX_DAYS = 60
+
+
+def proof_ext_of(answers):
+    ext = (answers or {}).get(PROOF_EXT_KEY)
+    return ext if isinstance(ext, dict) and _dt(ext.get("until")) else {}
+
+
+def proof_ext_until(answers):
+    return _dt(proof_ext_of(answers).get("until"))
+
+
+def proof_ext_active(answers, now):
+    """Còn hạn nộp bổ sung riêng?"""
+    until = proof_ext_until(answers)
+    return bool(until and now < until)
+
+
+def final_exception(schema, answers):
+    """Đã chốt và SV này là ngoại lệ của bản chốt (hạn nộp bổ sung riêng kéo dài qua lúc chốt)."""
+    final = finalized_of(schema)
+    until, at = proof_ext_until(answers), _dt((final or {}).get("at"))
+    return bool(final and M_PROOF in methods_of(schema) and until and at and until > at)
+
+
+def proof_open_for(schema, answers, now):
+    """Giờ nộp còn mở với SV này: giờ chung đang mở hoặc còn hạn nộp bổ sung riêng (chưa xét chốt / Đạt)."""
+    return proof_window(schema, now) == "open" or proof_ext_active(answers, now)
+
+
+def proof_deadline(schema, answers):
+    """Hạn nộp hiển thị cho SV này (iso): hạn riêng nếu muộn hơn giờ đóng chung, không thì giờ đóng chung."""
+    closes, until = proof_of(schema).get("closes_at"), proof_ext_until(answers)
+    b = _dt(closes)
+    return until.isoformat() if until and (not b or until > b) else closes
+
+
 def proof_blocker(schema, answers, now):
     """Vì sao SV chưa nộp / sửa minh chứng được (None = được). Gọi cho SV Được chọn."""
     if M_PROOF not in methods_of(schema):
         return "Sự kiện không xét ảnh minh chứng."
-    if finalized_of(schema):
+    if finalized_of(schema) and not final_exception(schema, answers):
         return "Kết quả hoàn thành của sự kiện đã chốt."
     if proof_state(answers) == PS_PASSED:
         return "Minh chứng đã được duyệt."
+    if proof_ext_active(answers, now):
+        return None
     win = proof_window(schema, now)
     if win == "unset":
         return "Chưa mở nộp minh chứng."
@@ -667,7 +715,8 @@ def proof_blocker(schema, answers, now):
 def finalized_of(schema):
     """Kết quả đã CHỐT? → {"at": iso, "by": id, "done_ids": [id đăng ký hoàn thành]} hoặc None.
     Đã chốt ⇒ danh sách hoàn thành lấy từ ảnh chụp này (đổi cài đặt / dữ liệu không làm đổi), và mọi thao tác làm đổi
-    kết quả bị khoá (cài đặt, điểm danh, đề, chấm, SV nộp bài) cho tới khi staff "Mở lại"."""
+    kết quả bị khoá (cài đặt, điểm danh, đề, chấm, SV nộp bài) cho tới khi staff "Mở lại" — trừ minh chứng của SV được
+    mở nộp bổ sung riêng sau lúc chốt (`final_exception`)."""
     f = completion_of(schema).get("finalized")
     return f if isinstance(f, dict) and isinstance(f.get("done_ids"), list) else None
 
