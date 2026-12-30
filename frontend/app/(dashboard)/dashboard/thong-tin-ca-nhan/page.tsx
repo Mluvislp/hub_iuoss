@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Check, ChevronRight, Clock, Loader2, Lock, PencilLine, RotateCcw, UserRound } from 'lucide-react';
+import {
+  AlertCircle, Check, CheckCircle2, ChevronRight, Clock, Contact, Loader2, Lock, MapPin, PencilLine, Phone, RotateCcw,
+  UserRound, type LucideIcon,
+} from 'lucide-react';
 import { useT, type TFunction } from '@/lib/i18n';
 import { api, ApiError } from '@/lib/api';
 import { ui, badge, notice as noticeBox, noticeIcon } from '@/lib/ui';
@@ -19,10 +22,27 @@ import AddressEdit, {
 
 /* Mọi cụm sửa được đều gửi Phòng Công tác Sinh viên duyệt (kể cả khai lần đầu).
    Cụm đang chờ duyệt bị khóa; cụm bị từ chối mở sẵn với giá trị đã gửi để sửa lại.
+   Trang chia hai tầng: ba cụm quan trọng (CORE_SECTIONS) mở đầy đủ, kèm thanh tình trạng; các mục khác
+   (OTHER_KEYS) thu một dòng, bấm mới mở.
    Chỉ gửi những cụm khác hồ sơ. Dân tộc, quốc tịch, nơi sinh, hai địa chỉ là bắt buộc: còn thiếu
    hoặc ngoài danh mục hiện hành thì backend không nhận lần gửi nào. */
 
 type Drafts = Partial<Record<PersonalInfoKey, PersonalInfoValue>>;
+
+type CoreId = 'background' | 'contact' | 'address';
+
+const CORE_SECTIONS: { id: CoreId; title: string; icon: LucideIcon; keys: PersonalInfoKey[] }[] = [
+  { id: 'background', title: 'Lý lịch', icon: Contact, keys: ['ethnicity', 'nationality', 'place_of_birth'] },
+  { id: 'contact', title: 'Liên hệ và giấy tờ', icon: Phone, keys: ['personal_email', 'mobile_phone', 'citizen_id'] },
+  { id: 'address', title: 'Địa chỉ', icon: MapPin, keys: ['permanent_address', 'temporary_address'] },
+];
+
+const OTHER_KEYS: PersonalInfoKey[] = ['bank_account', 'father', 'mother', 'high_school'];
+
+const ORDER: PersonalInfoKey[] = [...CORE_SECTIONS.flatMap((s) => s.keys), ...OTHER_KEYS];
+
+/** Mục chỉ có một ô: tên mục là nhãn của ô, không lặp lại nhãn lần nữa. */
+const SINGLE_FIELD: PersonalInfoKey[] = ['ethnicity', 'nationality', 'place_of_birth', 'personal_email', 'mobile_phone'];
 
 const EMPTY: Record<PersonalInfoKey, PersonalInfoValue> = {
   ethnicity: '',
@@ -50,13 +70,20 @@ function same(k: PersonalInfoKey, a: PersonalInfoValue | undefined, b: PersonalI
   return norm(a) === norm(b);
 }
 
+/** Giá trị đặt vào ô nhập khi mở một mục. */
+function openValue(g: PersonalInfoGroup): PersonalInfoValue {
+  if (g.is_blank && isAddressKey(g.key)) return blankAddressDraft(g);
+  if (!g.is_blank || typeof g.value === 'string') return g.value;
+  return { ...EMPTY[g.key] as object, ...g.value as object } as PersonalInfoValue;
+}
+
+/** Mục quan trọng còn trống mở sẵn; mục khác còn trống vẫn thu một dòng, sinh viên tự bấm mở. */
 function initialDrafts(groups: PersonalInfoGroup[]): Drafts {
   const d: Drafts = {};
   for (const g of groups) {
     if (g.pending) continue;
     if (g.rejection) d[g.key] = g.rejection.value;
-    else if (g.is_blank && isAddressKey(g.key)) d[g.key] = blankAddressDraft(g);
-    else if (g.is_blank) d[g.key] = typeof g.value === 'string' ? g.value : { ...EMPTY[g.key] as object, ...g.value as object } as PersonalInfoValue;
+    else if (g.is_blank && !OTHER_KEYS.includes(g.key)) d[g.key] = openValue(g);
   }
   return d;
 }
@@ -76,11 +103,11 @@ function fmtDateTime(iso: string | null | undefined): string {
 
 type ChoiceKey = 'ethnicity' | 'nationality' | 'place_of_birth';
 
-const CHOICE_TEXT: Record<ChoiceKey, { label: string; placeholder: string; search: string; hint?: string }> = {
-  ethnicity: { label: 'Dân tộc', placeholder: 'Chọn dân tộc', search: 'Tìm dân tộc…' },
-  nationality: { label: 'Quốc tịch', placeholder: 'Chọn quốc tịch', search: 'Tìm quốc gia…' },
+const CHOICE_TEXT: Record<ChoiceKey, { placeholder: string; search: string; hint?: string }> = {
+  ethnicity: { placeholder: 'Chọn dân tộc', search: 'Tìm dân tộc…' },
+  nationality: { placeholder: 'Chọn quốc tịch', search: 'Tìm quốc gia…' },
   place_of_birth: {
-    label: 'Nơi sinh', placeholder: 'Chọn tỉnh/thành', search: 'Tìm tỉnh/thành…',
+    placeholder: 'Chọn tỉnh/thành', search: 'Tìm tỉnh/thành…',
     hint: 'Tỉnh/thành đã sáp nhập: chọn theo tên hiện hành.',
   },
 };
@@ -118,6 +145,8 @@ function choiceOptions(options: PersonalInfoData['options'], t: TFunction): Reco
   return { ethnicity: plain(options.ethnicity), nationality, place_of_birth: plain(options.place_of_birth) };
 }
 
+const inputId = (k: PersonalInfoKey) => `pi-${k}-input`;
+
 // ── Ô nhập dùng chung ────────────────────────────────────────────────────────
 
 function Field({ label, required, children, className }: {
@@ -134,13 +163,13 @@ function Field({ label, required, children, className }: {
   );
 }
 
-function TextInput({ value, onChange, maxLength = 255, placeholder, inputMode, list }: {
-  value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string;
+function TextInput({ id, value, onChange, maxLength = 255, placeholder, inputMode, list }: {
+  id?: string; value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string;
   inputMode?: 'numeric' | 'text' | 'email' | 'tel'; list?: string;
 }) {
   const t = useT();
   return (
-    <input type="text" value={value} maxLength={maxLength} placeholder={t(placeholder)}
+    <input id={id} type="text" value={value} maxLength={maxLength} placeholder={t(placeholder)}
            inputMode={inputMode} list={list} onChange={(e) => onChange(e.target.value)}
            className={ui.input} />
   );
@@ -154,13 +183,13 @@ function DateInput({ value, onChange }: { value: string; onChange: (v: string) =
 }
 
 /** Một dòng giá trị đang khóa. */
-function LockedRow({ label, value }: { label: string; value: string }) {
+function LockedRow({ label, value }: { label?: string; value: string }) {
   const t = useT();
   return (
     // min-w-0: ô lưới không bị chữ dài (vd. "Nơi cấp" CCCD) kéo giãn → tràn ngang trên điện thoại.
     <div className="min-w-0">
-      <div className={ui.label}>{t(label)}</div>
-      <div className="mt-1 flex min-w-0 items-center gap-2 h-10 px-3 rounded-lg border border-line bg-slate-50 text-sm text-ink">
+      {label && <div className={ui.label}>{t(label)}</div>}
+      <div className={cn(label && 'mt-1', 'flex min-w-0 items-center gap-2 h-10 px-3 rounded-lg border border-line bg-slate-50 text-sm text-ink')}>
         <Lock size={13} className="text-slate-400 flex-shrink-0" />
         <span className={cn('truncate', !value && 'text-slate-400 italic')} title={value || undefined}>{value || t('Chưa có thông tin')}</span>
       </div>
@@ -178,13 +207,10 @@ function LockedView({ k, value, choices }: {
     case 'ethnicity':
     case 'nationality':
     case 'place_of_birth':
-      return (
-        <LockedRow label={t(CHOICE_TEXT[k].label)}
-                   value={choices[k].find((o) => o.value === value)?.label ?? value as string} />
-      );
+      return <LockedRow value={choices[k].find((o) => o.value === value)?.label ?? value as string} />;
     case 'personal_email':
     case 'mobile_phone':
-      return <LockedRow label={k === 'personal_email' ? t('Email cá nhân') : t('Số điện thoại')} value={value as string} />;
+      return <LockedRow value={value as string} />;
     case 'citizen_id': {
       const v = value as CitizenIdValue;
       return (
@@ -283,25 +309,21 @@ function EditView({ k, value, current, onChange, choices, provinces, bankSuggest
     case 'place_of_birth': {
       const text = CHOICE_TEXT[k];
       return (
-        <Field label={t(text.label)} required>
-          <SearchableSelect value={value as string} onChange={onChange} options={choices[k]} invalid={!!gaps?.value}
+        <>
+          <SearchableSelect id={inputId(k)} value={value as string} onChange={onChange} options={choices[k]} invalid={!!gaps?.value}
                             placeholder={t(text.placeholder)} searchPlaceholder={t(text.search)} />
           {gaps?.value && <p className="mt-1.5 text-xs text-danger-text">{t(gaps.value)}</p>}
           {text.hint && <p className="mt-1.5 text-[0.75rem] text-muted">{t(text.hint)}</p>}
-        </Field>
+        </>
       );
     }
     case 'personal_email':
       return (
-        <Field label={t('Email cá nhân')} required>
-          <TextInput value={value as string} onChange={onChange} inputMode="email" placeholder="ten@gmail.com" />
-        </Field>
+        <TextInput id={inputId(k)} value={value as string} onChange={onChange} inputMode="email" placeholder="ten@gmail.com" />
       );
     case 'mobile_phone':
       return (
-        <Field label={t('Số điện thoại')} required>
-          <TextInput value={value as string} onChange={onChange} inputMode="tel" maxLength={15} placeholder="09xxxxxxxx" />
-        </Field>
+        <TextInput id={inputId(k)} value={value as string} onChange={onChange} inputMode="tel" maxLength={15} placeholder="09xxxxxxxx" />
       );
     case 'citizen_id': {
       const v = value as CitizenIdValue;
@@ -429,14 +451,14 @@ function GroupBlock({
   const t = useT();
   const open = draft !== undefined;
   const changed = open && !same(group.key, draft, group.value);
-  // Hồ sơ trống ⇒ không có giá trị gốc để quay về, cụm luôn mở.
-  const canCancel = open && !group.is_blank;
+  // Mục quan trọng còn trống ⇒ không có giá trị gốc để quay về, luôn mở.
+  const canCancel = open && (!group.is_blank || OTHER_KEYS.includes(group.key));
 
   return (
     <div id={`pi-${group.key}`} className="py-4 first:pt-0 last:pb-0 border-b border-line2 last:border-0">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <span className="text-[0.9rem] font-semibold text-ink">{t(group.label)}</span>
+          <GroupTitle group={group} open={open && !group.pending} />
           {group.pending && <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>}
           {gaps && <span className={cn(badge.base, badge.danger)}>{t('Còn thiếu')}</span>}
           {changed && !gaps && <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>}
@@ -491,34 +513,150 @@ function GroupBlock({
   );
 }
 
-/** `bad` = số mục trong cụm chưa gửi được ⇒ cả cụm viền đỏ. */
-function Section({ title, bad, children }: { title: string; bad: number; children: ReactNode }) {
+/** Tên mục. Mục một ô đang mở thì tên mục là nhãn của ô nhập. */
+function GroupTitle({ group, open }: { group: PersonalInfoGroup; open: boolean }) {
+  const t = useT();
+  const cls = 'text-[0.9rem] font-semibold text-ink';
+  if (!open || !SINGLE_FIELD.includes(group.key)) return <span className={cls}>{t(group.label)}</span>;
+  return <label htmlFor={inputId(group.key)} className={cls}>{t(group.label)}</label>;
+}
+
+/** Tình trạng một cụm quan trọng: `bad` = số mục báo lỗi sau khi bấm gửi, `missing` = tên các mục hồ sơ
+    chưa có mà chưa nhập xong. */
+interface CoreState { bad: number; missing: string[]; changed: boolean; pending: boolean }
+
+function CoreBadge({ state }: { state: CoreState }) {
+  const t = useT();
+  if (state.bad > 0) {
+    return (
+      <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-danger-text">
+        <AlertCircle size={14} />{t('{count} mục cần bổ sung', { count: state.bad })}
+      </span>
+    );
+  }
+  if (state.missing.length > 0) {
+    return (
+      <span className={cn(badge.base, badge.warning)}>
+        <AlertCircle size={12} /> {t('Còn thiếu {count} mục', { count: state.missing.length })}
+      </span>
+    );
+  }
+  if (state.changed) return <span className={cn(badge.base, badge.info)}><PencilLine size={11} /> {t('Sẽ gửi duyệt')}</span>;
+  if (state.pending) return <span className={cn(badge.base, badge.warning)}><Clock size={11} /> {t('Chờ duyệt')}</span>;
+  return <span className={cn(badge.base, badge.success)}><CheckCircle2 size={12} /> {t('Đã đủ')}</span>;
+}
+
+/** Một ô trên thanh tình trạng, bấm thì tới cụm (tới đúng mục còn thiếu nếu có). */
+function CoreStatus({ title, state, onClick }: { title: string; state: CoreState; onClick: () => void }) {
+  const t = useT();
+  const icon = 'mt-0.5 h-[18px] w-[18px] shrink-0';
+  let mark = <CheckCircle2 className={cn(icon, 'text-success-accent')} />;
+  let text = t('Đã đủ');
+  let tone = 'text-success-text';
+  if (state.bad > 0 || state.missing.length > 0) {
+    mark = <AlertCircle className={cn(icon, state.bad ? 'text-danger-text' : 'text-warning-accent')} />;
+    text = state.missing.length
+      ? t('Còn thiếu: {items}', { items: state.missing.join(', ') }) : t('{count} mục cần bổ sung', { count: state.bad });
+    tone = cn('font-medium', state.bad ? 'text-danger-text' : 'text-warning-text');
+  } else if (state.changed) {
+    mark = <PencilLine className={cn(icon, 'text-primary')} />;
+    text = t('Sẽ gửi duyệt');
+    tone = 'text-primary-text';
+  } else if (state.pending) {
+    mark = <Clock className={cn(icon, 'text-warning-accent')} />;
+    text = t('Chờ duyệt');
+    tone = 'text-warning-text';
+  }
+  return (
+    <button type="button" onClick={onClick}
+            className="flex min-w-0 items-start gap-2.5 px-5 py-3.5 text-left transition-colors hover:bg-surface-subtle">
+      {mark}
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-ink">{t(title)}</span>
+        <span className={cn('block text-meta', tone)}>{text}</span>
+      </span>
+    </button>
+  );
+}
+
+/** scroll-mt: chừa thanh đầu trang dính trên. Khung một cụm quan trọng: viền đậm hơn, tiêu đề lớn hơn mục khác; có mục báo lỗi thì cả khung viền đỏ. */
+function CoreSection({ id, title, icon: Icon, state, children }: {
+  id: CoreId; title: string; icon: LucideIcon; state: CoreState; children: ReactNode;
+}) {
   const t = useT();
   return (
-    <section className={cn(ui.card, bad > 0 && 'border-danger')}>
-      <div className={ui.cardHeader}>
-        <h2 className={ui.sectionTitle}>{t(title)}</h2>
-        {bad > 0 && (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-danger-text">
-            <AlertCircle size={14} />{t('{count} mục cần bổ sung', { count: bad })}
-          </span>
-        )}
+    <section id={`pi-section-${id}`} className={cn(ui.card, 'scroll-mt-20', state.bad > 0 ? 'border-danger' : 'border-line-strong')}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line px-5 py-4">
+        <h3 className="flex items-center gap-2.5 text-title font-semibold text-ink">
+          <Icon size={18} className="shrink-0 text-muted" />{t(title)}
+        </h3>
+        <CoreBadge state={state} />
       </div>
-      <div className="px-5 py-4">{children}</div>
+      <div className="px-5 py-5">{children}</div>
     </section>
   );
 }
 
-// ── Trang ────────────────────────────────────────────────────────────────────
+function TierHeading({ title, desc }: { title: string; desc: string }) {
+  return (
+    <div className="pt-3">
+      <h2 className="text-title font-bold text-ink">{title}</h2>
+      <p className="mt-0.5 text-sm text-muted">{desc}</p>
+    </div>
+  );
+}
 
-const SECTIONS: { title: string; keys: PersonalInfoKey[] }[] = [
-  { title: 'Lý lịch', keys: ['ethnicity', 'nationality', 'place_of_birth'] },
-  { title: 'Liên hệ và giấy tờ', keys: ['personal_email', 'mobile_phone', 'citizen_id'] },
-  { title: 'Địa chỉ', keys: ['permanent_address', 'temporary_address'] },
-  { title: 'Tài khoản ngân hàng', keys: ['bank_account'] },
-  { title: 'Gia đình', keys: ['father', 'mother'] },
-  { title: 'Trường THPT', keys: ['high_school'] },
-];
+// ── Mục khác: một dòng, bấm mới mở ───────────────────────────────────────────
+
+/** Giá trị rút gọn trên một dòng; rỗng = hồ sơ chưa có. */
+function summaryOf(k: PersonalInfoKey, value: PersonalInfoValue, t: TFunction): string {
+  const join = (...parts: string[]) => parts.filter(Boolean).join(', ');
+  switch (k) {
+    case 'bank_account': {
+      const v = value as BankAccountValue;
+      return join(v.bank_name, v.account_number);
+    }
+    case 'father':
+    case 'mother': {
+      const v = value as ParentValue;
+      if (v.status === 'NONE') return t('Không có');
+      return v.status === 'DECEASED' ? join(v.full_name, t('Đã mất')) : join(v.full_name, v.phone);
+    }
+    case 'high_school': {
+      const v = value as HighSchoolValue;
+      return join(v.school_name, v.province);
+    }
+    default:
+      return '';
+  }
+}
+
+function OtherRow({ group, onOpen, children }: {
+  group: PersonalInfoGroup;
+  onOpen: () => void;
+  /** Có = mục đang mở hoặc đang chờ duyệt, hiện đầy đủ thay cho một dòng. */
+  children?: ReactNode;
+}) {
+  const t = useT();
+  if (children) return <div className="px-5 py-4">{children}</div>;
+  const summary = group.is_blank ? '' : summaryOf(group.key, group.value, t);
+  return (
+    <div id={`pi-${group.key}`} className="flex items-center justify-between gap-4 px-5 py-3.5">
+      <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+        <div className="text-sm text-muted">{t(group.label)}</div>
+        <div className={cn('break-words text-sm sm:truncate', summary ? 'font-medium text-ink' : 'italic text-muted')} title={summary || undefined}>
+          {summary || t('Chưa có thông tin')}
+        </div>
+      </div>
+      <button type="button" onClick={onOpen}
+              className="-my-2 inline-flex shrink-0 items-center justify-end gap-1 py-2 text-[0.78rem] font-medium text-primary-text hover:underline sm:w-36">
+        <PencilLine size={12} /> {group.is_blank ? t('Bổ sung') : t('Yêu cầu chỉnh sửa')}
+      </button>
+    </div>
+  );
+}
+
+// ── Trang ────────────────────────────────────────────────────────────────────
 
 function jumpTo(k: PersonalInfoKey) {
   const el = document.getElementById(`pi-${k}`);
@@ -609,7 +747,6 @@ export default function PersonalInfoPage() {
     setNotice('');
   };
 
-  const ORDER = SECTIONS.flatMap((s) => s.keys);
   const isBad = (k: PersonalInfoKey) => !!errors[k] || (attempted && !!gaps[k]);
   const badKeys = ORDER.filter(isBad);
 
@@ -644,7 +781,42 @@ export default function PersonalInfoPage() {
   };
 
   const r = data.readonly;
-  const missing = data.groups.filter((g) => g.required && g.is_blank && !g.pending);
+
+  /** Hồ sơ chưa có và lần sửa này cũng chưa nhập xong. */
+  const isMissing = (k: PersonalInfoKey) => {
+    const g = byKey[k];
+    return !!g && g.is_blank && !g.pending && (!(k in changes) || !!gaps[k]);
+  };
+  const coreState = (keys: PersonalInfoKey[]): CoreState => ({
+    bad: keys.filter(isBad).length,
+    missing: keys.filter(isMissing).map((k) => t(byKey[k].label)),
+    changed: keys.some((k) => k in changes),
+    pending: keys.some((k) => !!byKey[k]?.pending),
+  });
+  const core = CORE_SECTIONS.map((s) => ({ ...s, state: coreState(s.keys) }));
+
+  const goToSection = (s: { id: CoreId; keys: PersonalInfoKey[] }) => {
+    const target = s.keys.find(isBad) ?? s.keys.find(isMissing);
+    if (target) jumpTo(target);
+    else document.getElementById(`pi-section-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const block = (k: PersonalInfoKey) => (
+    <GroupBlock
+      key={k}
+      group={byKey[k]}
+      draft={drafts[k]}
+      error={errors[k]}
+      gaps={attempted ? gaps[k] : undefined}
+      onOpen={() => setDraft(k, openValue(byKey[k]))}
+      onCancel={() => setDraft(k, undefined)}
+      onChange={(v) => setDraft(k, v)}
+      choices={choices}
+      provinces={provinces}
+      bankSuggestions={data.bank_suggestions}
+      hcmcCode={data.hcmc_province_code}
+    />
+  );
 
   return (
     <div className="max-w-[860px] space-y-4 pb-24">
@@ -677,37 +849,28 @@ export default function PersonalInfoPage() {
         </p>
       </section>
 
-      {missing.length > 0 && (
-        <div className={cn(noticeBox.base, noticeBox.warning)}>
-          <AlertCircle className={noticeIcon.warning} />
-          <p>
-            {t.rich('Lý lịch và Địa chỉ là thông tin bắt buộc, khai theo danh mục hiện hành. Còn thiếu: <b>{items}</b>. Khai đủ các mục này mới gửi được thay đổi ở những mục khác.', {
-              items: missing.map((g) => t(g.label)).join(', '), b: (c) => <b className="font-semibold">{c}</b>,
-            })}
-          </p>
-        </div>
-      )}
+      <TierHeading title={t('Thông tin quan trọng')}
+                   desc={t('Phòng Công tác Sinh viên dùng để liên hệ và làm giấy tờ. Lý lịch và Địa chỉ bắt buộc khai đủ theo danh mục hiện hành, còn thiếu thì chưa gửi được mục khác.')} />
 
-      {SECTIONS.map((s) => (
-        <Section key={s.title} title={t(s.title)} bad={s.keys.filter(isBad).length}>
-          {s.keys.map((k) => byKey[k] && (
-            <GroupBlock
-              key={k}
-              group={byKey[k]}
-              draft={drafts[k]}
-              error={errors[k]}
-              gaps={attempted ? gaps[k] : undefined}
-              onOpen={() => setDraft(k, byKey[k].value)}
-              onCancel={() => setDraft(k, undefined)}
-              onChange={(v) => setDraft(k, v)}
-              choices={choices}
-              provinces={provinces}
-              bankSuggestions={data.bank_suggestions}
-              hcmcCode={data.hcmc_province_code}
-            />
-          ))}
-        </Section>
+      <div className={cn(ui.card, 'grid divide-y divide-line2 overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0')}>
+        {core.map((s) => <CoreStatus key={s.id} title={s.title} state={s.state} onClick={() => goToSection(s)} />)}
+      </div>
+
+      {core.map((s) => (
+        <CoreSection key={s.id} id={s.id} title={s.title} icon={s.icon} state={s.state}>
+          {s.keys.map((k) => byKey[k] && block(k))}
+        </CoreSection>
       ))}
+
+      <TierHeading title={t('Thông tin khác')} desc={t('Cập nhật khi có thay đổi.')} />
+
+      <section className={cn(ui.card, 'divide-y divide-line2', OTHER_KEYS.some(isBad) && 'border-danger')}>
+        {OTHER_KEYS.map((k) => byKey[k] && (
+          <OtherRow key={k} group={byKey[k]} onOpen={() => setDraft(k, openValue(byKey[k]))}>
+            {(byKey[k].pending || drafts[k] !== undefined) && block(k)}
+          </OtherRow>
+        ))}
+      </section>
 
       {/* Thanh gửi dính đáy. Điện thoại: chừa 4rem bên phải cho nút hỗ trợ nổi để không che nút Gửi. */}
       <div className="sticky bottom-0 z-20 -mx-1 px-1 pt-2 pb-3 pr-16 sm:pr-1 bg-canvas">
