@@ -37,6 +37,12 @@ GROUP_TARGETS = dict(GROUPS)
 # hoặc nằm trong lần gửi này; còn thiếu thì không gửi được mục nào khác.
 REQUIRED_KEYS = ("ethnicity", "nationality", "place_of_birth", "permanent_address", "temporary_address")
 
+# Ba cụm quan trọng (Lý lịch, Liên hệ và giấy tờ, Địa chỉ): còn thiếu mục nào thì Hub nhắc mỗi lần sinh viên vào.
+# Chỉ nhắc; phần chặn gửi vẫn theo REQUIRED_KEYS.
+IMPORTANT_KEYS = ("ethnicity", "nationality", "place_of_birth", "personal_email", "mobile_phone", "citizen_id",
+                  "permanent_address", "temporary_address")
+REMINDED_STATUS_GROUPS = ("ACTIVE", "SUSPENDED")   # đã tốt nghiệp thì không nhắc
+
 CHOICE_MODELS = {"ethnicity": VnEthnicity, "nationality": Nationality, "place_of_birth": VnProvince}
 PROVINCE_PREFIXES = ("Tỉnh ", "Thành phố ")
 
@@ -114,6 +120,31 @@ def _current(student, key):
     return value, bool(conf["is_blank"](value)), ""
 
 
+def _effective(student, key, latest):
+    """Giá trị đang chờ duyệt nếu có, không thì giá trị trong hồ sơ."""
+    target = GROUP_TARGETS[key]
+    row = latest.get(target)
+    return row.new_value if _is_pending(row) else pc.spec(target)["read"](student)
+
+
+def _important_keys(student, latest):
+    """Quốc tịch nước ngoài không có CCCD nên không tính mục CCCD."""
+    nationality = pc.catalog_row(Nationality, name=_effective(student, "nationality", latest))
+    foreign = nationality is not None and nationality.code != pc.VIETNAM_CODE
+    return [key for key in IMPORTANT_KEYS if not (foreign and key == "citizen_id")]
+
+
+def missing_important(student):
+    """Mục quan trọng hồ sơ còn thiếu và chưa gửi duyệt: [{key, label}], cho cửa sổ nhắc khi vào Hub."""
+    status = student.current_status
+    if status is None or status.status_group not in REMINDED_STATUS_GROUPS:
+        return []
+    latest = _latest_rows(student)
+    return [{"key": key, "label": pc.spec(GROUP_TARGETS[key])["label"]}
+            for key in _important_keys(student, latest)
+            if not _is_pending(latest.get(GROUP_TARGETS[key])) and _current(student, key)[1]]
+
+
 def bank_suggestions(limit=40):
     """Tên ngân hàng đã có trong hồ sơ, phổ biến trước — gợi ý để SV gõ đúng một kiểu."""
     return list(
@@ -138,6 +169,7 @@ def options():
 
 def build(student):
     latest = _latest_rows(student)
+    important = _important_keys(student, latest)
     groups = []
     for key, target in GROUPS:
         conf = pc.spec(target)
@@ -157,6 +189,7 @@ def build(student):
             "value": current,
             "is_blank": is_blank,
             "required": key in REQUIRED_KEYS,
+            "important": key in important,
             "legacy": legacy,
             "pending": pending,
             "rejection": rejection,
@@ -209,11 +242,7 @@ def _check_ethnicity_nationality(student, cleaned, latest):
         return {}
 
     def value(key):
-        if key in cleaned:
-            return cleaned[key]
-        target = GROUP_TARGETS[key]
-        row = latest.get(target)
-        return row.new_value if _is_pending(row) else pc.spec(target)["read"](student)
+        return cleaned[key] if key in cleaned else _effective(student, key, latest)
 
     ethnicity = pc.catalog_row(VnEthnicity, name=value("ethnicity"))
     nationality = pc.catalog_row(Nationality, name=value("nationality"))

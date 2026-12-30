@@ -1,4 +1,5 @@
-"""GET/POST /api/personal-info/ — trang "Thông tin cá nhân". Xem core/personal_info.py."""
+"""GET/POST /api/personal-info/ — trang "Thông tin cá nhân"; GET /api/personal-info/missing/ — mục còn thiếu cho
+cửa sổ nhắc khi vào Hub. Xem core/personal_info.py."""
 import logging
 
 from django.conf import settings
@@ -29,7 +30,7 @@ class PersonalInfoView(APIView):
         if not request.user.student_id:
             return None
         return (
-            Student.objects.select_related("current_department")
+            Student.objects.select_related("current_department", "current_status")
             .filter(pk=request.user.student_id).first()
         )
 
@@ -56,3 +57,13 @@ class PersonalInfoView(APIView):
             )
         logger.info("Thông tin cá nhân: SV id=%s gửi %s mục chờ duyệt", student.pk, sent)
         return Response({"sent": sent, **personal_info.build(student)})
+
+
+class PersonalInfoMissingView(PersonalInfoView):
+    """Chỉ đọc, gọn hơn trang đầy đủ vì được gọi mỗi lần sinh viên vào Hub."""
+
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request):
+        student = self._student(request)
+        return Response({"missing": personal_info.missing_important(student) if student else []})

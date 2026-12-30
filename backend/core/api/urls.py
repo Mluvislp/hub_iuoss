@@ -6,7 +6,7 @@ from .student_image_views import StudentImageFileView, StudentImagesView
 from .insurance_views import InsuranceDetailView, InsuranceEvidenceView, InsuranceImageView
 from .external_insurance_views import ExternalInsuranceView, ExternalInsuranceImageView
 from .hospital_change_views import HospitalChangeView, HospitalChangeImageView
-from .personal_info_views import PersonalInfoView
+from .personal_info_views import PersonalInfoMissingView, PersonalInfoView
 
 urlpatterns = [
     path('health-insurance/external/<int:pk>/', ExternalInsuranceView.as_view(), name='api_external_insurance_detail'),
@@ -61,6 +61,7 @@ urlpatterns = [
 
     # Khai báo thông tin ngoại trú
     path("personal-info/", PersonalInfoView.as_view(), name="api_personal_info"),
+    path("personal-info/missing/", PersonalInfoMissingView.as_view(), name="api_personal_info_missing"),
     path("offcampus/", views.OffCampusDeclarationView.as_view(), name="api_offcampus"),
     # Bước khai địa chỉ trong form Khám sức khỏe.
     path("address-declaration/", views.AddressDeclarationView.as_view(),

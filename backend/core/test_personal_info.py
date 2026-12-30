@@ -13,7 +13,7 @@ from core import offcampus
 from core import profile_changes as pc
 from students.models import (
     Nationality, ProfileChangeRequest, Student, StudentAddress, StudentContactPoint,
-    StudentFamilyMember, VnEthnicity, VnProvince, VnWard,
+    StudentFamilyMember, StudentStatus, VnEthnicity, VnProvince, VnWard,
 )
 
 FATHER = {"status": "", "full_name": "Nguyễn Văn Ba", "phone": "0901234567",
@@ -314,6 +314,49 @@ class PersonalInfoApiTests(TestCase):
                           "temporary_address": {"kind": "none"}})
         self.assertEqual(resp.json()["detail"], "Thông tin không thay đổi so với hồ sơ.")
 
+    # ── Cửa sổ nhắc khi vào Hub ──
+
+    def missing(self, status_group="ACTIVE"):
+        status, _ = StudentStatus.objects.get_or_create(code=status_group, status_group=status_group,
+                                                        defaults={"name_vi": status_group})
+        Student.objects.filter(pk=self.student.pk).update(current_status=status)
+        resp = self.client.get("/api/personal-info/missing/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        return [row["key"] for row in resp.json()["missing"]]
+
+    def test_missing_lists_important_items_only(self):
+        # Cha, trường THPT, ngân hàng cũng trống nhưng không thuộc ba cụm quan trọng.
+        self.assertEqual(self.missing(), ["personal_email", "citizen_id"])
+        self.assertEqual(self.missing("SUSPENDED"), ["personal_email", "citizen_id"])
+
+    def test_missing_skips_graduated_and_unknown_status(self):
+        self.assertEqual(self.missing("GRADUATED"), [])
+        Student.objects.filter(pk=self.student.pk).update(current_status=None)
+        self.assertEqual(self.client.get("/api/personal-info/missing/").json(), {"missing": []})
+
+    def test_missing_skips_pending_and_returns_after_rejection(self):
+        self.post({"personal_email": "a@gmail.com"})
+        self.assertEqual(self.missing(), ["citizen_id"])
+        ProfileChangeRequest.objects.update(status=ProfileChangeRequest.STATUS_REJECTED)
+        self.assertEqual(self.missing(), ["personal_email", "citizen_id"])
+
+    def test_missing_counts_old_province_and_old_address(self):
+        Student.objects.filter(pk=self.student.pk).update(place_of_birth="Tỉnh Bình Định")
+        StudentAddress.objects.filter(student=self.student).delete()
+        self.assertEqual(self.missing(), ["place_of_birth", "personal_email", "citizen_id",
+                                          "permanent_address", "temporary_address"])
+
+    def test_foreign_nationality_needs_no_citizen_id(self):
+        important = lambda: self.group(self.client.get("/api/personal-info/").json(), "citizen_id")["important"]
+        self.assertTrue(important())
+        self.post({"nationality": "FRANCE"})            # đang chờ duyệt cũng tính
+        self.assertEqual(self.missing(), ["personal_email"])
+        self.assertFalse(important())
+
+    def test_missing_is_read_only(self):
+        self.assertEqual(self.client.post("/api/personal-info/missing/", {}, format="json").status_code, 405)
+
     @override_settings(FEATURE_PERSONAL_INFO=False)
     def test_flag_off_404(self):
         self.assertEqual(self.client.get("/api/personal-info/").status_code, 404)
+        self.assertEqual(self.client.get("/api/personal-info/missing/").status_code, 404)

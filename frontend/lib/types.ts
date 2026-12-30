@@ -1295,6 +1295,8 @@ export interface PersonalInfoGroup {
   is_blank: boolean;
   /** Thuộc hai cụm bắt buộc Lý lịch / Địa chỉ: còn thiếu thì không gửi được mục nào khác. */
   required: boolean;
+  /** Thuộc ba cụm quan trọng và áp dụng cho sinh viên này (quốc tịch nước ngoài không tính CCCD). */
+  important: boolean;
   /** Dân tộc / quốc tịch / nơi sinh đang ghi trong hồ sơ nhưng ngoài danh mục hiện hành. */
   legacy: string;
   /** Đang chờ duyệt ⇒ cụm khóa, hiện giá trị đã gửi. */
