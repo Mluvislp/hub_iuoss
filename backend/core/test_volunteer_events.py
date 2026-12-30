@@ -519,6 +519,48 @@ class VolunteerHubTests(TestCase):
         self.assertEqual((proof['can_submit'], proof['blocker']), (False, 'Đã hết thời gian nộp minh chứng.'))
         self.assertEqual(self.post_proof(png()).status_code, 409)
 
+    def test_proof_extension_reopens_for_one_student_even_after_finalize(self):
+        """Hết giờ nộp chung: chỉ SV được mở nộp bổ sung riêng (`_proof_ext`, Dashboard ghi) nộp được, tới hạn riêng.
+        Đã chốt ⇒ SV có hạn riêng kéo dài qua lúc chốt là ngoại lệ; SV khác vẫn khoá. Khoá không lộ, sửa đăng ký giữ."""
+        a = self._proof_event(opens=-5, closes=-1)
+        self.assertEqual(self.post_proof(png()).status_code, 409)                              # hết giờ chung
+        now = timezone.now()
+        until = (now + timedelta(days=2)).replace(microsecond=0)
+        ext = {'until': until.isoformat(), 'at': now.isoformat(), 'by': 1, 'note': 'nội bộ'}
+        r = R.objects.get(event=self.event, student=a)
+        r.answers = {**r.answers, fs.PROOF_EXT_KEY: ext}
+        r.save()
+        data = self.client.get(self.url()).data['registration']
+        proof = data['completion']['proof']
+        self.assertEqual((proof['can_submit'], proof['blocker'], proof['closes_at']), (True, None, until.isoformat()))
+        self.assertNotIn(fs.PROOF_EXT_KEY, data['answers'])                                    # ghi chú nội bộ không lộ
+        self.assertEqual(self.post_proof(png()).status_code, 200)
+        self.send(a, note='sửa đăng ký')                                                       # sửa đăng ký giữ hạn riêng
+        self.assertEqual(R.objects.get(event=self.event, student=a).answers[fs.PROOF_EXT_KEY], ext)
+        R.objects.create(event=self.event, student=self.student, student_code='ITITIU25001', status=R.APPROVED,
+                         submitted_at=now, answers={'profile': {}})                            # SV khác, không có hạn riêng
+        self.event.form_schema['completion']['finalized'] = {
+            'at': (now - timedelta(minutes=10)).isoformat(), 'by': 1, 'done_ids': []}
+        self.event.save()
+        self.login(a)
+        self.assertEqual(self.post_proof(png(), keep=[0]).status_code, 200)                    # ngoại lệ: vẫn thay ảnh
+        comp = self.client.get(self.url()).data['registration']['completion']
+        self.assertEqual((comp['finalized'], comp['done'], comp['proof']['can_submit']), (True, False, True))
+        self.login(self.student)
+        self.assertEqual(self.client.get(self.url()).data['registration']['completion']['proof']['blocker'],
+                         'Kết quả hoàn thành của sự kiện đã chốt.')
+        self.assertEqual(self.post_proof(png()).status_code, 409)
+        self.login(a)
+        r = R.objects.get(event=self.event, student=a)                                         # hết hạn riêng (sau lúc chốt)
+        r.answers = {**r.answers, fs.PROOF_EXT_KEY: {**ext, 'until': (timezone.now() - timedelta(minutes=1)).isoformat()}}
+        r.save()
+        self.assertEqual(self.client.get(self.url()).data['registration']['completion']['proof']['blocker'],
+                         'Đã hết thời gian nộp minh chứng.')
+        r.answers = {**r.answers, fs.PROOF_EXT_KEY: {**ext, 'until': (now - timedelta(minutes=20)).isoformat()}}
+        r.save()                                                                               # hết hạn TRƯỚC lúc chốt ⇒ khoá
+        self.assertEqual(self.client.get(self.url()).data['registration']['completion']['proof']['blocker'],
+                         'Kết quả hoàn thành của sự kiện đã chốt.')
+
     def test_media_only_event_images_and_own_files(self):
         self.assertEqual(self.client.get(self.url('media/'), {'key': 'volunteer_events/1/x.jpg'}).status_code, 404)
         other = R.objects.create(event=self.event, student=self.alumni, student_code='x', submitted_at=timezone.now(),
