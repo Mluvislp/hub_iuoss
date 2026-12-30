@@ -430,8 +430,9 @@ def list_for(student, now=None):
 # Tab "Lịch sử tham gia": sự kiện đã kết thúc SV đang Được chọn — KHÔNG giới hạn 120 ngày như danh sách chính, mới
 # nhất trước, kèm kết quả. Mỗi cách ghi nhận xếp một mức: ok (đạt) · wait (đã nộp, chờ xét) · todo (SV còn tự làm được:
 # nộp / nộp lại minh chứng, làm / sửa bài) · fail (không còn đường nào: vắng, hết hạn, Không đạt). Kết quả chung =
-# done (đã hoàn thành — đã chốt thì theo danh sách chốt) | not_done (có fail, hoặc đã chốt mà không có tên) | todo |
-# pending | untracked (sự kiện không xét hoàn thành).
+# done (đã hoàn thành — đã chốt thì theo danh sách chốt) | not_done (có fail, hoặc đã chốt mà không có tên — trừ SV là
+# ngoại lệ của bản chốt: được mở nộp minh chứng bổ sung, fs.final_exception) | todo | pending | untracked (sự kiện
+# không xét hoàn thành).
 
 
 def participation_result(event, reg, now=None):
@@ -464,7 +465,7 @@ def participation_result(event, reg, now=None):
                       else 'todo' if fs.report_blocker(schema, answers, now) is None else 'fail')
     if status['done']:
         out['outcome'] = 'done'
-    elif status['final'] or 'fail' in levels:
+    elif (status['final'] and not fs.final_exception(schema, answers)) or 'fail' in levels:   # ngoại lệ chốt: xét như chưa chốt
         out['outcome'] = 'not_done'
     else:
         out['outcome'] = 'todo' if 'todo' in levels else 'pending' if 'wait' in levels else 'not_done'

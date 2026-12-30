@@ -633,6 +633,9 @@ class VolunteerHubTests(TestCase):
         past('Chưa nộp minh chứng', 2, proof)
         past('Minh chứng chờ duyệt', 3, proof, answers={fs.PROOF_KEY: {'files': [], 'submitted_at': ago(days=1)}})
         past('Đã chốt, không có tên', 5, {**att, 'finalized': {'at': ago(days=1), 'by': 1, 'done_ids': []}}, answers=both)
+        past('Đã chốt, mở nộp bổ sung', 4, {'methods': ['proof'], 'proof': {'opens_at': ago(days=10), 'closes_at': ago(days=3)},
+                                           'finalized': {'at': ago(days=2), 'by': 1, 'done_ids': []}},
+             answers={fs.PROOF_EXT_KEY: {'until': (now + timedelta(days=2)).isoformat(), 'at': ago(days=1), 'by': 1}})
         past('Không xét hoàn thành', 6)
         past('Không được chọn', 7, status='rejected')
         past('Đã hủy', 8, status='cancelled')
@@ -641,7 +644,8 @@ class VolunteerHubTests(TestCase):
                          status='approved', answers={}, submitted_at=now)                         # chưa diễn ra
         data = self.client.get('/api/volunteer-events/').data
         self.assertEqual([(h['title'], h['result']['outcome']) for h in data['history']], [     # mới nhất trước
-            ('Chưa nộp minh chứng', 'todo'), ('Minh chứng chờ duyệt', 'pending'), ('Đã chốt, không có tên', 'not_done'),
+            ('Chưa nộp minh chứng', 'todo'), ('Minh chứng chờ duyệt', 'pending'),
+            ('Đã chốt, mở nộp bổ sung', 'todo'), ('Đã chốt, không có tên', 'not_done'),
             ('Không xét hoàn thành', 'untracked'), ('Vắng', 'not_done'), ('Điểm danh đủ', 'done')])
         hist = {h['title']: h['result'] for h in data['history']}
         self.assertEqual(hist['Điểm danh đủ']['attendance']['completed'], True)
