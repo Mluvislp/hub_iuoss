@@ -853,7 +853,7 @@ export default function PersonalInfoPage() {
       </section>
 
       <TierHeading title={t('Thông tin quan trọng')}
-                   desc={t('Phòng Công tác Sinh viên dùng để liên hệ và làm giấy tờ. Lý lịch và Địa chỉ bắt buộc khai đủ theo danh mục hiện hành, còn thiếu thì chưa gửi được mục khác.')} />
+                   desc={t('Phòng Công tác Sinh viên dùng để liên hệ và làm giấy tờ. Lý lịch và Địa chỉ bắt buộc khai đủ theo danh mục hiện hành.')} />
 
       <div className={cn(ui.card, 'grid divide-y divide-line2 overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0')}>
         {core.map((s) => <CoreStatus key={s.id} title={s.title} state={s.state} onClick={() => goToSection(s)} />)}
