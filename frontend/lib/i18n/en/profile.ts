@@ -100,7 +100,7 @@ const dictionary: Dictionary = {
   'Còn thiếu: {items}': 'Missing: {items}',
   'Đã đủ': 'Complete',
   'Hồ sơ còn thiếu thông tin': 'Your record is missing information',
-  'Phòng Công tác Sinh viên cần các thông tin sau để liên hệ và làm giấy tờ.': 'The Office of Student Services needs the following to contact you and prepare your documents.',
+  'Đề nghị sinh viên bổ sung các mục dưới đây.': 'Please complete the items below.',
   'Cập nhật thông tin': 'Update information',
   'Cập nhật khi có thay đổi.': 'Update these when something changes.',
   'Giá trị cũ trong hồ sơ: <b>{legacy}</b>. Cần chọn lại theo danh mục hiện hành.': 'Previous value on record: <b>{legacy}</b>. Please choose again from the current list.',
