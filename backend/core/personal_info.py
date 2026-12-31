@@ -10,6 +10,7 @@ from django.db.models import Count
 
 from core import address_service, offcampus
 from core import profile_changes as pc
+from core.civic_rules import is_exchange
 from students.models import (
     Nationality, ProfileChangeRequest, StudentBankAccount, VnEthnicity, VnProvince,
 )
@@ -135,9 +136,12 @@ def _important_keys(student, latest):
 
 
 def missing_important(student):
-    """Mục quan trọng hồ sơ còn thiếu và chưa gửi duyệt: [{key, label}], cho cửa sổ nhắc khi vào Hub."""
+    """Mục quan trọng hồ sơ còn thiếu và chưa gửi duyệt: [{key, label}], cho cửa sổ nhắc khi vào Hub.
+
+    Không nhắc sinh viên trao đổi (mã EX)."""
     status = student.current_status
-    if status is None or status.status_group not in REMINDED_STATUS_GROUPS:
+    if (status is None or status.status_group not in REMINDED_STATUS_GROUPS
+            or is_exchange(student.current_student_code)):
         return []
     latest = _latest_rows(student)
     return [{"key": key, "label": pc.spec(GROUP_TARGETS[key])["label"]}
