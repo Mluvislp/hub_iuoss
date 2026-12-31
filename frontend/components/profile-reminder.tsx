@@ -90,7 +90,7 @@ function ReminderDialog({ missing, onClose }: { missing: Missing; onClose: () =>
           </button>
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-          <p className="text-sm text-ink">{t('Phòng Công tác Sinh viên cần các thông tin sau để liên hệ và làm giấy tờ.')}</p>
+          <p className="text-sm text-ink">{t('Đề nghị sinh viên bổ sung các mục dưới đây.')}</p>
           <dl className="mt-3 divide-y divide-line2 rounded-lg border border-line">
             {rows.map(({ id, title, icon: Icon, items }) => (
               <div key={id} className="flex items-start gap-2.5 px-3.5 py-2.5">
