@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 
 from core.api.authentication import StudentPrincipal
 from core import address_service as addr
-from core import offcampus
+from core import offcampus, personal_info
 from core import profile_changes as pc
 from students.models import (
     Nationality, ProfileChangeRequest, Student, StudentAddress, StudentContactPoint,
@@ -333,6 +333,12 @@ class PersonalInfoApiTests(TestCase):
         self.assertEqual(self.missing("GRADUATED"), [])
         Student.objects.filter(pk=self.student.pk).update(current_status=None)
         self.assertEqual(self.client.get("/api/personal-info/missing/").json(), {"missing": []})
+
+    def test_missing_skips_exchange_student(self):
+        self.assertTrue(self.missing())
+        self.student.current_student_code = "BA26EX023"
+        self.student.current_status = StudentStatus.objects.get(code="ACTIVE")
+        self.assertEqual(personal_info.missing_important(self.student), [])
 
     def test_missing_skips_pending_and_returns_after_rejection(self):
         self.post({"personal_email": "a@gmail.com"})
